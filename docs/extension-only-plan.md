@@ -3,8 +3,9 @@
 Written 2026-12-01 on branch `claude/exciting-feistel-ddad13`, cut from commit `3ef27c4`.
 It also takes into account the work that was uncommitted in the main checkout that day
 (`extension/connect.html`, `lib/setup.js`, `lib/usage.js`, `npm run setup`), which this
-branch does not contain. The two were checked together: the main checkout's pending edits
-apply cleanly on top of this branch, and the combined tests pass (68).
+branch does not contain. The two were checked together, last against main at `54f2a0d`:
+the branch merges cleanly, main's uncommitted work applies cleanly on top, and the
+combined tests pass (82).
 
 This is a plan and a proof of concept. Nothing here changes how Easel is installed or run
 today.
@@ -817,3 +818,6 @@ Not fixed here, because they are outside this task:
   plan used a copy with the key removed and the dashboard address changed.
 - `public/index.html` and `extension/lib/todo.js` now hold the same list rules twice until
   step 5 makes the page use the module.
+- The main checkout has gained a `lib/unzip.js` of its own (uncommitted, from other work on
+  course materials) while `extension/lib/docx-text.js` here carries a small unzip too. One
+  of them should serve both once the two lines of work meet.
