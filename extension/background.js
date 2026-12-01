@@ -519,3 +519,6 @@ chrome.action.onClicked.addListener(async () => {
   }
   sync();
 });
+
+// The preview of Easel without the local server (see standalone/worker.js). Not used by anything above.
+importScripts('standalone/worker.js');

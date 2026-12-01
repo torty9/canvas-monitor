@@ -371,3 +371,28 @@ Needs Node 22 or newer and nothing else. The tests cover the grading rules, the 
 log, the chat export, the extension's Canvas readers (against a fake Canvas), setup, the usage
 log and the server itself, which is started on a spare port with an empty data folder. They never touch `data/`,
 Canvas, or the Claude CLI.
+
+## Preview: Easel without the server
+
+A plan for shipping Easel as a single Chrome extension, with no Node server and on any
+operating system, is in [docs/extension-only-plan.md](docs/extension-only-plan.md). One
+piece of it can be tried now: a To Do page that lives inside the extension, reads Canvas
+itself and keeps what it read in Chrome's own storage. It does not use the dashboard on
+localhost, and the dashboard does not use it.
+
+1. Open `chrome://extensions` and click the reload arrow on "Easel Sync", so Chrome picks
+   up the new files in `extension/`.
+2. Open `chrome-extension://mhhimjnhhlhmpedeiflakccigpopicpo/standalone/todo.html` in that
+   Chrome. (The id is the one the `key` in `extension/manifest.json` gives the extension.)
+3. Type your school's Canvas address and click **Read my Canvas**. Stay signed in to
+   Canvas in the same Chrome.
+
+It works with Easel switched off: close every dashboard tab, wait for the server to stop,
+and press **Refresh** on the preview page. Chrome must already allow the extension to read
+that Canvas address, which is the case for the addresses listed under `host_permissions`
+in the manifest; for any other address the page says that nothing was read.
+
+The preview shows the To Do list only, with the circle to mark an item done yourself. It
+keeps its data under its own names (`standalone.*` in `chrome.storage.local`), so nothing
+the dashboard holds is touched. The rules it uses are the dashboard's own:
+`extension/lib/classify.js` (where `lib/classify.js` now points) and `extension/lib/todo.js`.

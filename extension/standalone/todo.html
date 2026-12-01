@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>Easel (preview without the server)</title>
+<link rel="icon" href="../icons/icon-32.png">
+<link rel="stylesheet" href="todo.css">
+<body>
+<header class="bar">
+  <img src="../icons/icon-32.png" width="24" height="24" alt="">
+  <span class="brand">Easel</span>
+  <span class="pill" title="This page is part of the extension. It does not use the dashboard on localhost.">Preview: no local server</span>
+  <span class="spacer"></span>
+  <span id="status" class="status" role="status"></span>
+  <button id="refresh" class="btn" type="button" hidden>Refresh</button>
+</header>
+<main>
+  <div id="banners"></div>
+  <div id="app" aria-live="polite"></div>
+</main>
+<!-- An extension page may only run script files that ship with the extension: nothing inline. -->
+<script src="../lib/classify.js"></script>
+<script src="../lib/todo.js"></script>
+<script src="../lib/raw.js"></script>
+<script src="todo-page.js"></script>
+</body>
+</html>
