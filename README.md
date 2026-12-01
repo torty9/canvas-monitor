@@ -103,6 +103,25 @@ itself on its next sync (bump `version` in `extension/manifest.json` when you ed
   the timeline; office hours and the like are listed under "Not shown above".
 
 - Each class's syllabus (see below).
+- Each class's course materials, for the chat (see below).
+
+## Course materials
+
+For every class, the extension also reads the Modules page: every module and what is in it,
+the Canvas pages among those items, every announcement of the term, and the files (lecture
+slides, study guides, review sheets, prompts). Files that a page, an announcement or an
+assignment's instructions link to are read as well. This runs in the background after a
+sync, a few minutes the first time, and is re-checked twice a day; a file is only
+downloaded again when it changed in Canvas.
+
+Easel keeps the text of each file, not the file: PDF, Word, PowerPoint (slides and speaker
+notes), RTF, HTML and plain text, up to 25 MB each. Recordings, images, spreadsheets and
+scans with no text layer are listed with the reason they were not read.
+
+- `data/materials/<courseId>.json`: the modules, pages, announcements and the list of files.
+- `data/materials/text/<courseId>-<fileId>.txt`: the text of one file.
+
+Only the chat uses this; none of it is sent to the dashboard page.
 
 ## Syllabus log
 
@@ -233,9 +252,9 @@ assumed to go the same way. Work handed in but not graded counts as still to com
 credit that is still open is not counted on. Where the syllabus gives no letter cutoffs the
 targets are plain percentages.
 
-## Ask Claude (chat)
+## Ask Easel (chat)
 
-The **Ask Claude** button in the top bar opens a chat that answers
+The **Ask Easel** button in the top bar opens a chat that answers
 questions about your classes: what is due, grade math ("what do I need on the final"),
 what a syllabus says, what an instructor announced.
 
@@ -247,7 +266,12 @@ of plain files Easel writes from its own data right before every question:
 - `courses/<class>.md`: grade, categories and weights, every assignment with status and
   score, calendar events, and the full text of recent announcements.
 - `syllabus/<class>.txt`: the logged syllabus text.
-- `instructions/<class>/<assignment>.md`: what one assignment asks for, and its rubric.
+- `instructions/<class>/<assignment>.md`: what one assignment asks for, its rubric, and
+  which files its instructions link to.
+- `materials/<class>/outline.md`: the class's modules and what is in each, with the path of
+  each file's and page's text.
+- `materials/<class>/files/`, `materials/<class>/pages/`: the text of each course file and page.
+- `materials/<class>/announcements.md`: every announcement of the term.
 
 Dates in these files are in this computer's local time. The CLI is started with
 `--restricted` and only the Read, Grep and Glob tools, so it can read that folder and
@@ -259,9 +283,9 @@ through the CLI's own session. Questions count against your Claude plan like any
 Claude Code use. The chat runs on Sonnet with a medium thinking effort unless `.env` says
 otherwise (low was faster but misread dates and grade cutoffs too often).
 
-What it cannot answer, because Easel does not read it from Canvas: module and
-lecture content, files that an assignment's instructions link to, quiz questions, and
-announcements older than about three weeks.
+What it cannot answer, because Easel does not read it from Canvas: recordings, files over
+25 MB or without a text layer, quiz and exam questions, anything behind an outside tool
+(a publisher's site, Cerego, InQuizitive), and inbox messages.
 
 The prompt and the CLI flags live in `lib/chat.js`; the export in `lib/chat-context.js`.
 
@@ -311,6 +335,9 @@ The rules live in `lib/classify.js`.
 - `last-sync.json`: the last thing Canvas said. The dashboard's view is rebuilt from it on every start.
 - `classes.json`: every class seen so far, used to notice a new one.
 - `chat/`: the export the chat reads. Rewritten before every question; safe to delete.
+- `materials/`: each class's modules, pages, announcements and the text of its files.
+  Safe to delete; it is read again from Canvas.
+- `usage.json`: what each run of the Claude CLI used (see "What the AI features use").
 - `assignment-packages/`: locally collected assignment context and original attachment data.
 
 ## Settings (`.env`)

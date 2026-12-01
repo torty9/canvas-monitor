@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { buildItems } = require('./lib/classify');
 const { SyllabusStore } = require('./lib/syllabus');
+const { MaterialsStore } = require('./lib/materials');
 const { buildContext } = require('./lib/chat-context');
 const { Chat } = require('./lib/chat');
 const { Summaries } = require('./lib/summaries');
@@ -62,6 +63,7 @@ const LEGACY_CACHE_FILE = path.join(DATA_DIR, 'cache.json'); // written by earli
 const CLASSES_FILE = path.join(DATA_DIR, 'classes.json');
 const ACTIVITY_FILE = path.join(DATA_DIR, 'activity.json');
 const SYLLABUS_DIR = path.join(DATA_DIR, 'syllabus');
+const MATERIALS_DIR = path.join(DATA_DIR, 'materials');
 const CHAT_DIR = path.join(DATA_DIR, 'chat');
 const PACKET_DIR = path.join(DATA_DIR, 'assignment-packages');
 const SUMMARY_FILE = path.join(DATA_DIR, 'summaries.json');
@@ -169,6 +171,46 @@ async function ingestSyllabus(body) {
   for (const problem of outcome === 'same' ? [] : info.problems) {
     logActivity('syllabus-problem', course.id, `${course.code}: could not read “${problem}”`);
   }
+}
+
+// Course materials: modules, pages, every announcement of the term, and the text of the files.
+const materials = new MaterialsStore(MATERIALS_DIR);
+const courseById = (id) => (state.data && state.data.courses.find((c) => c.id === Number(id))) || null;
+
+// Files that a class's assignment instructions link to, so they are read along with the modules.
+function linkedFiles(courseId) {
+  const out = new Map();
+  const entry = ((state.raw && state.raw.snapshot) || []).find((s) => s && s.c && s.c.id === courseId);
+  for (const a of (entry && entry.as) || []) {
+    const text = a && typeof a.description === 'string' ? a.description : '';
+    for (const m of text.matchAll(/\/files\/(\d{1,20})\b/g)) {
+      if (!out.has(m[1])) out.set(m[1], { id: m[1], from: `instructions of “${String(a.name || '').slice(0, 120)}”` });
+    }
+  }
+  return [...out.values()].slice(0, 100);
+}
+
+function ingestMaterials(body) {
+  const course = courseById(body && body.courseId);
+  if (!course) throw new Error('unknown class');
+  const { first, need, rec } = materials.saveOutline(course, body);
+  if (first) {
+    const readable = rec.files.filter((f) => !MaterialsStore.skipReason(f)).length;
+    logActivity('materials-read', course.id, `Read the course materials for ${course.code}: ${rec.modules.length} modules, ${rec.pages.length} pages, ${rec.announcements.length} announcements. ${readable ? `Reading ${readable} files now.` : 'No files to read.'}`);
+  }
+  return { ok: true, need };
+}
+
+async function ingestMaterialFile(body) {
+  const course = courseById(body && body.courseId);
+  if (!course) throw new Error('unknown class');
+  const { done, rec } = await materials.saveFile(course, body);
+  if (done) {
+    const read = rec.files.filter((f) => f.heldVersion && f.chars > 0).length;
+    const failed = rec.files.filter((f) => !MaterialsStore.skipReason(f) && !(f.chars > 0)).length;
+    logActivity('materials-read', course.id, `Finished reading the files of ${course.code}: ${read} read${failed ? `, ${failed} could not be read` : ''}.`);
+  }
+  return { ok: true };
 }
 
 // Things you added by hand because Canvas does not list them.
@@ -373,6 +415,7 @@ const chat = new Chat({
       custom: customItems(),
       manualDone,
       syllabi,
+      materials,
       activity,
       fetchedAt: state.fetchedAt,
       error: state.error,
@@ -434,6 +477,8 @@ function payload() {
           return {
             ...c,
             syllabus: syllabi.summary(c.id),
+            // How much of the class's modules and files has been read for the chat.
+            materials: materials.summary(c.id),
             // Easel's own calculation, next to the grade Canvas reports in `score`.
             calculated: calculatedGrade(c.id),
             // Added since Easel started watching, within the last 3 weeks.
@@ -522,9 +567,14 @@ const EXTENSION_ROUTES = new Map([
     ingest(JSON.parse(await readBody(req, 8 * 1024 * 1024)));
     // Tell the extension which version is on disk so it can reload itself after an
     // update, and which classes still need their syllabus read (new ones, or a daily re-check).
-    const needSyllabus = state.data && !state.error ? syllabi.wanted(state.data.courses.map((c) => c.id)) : [];
-    return { ok: true, extensionVersion: extensionVersion(), needSyllabus };
+    const ids = state.data && !state.error ? state.data.courses.map((c) => c.id) : [];
+    const needSyllabus = syllabi.wanted(ids);
+    // The same for course materials: classes not read yet or due a re-check, and files still missing.
+    const needMaterials = materials.wanted(ids, linkedFiles);
+    return { ok: true, extensionVersion: extensionVersion(), needSyllabus, needMaterials };
   }],
+  ['/api/materials', async (req) => ingestMaterials(JSON.parse(await readBody(req, 16 * 1024 * 1024)))],
+  ['/api/material-file', async (req) => ingestMaterialFile(JSON.parse(await readBody(req, 48 * 1024 * 1024)))],
   ['/api/syllabus', async (req) => {
     await ingestSyllabus(JSON.parse(await readBody(req, 48 * 1024 * 1024)));
     return { ok: true };

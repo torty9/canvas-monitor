@@ -594,9 +594,9 @@
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
       <span class="fold">Add item</span>
     </button>
-    <button id="ask" class="btn primary" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Ask Claude" title="Ask about your classes" hidden>
+    <button id="ask" class="btn primary" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Ask Easel" title="Ask about your classes" hidden>
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/></svg>
-      <span class="fold">Ask Claude</span>
+      <span class="fold">Ask Easel</span>
     </button>
   </div>
 </header>
@@ -1406,9 +1406,17 @@ async function wantAnnSummaries(list) {
   }
 }
 
+// How much of the class's modules and files Ask Easel can read.
+function materialsLine(c) {
+  const m = c.materials;
+  if (!m) return h('div', {}, 'Modules and files for Ask Easel: not read yet. They are picked up after one of the next syncs.');
+  const files = m.readable ? `${m.read} of ${m.readable} documents read${m.pending ? `, ${m.pending} still downloading` : ''}` : 'no documents to read';
+  return h('div', {}, h('b', {}, 'Modules for Ask Easel'), ` ${m.modules} ${m.modules === 1 ? 'module' : 'modules'} · ${files} · checked ${ago(m.checkedAt)}`);
+}
+
 function syllabusBlock(c) {
   const sy = c.syllabus;
-  if (!sy) return h('div', { class: 'syl' }, 'Syllabus not read yet. It is picked up on one of the next syncs.');
+  if (!sy) return h('div', { class: 'syl' }, h('div', {}, 'Syllabus not read yet. It is picked up on one of the next syncs.'), materialsLine(c));
   const thin = sy.chars < 400;
   return h('div', { class: 'syl' + (thin ? ' warn' : '') },
     thin
@@ -1418,6 +1426,7 @@ function syllabusBlock(c) {
     sy.problems.map((p) => h('div', { class: 'warn' }, `Could not read ${p}`)),
     h('div', {}, h('a', { href: `/syllabus/${c.id}`, target: '_blank', rel: 'noopener' }, 'Read the logged text'),
       ` · checked ${ago(sy.checkedAt)}`),
+    materialsLine(c),
     sy.highlights.length ? h('details', { ontoggle: (e) => store.set('cm.syl.' + c.id, e.target.open), open: store.get('cm.syl.' + c.id, false) },
       h('summary', {}, icon('chevron', 'chev'), `Dates and grading lines found (${sy.highlights.length})`),
       h('ul', { class: 'keylines' }, sy.highlights.map((line) => h('li', {}, line)))) : null);
@@ -1494,7 +1503,7 @@ function renderSetup(app) {
   app.replaceChildren(setupCard('Connect Chrome to this dashboard'));
 }
 
-// ----- Chat: questions answered by the Claude CLI on this computer, from the data on this page -----
+// ----- Ask Easel: questions answered by the Claude CLI on this computer, from the data on this page -----
 const chat = { open: store.get('cm.chatOpen', false), sessionId: null, messages: [], busy: false, abort: null, ui: null };
 {
   const saved = store.get('cm.chat', null);
@@ -1607,10 +1616,10 @@ function buildChat() {
     renderChatLog();
     ui.input.focus();
   } }, 'New chat');
-  ui.panel = h('div', { class: 'chat', role: 'dialog', 'aria-label': 'Ask Claude about your classes', hidden: true,
+  ui.panel = h('div', { class: 'chat', role: 'dialog', 'aria-label': 'Ask Easel about your classes', hidden: true,
     onkeydown: (e) => { if (e.key === 'Escape') setChatOpen(false); } },
     h('div', { class: 'chat-head' },
-      h('div', { class: 't' }, 'Ask Claude', h('span', { class: 's' }, 'Answers from your Canvas data')),
+      h('div', { class: 't' }, 'Ask Easel', h('span', { class: 's' }, 'Answers from your Canvas data')),
       ui.fresh,
       h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Close chat', title: 'Close', onclick: () => setChatOpen(false) }, icon('x'))),
     ui.log, ui.form);
@@ -1658,10 +1667,10 @@ function renderChatLog() {
   if (!chat.messages.length) {
     ui.log.replaceChildren(ui.ready || !data
       ? h('div', { class: 'chat-empty' },
-          h('div', {}, h('b', {}, 'Ask anything about your classes.'), 'Claude reads what this dashboard has from Canvas: assignments, grades, announcements and each syllabus. It can read, not change anything.'),
+          h('div', {}, h('b', {}, 'Ask anything about your classes.'), 'Ask Easel answers from what Easel has read in Canvas: assignments and their instructions, grades, announcements, each syllabus, and the modules with their study guides and lecture files. It can read, not change anything.'),
           h('div', { class: 'chat-suggest' }, chatSuggestions().map((q) => h('button', { type: 'button', onclick: () => askChat(q) }, q))))
       : h('div', { class: 'chat-empty' },
-          h('div', {}, h('b', {}, 'The Claude CLI was not found on this computer.'), 'The chat runs on Claude Code. Install it, run “claude” once in Terminal to sign in, and this box switches on by itself.')));
+          h('div', {}, h('b', {}, 'The Claude CLI was not found on this computer.'), 'Ask Easel runs on Claude Code. Install it, run “claude” once in Terminal to sign in, and this box switches on by itself.')));
   } else {
     ui.log.replaceChildren(...chat.messages.map((m) => {
       if (m.role === 'user') return h('div', { class: 'msg user' }, m.text);

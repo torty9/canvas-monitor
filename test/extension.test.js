@@ -162,3 +162,70 @@ test('the Canvas address comes from the dashboard, and only an allowed https add
   assert.equal((await ext.notReadable(null)).error, 'no_address');
   assert.deepEqual(asked, ['https://school.instructure.com/*', base + '/*']);
 });
+
+
+// The materials reader lives in its own file, next to the assignment reader it builds on.
+function loadMaterials(routes) {
+  const calls = [];
+  const fetch = async (url, options = {}) => {
+    calls.push(url);
+    assert.equal(options.method, undefined, 'Canvas is only ever read with GET');
+    const route = Object.keys(routes).find((r) => url === base + r || url === r);
+    if (!route) return new Response('not found', { status: 404 });
+    const answer = routes[route];
+    return typeof answer === 'function' ? answer() : new Response(JSON.stringify(answer), { headers: { 'Content-Type': 'application/json' } });
+  };
+  const context = vm.createContext({ fetch, URL, Response, console, AbortSignal, btoa, Uint8Array });
+  for (const name of ['assignment.js', 'materials.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'extension', name), 'utf8'), context);
+  const plain = (promise) => promise.then((value) => JSON.parse(JSON.stringify(value)));
+  return { calls, collectMaterials: (...a) => plain(context.collectMaterials(...a)), fetchCourseFile: (...a) => plain(context.fetchCourseFile(...a)) };
+}
+
+test('materials: modules, their pages and files, the term\'s announcements, and files linked from them', async () => {
+  const ext = loadMaterials({
+    '/api/v1/courses/10/modules?include[]=items&include[]=content_details&per_page=50': [
+      { id: 1, name: 'Final Exam + Review', items: [
+        { type: 'SubHeader', title: 'Read this first' },
+        { type: 'File', title: 'Study Guide for Final', content_id: 7, html_url: `${base}/courses/10/modules/items/1` },
+        { type: 'Page', title: 'Exam rules', page_url: 'exam-rules' },
+        { type: 'Quiz', title: 'Final', content_details: { due_at: '2026-12-10T05:59:00Z', points_possible: 100, locked_for_user: true } },
+        { type: 'ExternalUrl', title: 'Textbook', external_url: 'https://book.example.com/ch1' },
+      ] },
+      { id: 2, name: 'Long module', items_url: 'x' }, // Canvas left the items out
+    ],
+    '/api/v1/courses/10/modules/2/items?include[]=content_details&per_page=100': [{ type: 'File', title: 'Slides', content_id: 8 }],
+    '/api/v1/courses/10/pages/exam-rules': { url: 'exam-rules', title: 'Exam rules', updated_at: 'p1', body: '<p>Closed book. See the <a href="/courses/10/files/9/download?wrap=1">formula sheet</a>.</p>' },
+    '/api/v1/courses/10/files/7': { display_name: 'Study Guide for Final.pdf', size: 1000, updated_at: 'v1' },
+    '/api/v1/courses/10/files/8': { display_name: 'slides.pptx', size: 2000, updated_at: 'v1', locked_for_user: true },
+    '/api/v1/courses/10/files/9': { display_name: 'formulas.docx', size: 300, updated_at: 'v3' },
+  });
+  const out = await ext.collectMaterials(base, { courseId: 10, linked: [{ id: '11', from: 'instructions of “Essay”' }, { id: 'nope', from: 'x' }] });
+  assert.deepEqual(out.modules.map((m) => [m.name, m.items.map((i) => i.type)]), [
+    ['Final Exam + Review', ['SubHeader', 'File', 'Page', 'Quiz', 'ExternalUrl']], ['Long module', ['File']]]);
+  assert.deepEqual(out.modules[0].items[3], { type: 'Quiz', title: 'Final', indent: 0, url: null, due: '2026-12-10T05:59:00Z', points: 100, locked: true });
+  assert.equal(out.modules[0].items[4].link, 'https://book.example.com/ch1');
+  assert.deepEqual(out.pages, [{ slug: 'exam-rules', title: 'Exam rules', updatedAt: 'p1', url: null,
+    text: `Closed book. See the formula sheet (${base}/courses/10/files/9/download?wrap=1).` }]);
+  assert.deepEqual(out.files, [
+    { id: '7', name: 'Study Guide for Final.pdf', size: 1000, updatedAt: 'v1', locked: false, from: 'module “Final Exam + Review”' },
+    { id: '8', name: 'slides.pptx', size: 2000, updatedAt: 'v1', locked: true, from: 'module “Long module”' },
+    { id: '9', name: 'formulas.docx', size: 300, updatedAt: 'v3', locked: false, from: 'page “Exam rules”' },
+    { id: '11', name: 'file', from: 'instructions of “Essay”', error: 'Canvas would not open this file.' },
+  ]);
+  assert.deepEqual(out.warnings, ['Canvas would not list the announcements of this class.']);
+  assert.ok(!ext.calls.some((url) => url.includes('download')), 'no file is downloaded while listing');
+});
+
+test('materials: a file is downloaded only from Canvas or its file servers, and never when locked', async () => {
+  const ext = loadMaterials({
+    '/api/v1/courses/10/files/7': { display_name: 'guide.txt', size: 5, updated_at: 'v1', url: 'https://files.inscloudgate.net/7' },
+    'https://files.inscloudgate.net/7': () => new Response(Buffer.from('hello')),
+    '/api/v1/courses/10/files/8': { display_name: 'b.txt', size: 5, updated_at: 'v1', url: 'https://evil.example.com/8' },
+    '/api/v1/courses/10/files/9': { display_name: 'c.txt', size: 5, updated_at: 'v1', locked_for_user: true, url: `${base}/download/9` },
+  });
+  assert.deepEqual(await ext.fetchCourseFile(base, 10, '7'), { courseId: 10, id: '7', name: 'guide.txt', size: 5, updatedAt: 'v1', data: Buffer.from('hello').toString('base64') });
+  assert.equal((await ext.fetchCourseFile(base, 10, '8')).error, 'The file is stored outside Canvas.');
+  assert.equal((await ext.fetchCourseFile(base, 10, '9')).error, 'The file is locked in Canvas.');
+  assert.equal((await ext.fetchCourseFile(base, 10, '../3')).error, 'Invalid file.');
+  assert.ok(!ext.calls.some((url) => url.includes('evil') || url.includes('download/9')));
+});

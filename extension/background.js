@@ -1,6 +1,6 @@
 // Easel Sync: reads Canvas with the browser's existing login (GET only)
 // and posts a trimmed snapshot to the dashboard running on this computer.
-importScripts('assignment.js');
+importScripts('assignment.js', 'materials.js');
 
 const DASHBOARD = 'http://localhost:4747';
 const PERIOD_MINUTES = 5;
@@ -402,6 +402,10 @@ function sync() {
           }).catch(() => {});
         }
       }
+      // Course materials (modules, pages, files) take minutes the first time, so they are read
+      // after this sync has answered, not as part of it.
+      const current = !(reply && reply.extensionVersion && reply.extensionVersion !== chrome.runtime.getManifest().version);
+      if (res.ok && current && reply && Array.isArray(reply.needMaterials) && reply.needMaterials.length) readMaterials(canvas, reply.needMaterials);
     } catch {
       result = { ok: false, error: 'Easel stopped answering.' };
     }
@@ -417,6 +421,40 @@ function sync() {
     inFlight = null;
   });
   return inFlight;
+}
+
+// Reads what the dashboard asked for, one class after another, and hands each file over as soon
+// as it is downloaded. Stops after four minutes; the next sync picks up where this one left off.
+let materialsRun = null;
+function readMaterials(canvas, wants) {
+  if (materialsRun) return materialsRun;
+  materialsRun = (async () => {
+    const deadline = Date.now() + 4 * 60 * 1000;
+    const post = async (path, body) => {
+      const res = await fetch(DASHBOARD + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      return res.ok ? res.json() : null;
+    };
+    for (const want of wants.slice(0, 20)) {
+      if (Date.now() > deadline) break;
+      // Either a list of files still missing, or the whole class from the top.
+      let need = Array.isArray(want.files) ? want.files : null;
+      if (!need) {
+        const outline = await collectMaterials(canvas, want).catch(() => null);
+        if (!outline) continue;
+        const reply = await post('/api/materials', outline).catch(() => null);
+        need = (reply && Array.isArray(reply.need) && reply.need) || [];
+      }
+      for (const id of need.slice(0, 200)) {
+        if (Date.now() > deadline) break;
+        const answer = await post('/api/material-file', await fetchCourseFile(canvas, want.courseId, id)).catch(() => null);
+        if (!answer) break; // Easel was closed; stop reading
+        await chrome.storage.local.set({ materialsAt: Date.now() }); // also tells Chrome this worker is still busy
+      }
+    }
+  })().catch(() => {}).finally(() => {
+    materialsRun = null;
+  });
+  return materialsRun;
 }
 
 function schedule() {

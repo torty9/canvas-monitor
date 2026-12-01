@@ -179,7 +179,7 @@ test('only the extension may deliver Canvas data', async () => {
 
 test('a sync turns into the dashboard view and asks for the syllabus', async () => {
   const res = await call('/api/ingest', { method: 'POST', origin: EXTENSION, body: sync });
-  assert.deepEqual(res.json, { ok: true, extensionVersion: extensionVersion(), needSyllabus: [{ courseId: 10, have: {} }] });
+  assert.deepEqual(res.json, { ok: true, extensionVersion: extensionVersion(), needSyllabus: [{ courseId: 10, have: {} }], needMaterials: [{ courseId: 10, linked: [] }] });
 
   const { json } = await call('/api/data');
   assert.equal(json.needsSetup, false);
@@ -252,6 +252,43 @@ test('syllabus: delivered by the extension, logged, readable from the dashboard'
   assert.deepEqual((await call('/api/ingest', { method: 'POST', origin: EXTENSION, body: sync })).json.needSyllabus, []);
 });
 
+test('course materials: the outline, then each file; only the text is kept', async () => {
+  const outline = {
+    courseId: 10,
+    modules: [{ name: 'Final review', items: [
+      { type: 'File', title: 'Study guide', fileId: '7', url: `${CANVAS}/courses/10/modules/items/1` },
+      { type: 'File', title: 'Lecture video', fileId: '8' },
+      { type: 'Page', title: 'Welcome', page: 'welcome', url: 'javascript:alert(1)' },
+    ] }],
+    pages: [{ slug: 'welcome', title: 'Welcome', text: 'Bring a calculator.' }],
+    announcements: [{ id: 3, title: 'Old news', postedAt: earlier, text: 'Posted long ago.' }],
+    files: [
+      { id: '7', name: 'Study guide.txt', size: 20, updatedAt: earlier, from: 'module “Final review”' },
+      { id: '8', name: 'lecture.mp4', size: 5, updatedAt: earlier },
+      { id: '../9', name: 'x.txt' },
+    ],
+  };
+  assert.equal((await call('/api/materials', { method: 'POST', origin: page, body: outline })).status, 403);
+  assert.equal((await call('/api/materials', { method: 'POST', origin: EXTENSION, body: { ...outline, courseId: 999 } })).status, 400);
+  // Only the document is asked for; the recording is listed but never downloaded.
+  assert.deepEqual((await call('/api/materials', { method: 'POST', origin: EXTENSION, body: outline })).json, { ok: true, need: ['7'] });
+  // Until it arrives, each sync asks for just that file.
+  assert.deepEqual((await call('/api/ingest', { method: 'POST', origin: EXTENSION, body: sync })).json.needMaterials, [{ courseId: 10, files: ['7'] }]);
+
+  const file = { courseId: 10, id: '7', name: 'Study guide.txt', updatedAt: earlier, data: Buffer.from('Chapters 8 to 20.').toString('base64') };
+  assert.equal((await call('/api/material-file', { method: 'POST', origin: EXTENSION, body: { ...file, id: '55' } })).status, 400);
+  assert.equal((await call('/api/material-file', { method: 'POST', origin: EXTENSION, body: file })).status, 200);
+  assert.equal(fs.readFileSync(path.join(dataDir, 'materials', 'text', '10-7.txt'), 'utf8'), 'Chapters 8 to 20.');
+  assert.deepEqual(fs.readdirSync(path.join(dataDir, 'materials')).sort(), ['10.json', 'text']);
+
+  const { json } = await call('/api/data');
+  const { checkedAt, ...numbers } = json.courses[0].materials;
+  assert.deepEqual(numbers, { modules: 1, pages: 1, announcements: 1, files: 2, readable: 1, read: 1, pending: 0 });
+  assert.match(json.activity[0].message, /Finished reading the files of BIO 101: 1 read/);
+  assert.ok(!JSON.stringify(json).includes('Chapters 8 to 20'));
+  assert.deepEqual((await call('/api/ingest', { method: 'POST', origin: EXTENSION, body: sync })).json.needMaterials, []);
+});
+
 test('assignment package: preview text first, the original files only in the ZIP', async () => {
   assert.equal((await call('/api/assignments/424242/prompt')).status, 404);
   assert.equal((await call('/api/assignments/..%2F..%2Fx/prompt')).status, 404);
@@ -299,6 +336,16 @@ test('chat: runs the CLI read-only inside the export and streams its answer', as
   const second = followUp.text.trim().split('\n').map(JSON.parse);
   assert.deepEqual(JSON.parse(second[2].text), { tools: 'Read,Grep,Glob', restricted: true, exported: true, toldOverview: false, question: 'And after that?', resumed: true, model: 'sonnet', effort: 'medium' });
   assert.equal(second[3].id, events[3].id);
+
+  // The export the CLI reads includes the course materials, with the text of each file.
+  const exported = (file) => fs.readFileSync(path.join(dataDir, 'chat', file), 'utf8');
+  assert.match(exported('materials/BIO-101/outline.md'), /- File: Study guide \| file name: Study guide\.txt \| text: materials\/BIO-101\/files\/study-guide-7\.txt \(17 characters\)/);
+  assert.match(exported('materials/BIO-101/outline.md'), /- File: Lecture video \| file name: lecture\.mp4 \| no text: A recording, not a document\./);
+  assert.ok(!exported('materials/BIO-101/outline.md').includes('javascript:'));
+  assert.match(exported('materials/BIO-101/files/study-guide-7.txt'), /Chapters 8 to 20\./);
+  assert.match(exported('materials/BIO-101/pages/welcome.md'), /Bring a calculator\./);
+  assert.match(exported('materials/BIO-101/announcements.md'), /Posted long ago\./);
+  assert.match(exported('courses/BIO-101.md'), /## Exam, review and study-guide material in the modules\n\n- File: Study guide/);
 });
 
 test('summaries: written once by the CLI with no tools, kept, and shown with the announcement', async () => {
