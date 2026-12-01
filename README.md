@@ -181,6 +181,21 @@ rounding) are listed under the calculation and are not part of the number. Bonus
 only added when it is clear what they are worth. The mapping from syllabus to gradebook is
 Claude's reading and can be wrong, so check it against the syllabus before relying on it.
 
+### What you need
+
+Under the two grades, each class card answers "what do I need to get an A": for each letter
+grade in the syllabus's own scale, the average you need on everything still ungraded to
+finish there, down to the first grade that is already secured. Pick a grade (or type any
+percentage) and "On each assignment" lists what is left with the points needed on each;
+clicking one opens it.
+
+It is worked out from the calculated grade, not Canvas's: every ungraded column that counts
+is filled in at the same percentage, the syllabus's drop rules and caps are applied to the
+finished gradebook, and a category with nothing in Canvas yet (a final that is not posted) is
+assumed to go the same way. Work handed in but not graded counts as still to come, and extra
+credit that is still open is not counted on. Where the syllabus gives no letter cutoffs the
+targets are plain percentages.
+
 ## Ask Claude (chat)
 
 The **Ask Claude** button in the top bar opens a chat that answers

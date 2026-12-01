@@ -348,6 +348,27 @@
   .calc-rows .r { font-weight: 600; text-align: right; white-space: nowrap; min-width: 62px; font-variant-numeric: tabular-nums; }
   .calc-rows .r.off { color: var(--text-2); font-weight: 400; }
   .calc-rows .d { grid-column: 1 / -1; color: var(--text-2); font-size: 12.5px; }
+  .need .lede { font-size: 13px; color: var(--text-2); margin-top: 2px; }
+  .targets { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 2px; }
+  .target {
+    display: grid; grid-template-columns: 2.6em 3.4em minmax(0, 1fr); gap: 10px; align-items: baseline; width: 100%; font: inherit; font-size: 13.5px; text-align: left;
+    color: var(--text); background: none; border: 0; border-radius: 9px; padding: 7px 10px; cursor: pointer; transition: background-color .15s;
+  }
+  .target:hover { background: var(--hover); }
+  .target[aria-pressed="true"] { background: var(--accent-soft); }
+  .target .l { font-weight: 600; }
+  .target .c { color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .target .r { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .target .r.ok { color: var(--green); }
+  .target .r.off { color: var(--text-2); font-weight: 400; }
+  .need .other { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); margin: 8px 10px 0; }
+  .need .other input { font: inherit; width: 5.2em; height: 30px; padding: 0 8px; color: var(--text); background: var(--fill); border: 0; border-radius: 8px; }
+  .need .other input:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+  .need .answer { font-size: 14px; margin-top: 10px; }
+  .need .answer b { font-weight: 600; }
+  .need-rows .row-btn { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 12px; width: 100%; font: inherit; text-align: left; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  .need-rows .row-btn > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .need-rows .row-btn:hover > span:first-child { text-decoration: underline; }
   .card .cap { font-size: 12px; font-weight: 600; color: var(--text-2); margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--sep); }
   .card .cap + ul.weights { margin-top: 4px; padding-top: 0; border-top: 0; }
   .card ul.weights { list-style: none; margin: 14px 0 0; padding: 10px 0 0; border-top: 1px solid var(--sep); font-size: 14px; }
@@ -1200,6 +1221,84 @@ function gradeBlock(c) {
   return [h('div', { class: 'grades' }, canvas, mine), verdict, working];
 }
 
+// ----- What it takes: the scores needed on what is still ungraded to finish at a chosen grade. -----
+const targets = new Map(Object.entries(store.get('cm.targets', {}))); // class id -> the percentage you are aiming for
+// curve[n] is the final grade if everything left comes in at n percent.
+function needFor(curve, target) {
+  if (curve[0] >= target) return { secured: true };
+  if (curve[100] < target) return { out: true };
+  const n = curve.findIndex((v) => v >= target);
+  const lo = curve[n - 1], hi = curve[n];
+  return { need: Math.ceil((hi > lo ? n - 1 + (target - lo) / (hi - lo) : n) * 10) / 10 };
+}
+function needBlock(c, course) {
+  const calc = calcOf(c);
+  const ahead = calc.outlook;
+  if (calc.percent == null || !ahead || !ahead.curve || !ahead.curve.length) return null;
+  const { curve } = ahead;
+  // The syllabus's own letter cutoffs when it gives them; otherwise plain percentages, not invented letters.
+  const scale = (calc.scale || []).length ? calc.scale.map((x) => ({ label: x.letter, percent: x.min })) : [90, 80, 70].map((x) => ({ label: `${x}%`, percent: x, plain: true }));
+  // From the top down to the first grade that is already safe; grades above what full marks can reach are left to one line.
+  let rows = [];
+  for (const t of scale) {
+    const r = { ...t, ...needFor(curve, t.percent) };
+    rows.push(r);
+    if (r.secured) break;
+  }
+  const firstOpen = rows.findIndex((r) => !r.out);
+  if (firstOpen > 1) rows = rows.slice(firstOpen - 1);
+  rows = rows.slice(0, 6);
+
+  const saved = Number(targets.get(String(c.id)));
+  const fallback = (rows.find((r) => r.need != null) || rows[0]).percent;
+  const aim = Number.isFinite(saved) && saved > 0 ? saved : fallback;
+  const picked = rows.find((r) => r.percent === aim);
+  const result = needFor(curve, aim);
+  const name = picked && !picked.plain ? `${/^[AF]/.test(picked.label) ? 'an' : 'a'} ${picked.label} (${pct(aim)})` : pct(aim);
+  const choose = (value) => {
+    if (value == null) targets.delete(String(c.id)); else targets.set(String(c.id), value);
+    store.set('cm.targets', Object.fromEntries(targets));
+    render();
+  };
+  const other = h('input', { type: 'number', min: '1', max: '110', step: '0.5', inputmode: 'decimal', placeholder: '%', 'aria-label': `Other target for ${c.code}, in percent`,
+    onchange: (e) => { const v = Number(e.target.value); choose(e.target.value !== '' && v > 0 && v <= 110 ? v : null); } });
+  if (!picked) other.value = String(aim);
+
+  const itemOf = new Map(data.items.map((i) => [String(i.id), i]));
+  const left = ahead.remaining.map((r) => ({ ...r, item: itemOf.get(String(r.id)) }))
+    .sort((a, b) => String((a.item && a.item.due) || '9').localeCompare(String((b.item && b.item.due) || '9')) || a.name.localeCompare(b.name));
+  const points = (p) => result.need != null ? `${amount(Math.ceil(p * result.need) / 100)} of ${amount(p)}` : result.secured ? 'any score' : `over ${amount(p)}`;
+  const count = left.length + ahead.unposted.length;
+  const now = Date.now();
+  return h('div', { class: 'need' },
+    h('div', { class: 'cap' }, 'What you need'),
+    h('div', { class: 'lede' }, 'The average you need on everything still ungraded to finish at each grade. Pick one to see it per assignment.'),
+    h('ul', { class: 'targets' }, rows.map((r) => h('li', {}, h('button', { class: 'target', type: 'button', 'aria-pressed': String(r.percent === aim), onclick: () => choose(r.percent) },
+      h('span', { class: 'l' }, r.label), h('span', { class: 'c' }, r.plain ? '' : pct(r.percent)),
+      r.secured ? h('span', { class: 'r ok' }, 'Already secured') : r.out ? h('span', { class: 'r off' }, 'Out of reach') : h('span', { class: 'r' }, `${amount(r.need)}% average`))))),
+    h('label', { class: 'other' }, 'Other target', other, '%'),
+    h('p', { class: 'answer' },
+      result.secured ? [h('b', {}, `You have ${name} secured.`), ` Zeros on everything left would still leave you at ${pct(curve[0])}.`]
+        : result.out ? [h('b', {}, `${name[0].toUpperCase() + name.slice(1)} is out of reach.`), ` Full marks on everything left gets you to ${pct(curve[100])}.`]
+        : count === 1
+          // One thing left: say which, and in its own points.
+          ? ['To finish with ', h('b', {}, name), ', you need ', h('b', {}, left.length ? `${points(left[0].points)} points` : `${amount(result.need)}%`), ` (${amount(result.need)}%) on `, h('b', {}, (left[0] || ahead.unposted[0]).name), '.']
+          : ['To finish with ', h('b', {}, name), ', you need to average ', h('b', {}, `${amount(result.need)}%`), ` on the ${count} things left.`]),
+    count ? h('details', { class: 'calc', ontoggle: (e) => store.set('cm.need.' + c.id, e.target.open), open: store.get('cm.need.' + c.id, false) },
+      h('summary', {}, icon('chevron', 'chev'), `On each assignment (${count})`),
+      h('ul', { class: 'calc-rows need-rows' },
+        left.slice(0, 40).map((r) => {
+          const i = r.item;
+          const when = !i ? null : i.status === 'submitted' ? 'handed in, not graded yet' : i.due ? `due ${fmtShortTime.format(new Date(i.due))}${Date.parse(i.due) < now ? ' · past due' : ''}` : 'no date';
+          const cells = [h('span', {}, r.name), h('span', { class: 'r' }, points(r.points)), h('span', { class: 'd' }, [r.category, when].filter(Boolean).join(' · '))];
+          return h('li', {}, i ? h('button', { class: 'row-btn', type: 'button', title: 'What it is and what to do', 'aria-haspopup': 'dialog', onclick: () => openAssignment(i, course) }, cells) : cells);
+        }),
+        ahead.unposted.map((k) => h('li', {}, h('span', {}, k.name), h('span', { class: 'r' }, result.need != null ? `${amount(result.need)}%` : result.secured ? 'any score' : 'over 100%'),
+          h('span', { class: 'd' }, `${calc.basis === 'points' ? `${amount(k.weight)} pts` : `${amount(k.weight)}%`} of the grade · not in Canvas yet`))))) : null,
+    h('div', { class: 'ai-note' }, icon('sparkle'), h('span', {},
+      `Built on Easel’s calculation above, not on Canvas’s grade. It assumes the same percentage on everything left, counts work that is handed in but not graded as left, and does not count on extra credit. Zeros on all of it: ${pct(curve[0])}. Full marks: ${pct(curve[100])}.`)));
+}
+
 function viewClasses(m) {
   const classes = data.courses.filter((c) => m.classIds.has(c.id));
   const out = [h('h2', { class: 'page-title' }, 'Classes'),
@@ -1217,6 +1316,7 @@ function viewClasses(m) {
         h('div', { class: 'code' }, h('span', { class: 'cdot', style: `--c:${course.color}` }), c.code, c.isNew && h('span', { class: 'badge new', style: 'margin:0' }, 'New')),
         h('div', { class: 'name' }, c.name)),
       gradeBlock(c),
+      needBlock(c, course),
       groups.length ? h('div', { class: 'cap' }, 'Categories in Canvas') : null,
       groups.length ? h('ul', { class: 'weights' }, groups.map((g) => h('li', { class: g.weight > 0 && g.count === 0 ? 'gap' : '' },
         h('span', {}, g.name, g.dropLowest ? ` (lowest ${g.dropLowest} dropped)` : '', g.weight > 0 && g.count === 0 ? ' · nothing posted' : ''),

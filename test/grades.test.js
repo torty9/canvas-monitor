@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { Grades, gradebook, cleanScheme, calculate, schemePrompt } = require('../lib/grades');
+const { Grades, gradebook, cleanScheme, calculate, outlook, schemePrompt } = require('../lib/grades');
 
 const graded = (score) => ({ score, workflow_state: 'graded' });
 // A class whose Canvas weights were never set: everything sits at 0%.
@@ -70,6 +70,25 @@ test('a points scheme: scores over the cap do not count, and bonus points add to
   assert.deepEqual([result.percent, result.letter, result.gradedWeight, result.totalWeight], [95.4, null, 300, 500]);
   assert.deepEqual(result.categories.map((c) => [c.state, c.earned, c.possible, c.adds]), [['graded', 180, 200, null], ['waiting', 0, 0, null], ['graded', 105, 100, null], ['graded', 2, 0, 0.4]]);
   assert.equal(calculate({ found: false }, book), null);
+});
+
+test('what is left, and where the grade ends for each score on it', () => {
+  const scheme = cleanScheme(answer, book);
+  const ahead = outlook(scheme, book);
+  // Exam 2 is not graded, Quiz 3 is handed in but not graded; the excused quiz and the 0-point reminder are not work to come.
+  assert.deepEqual(ahead.remaining, [{ id: 2, name: 'Exam 2', category: 'Exams', points: 200 }, { id: 7, name: 'Quiz 3', category: 'Quizzes', points: 10 }]);
+  assert.deepEqual(ahead.unposted, [{ name: 'Paper', weight: 10 }]);
+  assert.equal(ahead.curve.length, 101);
+  // Zeros on all of it: exams 180/400 = 45%, quizzes drop the 0 and keep 10 + 4 of 20 = 70%, the paper 0. 60*.45 + 30*.7 = 48.
+  // Full marks: exams 380/400 = 95%, quizzes drop the 4 and keep 20/20, the paper 100%. 57 + 30 + 10 = 97.
+  assert.deepEqual([ahead.curve[0], ahead.curve[100]], [48, 97]);
+  assert.ok(ahead.curve.every((v, n) => n === 0 || v >= ahead.curve[n - 1]), 'a better score never lowers the grade');
+  // With nothing left the question does not arise.
+  const done = structuredClone(entry);
+  done.as[1].submission = graded(190);
+  done.as[6].submission = graded(9);
+  assert.deepEqual(outlook(cleanScheme({ ...answer, categories: answer.categories.slice(0, 2) }, gradebook(done)), gradebook(done)), { remaining: [], unposted: [], curve: [] });
+  assert.equal(outlook({ found: false }, book), null);
 });
 
 test('a syllabus is read once, and again only when it or the gradebook has changed', async () => {
