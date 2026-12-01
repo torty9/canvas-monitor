@@ -4,7 +4,7 @@
 
 // "utexas.instructure.com/courses/123" -> "https://utexas.instructure.com". Null for anything
 // that is not an https address: Chrome only lets the extension read Canvas over https.
-function canvasOrigin(input) {
+function canvasFromInput(input) {
   let text = String(input == null ? '' : input).trim();
   if (!text) return null;
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = 'https://' + text;
@@ -41,4 +41,4 @@ function acceptSnapshot(previous, canvas, collected, now) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { canvasOrigin, acceptSnapshot };
+if (typeof module !== 'undefined') module.exports = { canvasFromInput, acceptSnapshot };

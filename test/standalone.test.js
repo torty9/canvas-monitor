@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { todoView } = require('../extension/lib/todo');
-const { canvasOrigin, acceptSnapshot } = require('../extension/lib/raw');
+const { canvasFromInput, acceptSnapshot } = require('../extension/lib/raw');
 
 const EXT = path.join(__dirname, '..', 'extension');
 const read = (file) => fs.readFileSync(path.join(EXT, file), 'utf8');
@@ -24,7 +24,7 @@ test('the classifier is one file: the server and an extension page get the same 
   for (const file of ['lib/classify.js', 'lib/todo.js', 'lib/raw.js']) vm.runInContext(read(file), page, { filename: file });
   assert.equal(typeof page.buildItems, 'function');
   assert.equal(typeof page.todoView, 'function');
-  assert.equal(typeof page.canvasOrigin, 'function');
+  assert.equal(typeof page.canvasFromInput, 'function');
 
   const snapshot = [{
     c: { id: 10, name: 'Intro Biology', course_code: 'BIO 101', apply_assignment_group_weights: true, score: 91.5 },
@@ -86,10 +86,10 @@ test('to do: every item lands on the list the dashboard would put it on', () => 
 });
 
 test('a Canvas address is reduced to its https origin, or refused', () => {
-  assert.equal(canvasOrigin('utexas.instructure.com/courses/123?x=1'), 'https://utexas.instructure.com');
-  assert.equal(canvasOrigin('  https://canvas.school.edu/ '), 'https://canvas.school.edu');
+  assert.equal(canvasFromInput('utexas.instructure.com/courses/123?x=1'), 'https://utexas.instructure.com');
+  assert.equal(canvasFromInput('  https://canvas.school.edu/ '), 'https://canvas.school.edu');
   for (const bad of ['', null, 'http://canvas.school.edu', 'localhost', 'javascript:alert(1)', 'file:///etc/passwd', 'not an address']) {
-    assert.equal(canvasOrigin(bad), null, String(bad));
+    assert.equal(canvasFromInput(bad), null, String(bad));
   }
 });
 

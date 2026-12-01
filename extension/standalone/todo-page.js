@@ -113,7 +113,7 @@
 
   async function sync(address) {
     if (busy) return;
-    const canvas = canvasOrigin(address);
+    const canvas = canvasFromInput(address);
     if (!canvas) {
       problem = 'That does not look like a Canvas address. It is what your browser shows when Canvas is open, for example school.instructure.com.';
       return render();
