@@ -1,0 +1,264 @@
+# Easel
+
+<img src="extension/icons/easel.svg" width="64" height="64" alt="Easel icon">
+
+Easel holds up your Canvas: a local dashboard of what is coming up in Canvas that is graded or extra credit.
+Optional and 0-point items are filtered out (listed at the bottom of the To Do tab under "Not shown above" with the reason).
+
+The dashboard has three tabs: **To Do** (what is due, by day; click the circle on a row to mark it done yourself),
+**Classes** (the grade in Canvas next to the one Easel calculates from the syllabus, and the syllabus log) and **Updates** (announcements that mention
+dates, each with a short summary, and the activity log). It follows the light or dark setting of your Mac.
+
+Easel is an independent project, not affiliated with or endorsed by Instructure. Canvas is a
+trademark of Instructure, Inc.
+
+Easel was called Canvas Monitor before. If you set it up under that name, run
+`npm run install-launcher` once more so the toolbar button can start the dashboard again.
+
+## Run
+
+Click the **Easel Sync** button in Chrome's toolbar. It starts the dashboard,
+opens it, and syncs. When you close the last dashboard tab, the dashboard switches itself
+off about 12 seconds later.
+
+This works through a small helper registered with Chrome (`host/host.js`). It is set up
+once with:
+
+    npm run install-launcher
+
+and removed with `npm run uninstall-launcher`. Only this extension is allowed to call it,
+and all it does is start `server.js`. Run the install again if the project folder moves or
+Node is reinstalled somewhere else. Output from a dashboard started this way goes to
+`data/server.log`.
+
+To keep the dashboard running regardless of tabs, start it by hand instead:
+
+    npm start
+
+and open http://localhost:4747.
+
+## How it gets your data
+
+UT does not let students create Canvas access tokens, so the data comes through Chrome:
+
+1. In Chrome open `chrome://extensions`, turn on Developer mode, click "Load unpacked"
+   and choose the `extension` folder in this project.
+2. Stay signed in to Canvas in Chrome.
+
+Every 5 minutes while the dashboard is running, the extension reads Canvas with your normal login
+(GET requests only) and posts a trimmed copy to the dashboard on this computer. Clicking
+the extension's toolbar icon syncs immediately and opens the dashboard. The dashboard's
+Refresh button does the same when the page is open in that Chrome.
+
+The server only accepts data from this extension (matched by its fixed id) and only
+listens on localhost. After the files in `extension/` change, the extension reloads
+itself on its next sync (bump `version` in `extension/manifest.json` when you edit it).
+
+## What it reads
+
+- Every active course: assignments with your submission status, assignment groups and
+  their weights, and your current grade.
+- Each assignment's instructions and rubric, as text. Click an assignment to build an AI
+  prompt and collect its original linked materials. Canvas can hide content while it is locked.
+- Discussions with separate "first post" and "replies" deadlines.
+- Announcements from the last 3 weeks. Lines that mention a deadline are quoted on the dashboard.
+- Course calendar events for the next 6 months. Ones that look like exams or deadlines go on
+  the timeline; office hours and the like are listed under "Not shown above".
+
+- Each class's syllabus (see below).
+
+## Syllabus log
+
+For every class, the extension reads the Canvas syllabus page, any page called "syllabus"
+in the modules, and the PDF / Word files those link to (also a "syllabus" file linked from
+the home page or modules). This happens as soon as a class first appears in Canvas and is
+re-checked once a day, so a changed syllabus is picked up and logged.
+
+- `data/syllabus/<courseId>.txt`: the full text, plain and searchable.
+- `data/syllabus/<courseId>.json`: the same, structured, with file versions.
+- `data/syllabus/files/`: the original files as downloaded.
+- `data/activity.json`: the log (new class, syllabus read, syllabus changed, class gone).
+
+Each class card on the Classes tab shows when its syllabus was logged, links to the logged
+text, and quotes the lines that mention exam dates, deadlines, or grading percentages.
+Text is pulled out of PDFs and Word files with tools that ship with macOS (PDFKit via
+`osascript`, and `textutil`), so nothing extra needs installing. A scanned PDF has no text
+to read and is reported as such. A syllabus that lives in an outside tool (for example
+"UT Simple Syllabus") cannot be read.
+
+The dashboard quotes the syllabus; it does not turn those lines into timeline items by
+itself. An exam that exists only in the syllabus can be added with the **Add item** button
+on the To Do tab.
+
+## Assignment prompts and files
+
+Click an assignment row to open it. The panel first shows the assignment at a glance (due date,
+points, how to submit, status) and a short summary of what you need to do, with steps (see
+"Summaries" below). **Open in Canvas** takes you to the assignment itself.
+
+Under that, **AI prompt and materials** opens the prompt. The panel asks the Chrome extension
+for the current, full assignment and rubric. Use **Copy prompt** or **Download .zip** (prompt + files).
+
+The prompt includes instructions, all returned rubric criteria and ratings, due dates and
+discussion checkpoints, submission methods, allowed upload formats, attempts, peer review,
+and group-work settings, plus the text of linked Canvas pages. It does not repeat the whole
+syllabus: only the syllabus lines that name the assignment or its grade category and the course
+rules on late work, AI use and citation are included, along with announcements that mention
+the assignment. The full syllabus and every recent announcement stay in `course-context.md`
+in the ZIP. It instructs the AI to inspect attachments, complete supplied
+templates in their original format, check each rubric criterion, and ask for missing personal
+facts or required materials instead of inventing them. Building the prompt makes no AI request;
+the prompt is assembled locally for you to review and use in Claude Code or another AI app.
+
+The extension collects Canvas files linked in instructions, rubric descriptions, embedded
+images, and linked Canvas pages, plus your own prior submission attachments when available.
+Original bytes are preserved. The ZIP contains:
+
+- `PROMPT.md`: the ready-to-use prompt, with the relevant context included.
+- `assignment.md`: the instructions, rubric, and submission requirements.
+- `course-context.md`: linked page text, the full syllabus, and all recent announcements.
+- `MATERIALS.md`: attachment paths and any missing resources.
+- `attachments/`: original worksheets, templates, readings, images, and other collected files.
+
+Extract the ZIP, open its folder in Claude Code, and ask it to follow `PROMPT.md`. For another
+AI app, copy the prompt and attach the required files from `attachments/`. The prompt alone
+does not contain the binary file contents. Review the final work and submit it yourself.
+
+Collection uses the signed-in Chrome profile and GET requests only. It reads up to 12 linked
+Canvas pages (three levels), 20 files, and 100 total linked resources. Files are limited to
+15 MB each and 30 MB combined. External tools, external documents, quiz content, video
+transcripts, and links inside downloaded documents need manual review. Locked, unavailable,
+or over-limit materials are listed explicitly. Text over 200,000 characters is flagged as
+incomplete. Snapshot-only prompts warn that instructions and rubric text may be shortened.
+Manually added items can use course context but have no Canvas assignment to collect.
+
+Collected packages stay locally in `data/assignment-packages/` and can be refreshed in the
+panel. The extension updates itself on its next sync; reload the dashboard afterward to
+activate its new content script. Tests: `npm test`.
+
+The collection uses Canvas's documented [assignment](https://developerdocs.instructure.com/services/canvas/resources/assignments)
+and [file](https://developerdocs.instructure.com/services/canvas/resources/files) APIs.
+
+## Summaries
+
+Two places show a short summary written by Claude: each announcement on the Updates tab, and
+"What you need to do" when you open an assignment. Clicking an announcement opens the full
+text in Canvas.
+
+They are written by the same Claude CLI as the chat below, started with no tools at all in an
+empty folder: it is handed the announcement or the assignment's instructions and rubric, and
+can only answer. A summary is written the first time it is needed (a few seconds) and kept in
+`data/summaries.json`, so it is only written again when the text in Canvas changes. Without
+the CLI, announcements show their date lines and assignments show the instructions as they are.
+Summaries can miss or misstate a detail; the Canvas page is the source.
+
+## Calculated grade
+
+Canvas only reports the right grade when the instructor has set the gradebook up the way the
+syllabus describes: the weights, the drop rules, which columns count. Often it is not, and the
+Classes tab then shows a wrong grade or none.
+
+So each class card shows two numbers side by side: **In Canvas** (what Canvas reports) and
+**Calculated by Easel**. Under them it says whether the two match, by how much they differ, or
+that Canvas shows no grade at all. "How Easel calculated it" lists every category with its
+weight, your points, and what was dropped or not counted.
+
+It works in two steps:
+
+1. The Claude CLI (no tools, like the summaries) reads the syllabus once and answers with the
+   grading scheme: the categories, what each is worth in percent or points, drop rules, the
+   letter cutoffs, and which gradebook columns belong to each category. It sees the column
+   names and point values, not your scores. The scheme is kept in `data/grade-schemes.json`
+   and read again only when the syllabus changes or a column appears that no category covers.
+2. The arithmetic is plain code (`lib/grades.js`), redone on every sync from the scores Canvas
+   reports: each category's points earned over points possible, weighted as the syllabus says,
+   over the categories that have a score so far. A score counts once it is graded.
+
+Limits worth knowing: it is the grade so far, like Canvas's own current grade, so a category
+with one of two exams graded counts at that one exam's percentage. Drop rules are applied to
+what is graded so far. Rules the scheme cannot express (a final replacing the lowest exam,
+rounding) are listed under the calculation and are not part of the number. Bonus points are
+only added when it is clear what they are worth. The mapping from syllabus to gradebook is
+Claude's reading and can be wrong, so check it against the syllabus before relying on it.
+
+## Ask Claude (chat)
+
+The **Ask Claude** button at the bottom right of the dashboard opens a chat that answers
+questions about your classes: what is due, grade math ("what do I need on the final"),
+what a syllabus says, what an instructor announced.
+
+It runs on the Claude CLI (Claude Code) already installed and signed in on this computer,
+so there is no API key to set up. Each question starts `claude -p` in `data/chat/`, a folder
+of plain files Easel writes from its own data right before every question:
+
+- `overview.md`: what is open right now across all classes.
+- `courses/<class>.md`: grade, categories and weights, every assignment with status and
+  score, calendar events, and the full text of recent announcements.
+- `syllabus/<class>.txt`: the logged syllabus text.
+- `instructions/<class>/<assignment>.md`: what one assignment asks for, and its rubric.
+
+Dates in these files are in this computer's local time. The CLI is started with
+`--restricted` and only the Read, Grep and Glob tools, so it can read that folder and
+nothing else: no shell, no web, no writing, none of your Claude Code settings, plugins or
+MCP servers. It cannot change Canvas or the dashboard.
+
+A conversation continues until you click "New chat"; it is kept in the browser and resumed
+through the CLI's own session. Questions count against your Claude plan like any other
+Claude Code use.
+
+What it cannot answer, because Easel does not read it from Canvas: module and
+lecture content, files that an assignment's instructions link to, quiz questions, and
+announcements older than about three weeks.
+
+The prompt and the CLI flags live in `lib/chat.js`; the export in `lib/chat-context.js`.
+
+## How items are classified
+
+- Extra credit: "extra credit" or "bonus" in the assignment or group name.
+- Not graded (hidden): marked not graded, omitted from the final grade, worth 0 points,
+  or in a 0% group when the course uses weighted groups.
+- Everything else is graded.
+- If a 0-point "<Name> 11 due" placeholder matches an undated graded assignment, the
+  date is moved onto the real assignment and the placeholder is hidden.
+- A weighted grade category with nothing posted is flagged as "not in Canvas yet".
+
+The rules live in `lib/classify.js`.
+
+## Your own data (`data/`)
+
+- `overrides.json`: assignments you marked done by hand. Dropped once Canvas agrees.
+- `custom.json`: items you added by hand.
+- `last-sync.json`: the last thing Canvas said. The dashboard's view is rebuilt from it on every start.
+- `classes.json`: every class seen so far, used to notice a new one.
+- `chat/`: the export the chat reads. Rewritten before every question; safe to delete.
+- `assignment-packages/`: locally collected assignment context and original attachment data.
+
+## Settings (`.env`)
+
+Copy `.env.example` to `.env`. The server will not start without `CANVAS_BASE_URL`.
+
+    CANVAS_BASE_URL=https://utexas.instructure.com
+    POLL_MINUTES=5          # how old the data may get before the dashboard warns
+    PORT=4747
+    CHAT_MODEL=sonnet       # optional: model for the chat (default: the CLI's own default)
+    SUMMARY_MODEL=haiku     # optional: model for the summaries (default: haiku, for speed)
+    GRADE_MODEL=sonnet      # optional: model that reads the grading scheme from a syllabus (default: sonnet)
+    CLAUDE_BIN=/path/to/claude   # optional: only if the chat cannot find the Claude CLI
+    DATA_DIR=data           # optional: where Easel keeps what it has read
+
+Changing the Canvas address or port also means changing them in `extension/manifest.json`
+and `extension/background.js` (and the port in `host/host.js`).
+
+## Icon
+
+The mark is drawn by `scripts/make-icons.js`, which writes `extension/icons/easel.svg` and the
+PNG sizes Chrome needs. Change the geometry there and run `npm run icons`.
+
+## Tests
+
+    npm test
+
+Needs Node 22 or newer and nothing else. The tests cover the grading rules, the syllabus
+log, the chat export, the extension's Canvas readers (against a fake Canvas) and the server
+itself, which is started on a spare port with an empty data folder. They never touch `data/`,
+Canvas, or the Claude CLI.

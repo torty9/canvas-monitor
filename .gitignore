@@ -1,0 +1,12 @@
+.env
+data/
+node_modules/
+host/easel-host
+host/canvas-monitor-host
+.env.*
+!.env.example
+.DS_Store
+*.log
+*.tmp
+*.pem
+*.key

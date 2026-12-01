@@ -1,0 +1,224 @@
+function collectAssignmentViaExtension(item) {
+  return new Promise((resolve) => {
+    const requestId = crypto.randomUUID();
+    const done = (result) => { window.removeEventListener('message', receive); clearTimeout(timer); resolve(result); };
+    const receive = (e) => {
+      if (e.source === window && e.origin === location.origin && e.data?.type === 'cm-assignment-materials-result' && e.data.requestId === requestId) done(e.data);
+    };
+    const timer = setTimeout(() => done({ ok: false, error: 'Collection timed out. Check your Canvas login and try Refresh materials again.' }), 140000);
+    window.addEventListener('message', receive);
+    window.postMessage({ type: 'cm-assignment-materials', requestId, courseId: item.courseId, assignmentId: item.id }, location.origin);
+  });
+}
+
+// How Canvas names the ways to hand something in.
+const SUBMISSION_LABELS = {
+  online_upload: 'File upload', online_text_entry: 'Text entry', online_url: 'Website link', online_quiz: 'Quiz',
+  discussion_topic: 'Discussion post', external_tool: 'Outside tool', media_recording: 'Recording', student_annotation: 'Annotated file',
+  on_paper: 'On paper', none: 'Nothing online', not_graded: 'Not graded', wiki_page: 'Page',
+};
+
+// The sheet behind an assignment row: first what it is and what to do, then, one click further, the AI prompt and files.
+async function openAssignment(item, course) {
+  const previousFocus = document.activeElement;
+  let packet = null, busy = false, summaryShown = false;
+  const titleId = 'assignment-title-' + item.id;
+
+  // ----- At a glance -----
+  const facts = h('div', { class: 'facts' });
+  const more = h('div', { class: 'facts-more' });
+  function showFacts() {
+    const f = packet?.facts || {};
+    const now = Date.now();
+    const due = item.due ? new Date(item.due) : null;
+    const points = f.points ?? item.points;
+    const manual = isManual(item);
+    const status = manual ? 'Marked done by you' : { submitted: 'Submitted', graded: 'Graded', excused: 'Excused' }[item.status]
+      || (item.inPerson ? 'Nothing to submit online' : due && due < now ? 'Overdue' : 'Not submitted');
+    const types = (f.submission || []).map((t) => SUBMISSION_LABELS[t] || t.replace(/_/g, ' ')).join(', ');
+    const tile = (label, value, sub, cls) => h('div', { class: 'fact' }, h('div', { class: 'k' }, label), h('div', { class: 'v ' + (cls || '') }, value), sub ? h('div', { class: 's' }, sub) : null);
+    facts.replaceChildren(
+      tile('Due', due ? fmtShortTime.format(due) : 'No date', due ? relative(due, now) : 'Check the syllabus', due && due < now && !isDone(item) ? 'late' : ''),
+      tile('Points', points != null && points !== '' && Number(points) !== 0 ? String(points) : item.kind === 'extra' ? 'Bonus' : '0',
+        item.kind === 'extra' ? 'Extra credit' : item.group ? `${item.group}${item.groupWeight ? ` · ${item.groupWeight}% of grade` : ''}` : ''),
+      tile('Submit as', packet ? types || (item.custom ? 'Not in Canvas' : 'Not stated') : '…', (f.extensions || []).length ? f.extensions.map((e) => '.' + e).join(' ') : ''),
+      tile('Status', status, '', isDone(item) ? 'ok' : ''));
+    const lines = [];
+    for (const st of item.steps || []) lines.push(`${st.label}: ${st.due ? fmtShortTime.format(new Date(st.due)) : 'no date'} · ${plural(st.points, 'pt')}${st.done ? ' · done' : ''}`);
+    const bits = [];
+    if (f.attempts != null) bits.push(f.attempts === -1 ? 'Unlimited attempts' : plural(f.attempts, 'attempt'));
+    if (f.rubric) bits.push(`Rubric with ${plural(f.rubric, 'criterion').replace('criterions', 'criteria')}`);
+    if (f.peerReview) bits.push('Peer review required');
+    if (f.group) bits.push('Group assignment');
+    if (item.unlockAt && Date.parse(item.unlockAt) > now) bits.push(`Opens ${fmtShortTime.format(new Date(item.unlockAt))}`);
+    if (item.lockAt && due && Date.parse(item.lockAt) - due > 3600e3 && Date.parse(item.lockAt) > now) bits.push(`Still accepted until ${fmtShortTime.format(new Date(item.lockAt))}`);
+    if (bits.length) lines.push(bits.join(' · '));
+    if (item.dueFrom) lines.push(`No date on this item in Canvas. Date taken from “${item.dueFrom}”.`);
+    if (item.note) lines.push(item.note);
+    more.replaceChildren(...lines.map((line) => h('div', {}, line)));
+  }
+
+  // ----- What you need to do -----
+  const todo = h('div', { class: 'todo', 'aria-live': 'polite' });
+  const waiting = (label) => todo.replaceChildren(
+    h('div', { class: 'sr' }, label), h('div', { class: 'sk-line', style: 'width:92%' }), h('div', { class: 'sk-line', style: 'width:78%' }),
+    h('div', { class: 'sk-line', style: 'width:60%;margin-top:18px' }), h('div', { class: 'sk-line', style: 'width:70%' }), h('div', { class: 'sk-line', style: 'width:52%' }));
+  // Without a summary, the instructions themselves are the next best thing.
+  function showPlain(why, retry) {
+    const text = packet?.facts?.instructions;
+    todo.replaceChildren(
+      text ? h('p', { class: 'plain-text' }, text.length >= 1500 ? text + ' …' : text)
+        : h('p', { class: 'hint' }, item.custom ? 'You added this by hand, so there are no Canvas instructions for it.' : 'Canvas has no instructions for this one. Open it in Canvas to check for an outside tool or locked content.'),
+      why ? h('div', { class: 'ai-note' }, icon('info'), h('span', {}, why, retry ? ' ' : null, retry ? h('button', { class: 'linkish', type: 'button', onclick: () => loadSummary() }, 'Try again') : null)) : null);
+  }
+  async function loadSummary() {
+    if (!dialog.open) return;
+    if (item.custom) return showPlain();
+    if (!summaryShown) waiting('Reading the assignment…');
+    let s;
+    try {
+      const res = await fetch(`/api/assignments/${encodeURIComponent(item.id)}/summary`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      s = await res.json();
+      if (!res.ok) s = { error: res.status === 404 && s.error === 'not found' ? 'restart' : s.error || 'Easel refused it.' };
+    } catch { s = { error: 'Could not reach Easel.' }; }
+    if (!dialog.open) return;
+    if (s.summary) {
+      summaryShown = true;
+      todo.replaceChildren(
+        h('p', { class: 'todo-summary' }, s.summary),
+        s.steps?.length ? h('ol', { class: 'steps' }, s.steps.map((step) => h('li', {}, step))) : null,
+        s.headsUp ? h('div', { class: 'callout' }, icon('alert'), h('div', {}, s.headsUp)) : null,
+        h('div', { class: 'ai-note' }, icon('sparkle'), 'Summary written by Claude from the Canvas instructions. Open Canvas for the full wording.'));
+    } else if (summaryShown) {
+      // Keep the summary that is already up rather than replacing it with an error.
+    } else if (s.empty) showPlain();
+    else if (s.unavailable) showPlain('Summaries are written by the Claude CLI, which was not found on this computer. Showing the instructions as they are.');
+    else if (s.error === 'restart') showPlain('Restart Easel to turn on summaries. Showing the instructions as they are.');
+    else showPlain(`Could not write a summary: ${s.error || 'no answer.'}`, true);
+  }
+
+  // ----- AI prompt and materials (opened on request) -----
+  const status = h('div', { class: 'sheet-status', role: 'status', 'aria-live': 'polite' }, 'Loading assignment…');
+  const warnings = h('div', {});
+  const materials = h('div', {});
+  const prompt = h('textarea', { class: 'prompt', readonly: true, 'aria-label': 'AI assignment prompt', spellcheck: 'false' });
+  const copy = h('button', { class: 'btn primary', type: 'button', disabled: true, onclick: async () => {
+    try { await navigator.clipboard.writeText(prompt.value); status.textContent = 'Prompt copied. Attach the files listed below, or use the extracted package in Claude Code.'; }
+    catch { prompt.focus(); prompt.select(); status.textContent = 'Clipboard access was unavailable. The prompt is selected; press ⌘C or Ctrl+C to copy.'; }
+  } }, icon('copy'), 'Copy prompt');
+  const download = h('button', { class: 'btn', type: 'button', disabled: true, title: 'Prompt and collected files as a .zip', onclick: async () => {
+    download.disabled = true;
+    try {
+      const res = await fetch(`/api/assignments/${encodeURIComponent(item.id)}/package`);
+      if (!res.ok) throw new Error((await res.json()).error || 'Could not download the package.');
+      const url = URL.createObjectURL(await res.blob());
+      const anchor = h('a', { href: url, download: packet.filename });
+      document.body.append(anchor); anchor.click(); anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      status.textContent = 'Package downloaded. Extract the ZIP, open that folder in Claude Code, and ask it to follow PROMPT.md. Check MATERIALS.md for anything still missing.';
+    } catch (e) { status.textContent = e.message; }
+    finally { download.disabled = busy || !packet; }
+  } }, icon('download'), 'Download .zip');
+  const refresh = h('button', { class: 'btn', type: 'button', onclick: () => refreshMaterials() }, icon('refresh'), 'Refresh materials');
+  const promptBox = h('details', { class: 'disclose' },
+    h('summary', {},
+      h('span', { class: 'orb' }, icon('sparkle')),
+      h('span', { class: 'spacer' }, h('span', { class: 'ttl' }, 'AI prompt and materials'), h('span', { class: 'sub' }, 'A ready-to-paste prompt and the assignment’s files, for working on this with an AI.')),
+      icon('chevron', 'chev')),
+    h('div', { class: 'inner' },
+      h('div', { class: 'sheet-actions' }, copy, download, refresh),
+      status, warnings, h('h3', {}, 'Files and other materials'), materials,
+      h('h3', {}, 'Your prompt'), prompt));
+
+  const meta = [h('span', { class: 'cdot', style: `--c:${course.color};display:inline-block;margin-right:7px` }), h('span', { class: 'code' }, course.code)];
+  if (item.kind === 'extra') meta.push(' · Extra credit');
+  const dialog = h('dialog', { class: 'sheet', 'aria-labelledby': titleId },
+    h('div', { class: 'sheet-head' },
+      h('div', { class: 'spacer' }, h('div', { class: 'meta' }, meta), h('h2', { id: titleId }, item.name)),
+      h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Close assignment', title: 'Close', onclick: () => dialog.close() }, icon('x'))),
+    h('div', { class: 'sheet-body' },
+      facts, more,
+      h('h3', {}, 'What you need to do'), todo,
+      h('div', { class: 'sheet-actions' }, h('a', { class: 'btn primary', href: item.url, target: '_blank', rel: 'noopener' }, 'Open in Canvas', icon('out'))),
+      promptBox));
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    if (previousFocus?.isConnected) previousFocus.focus();
+    else document.getElementById('refresh').focus();
+  }, { once: true });
+  // A click on the dimmed area around the sheet closes it.
+  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+  showFacts();
+  waiting('Reading the assignment…');
+  document.body.append(dialog);
+  dialog.showModal();
+
+  function showPacket() {
+    prompt.value = packet.prompt;
+    showFacts();
+    warnings.replaceChildren(...(packet.warnings.length ? [h('details', { class: 'checks' },
+      h('summary', {}, icon('alert'), `${packet.warnings.length} context check${packet.warnings.length === 1 ? '' : 's'} to review before using`),
+      h('ul', {}, packet.warnings.map((w) => h('li', {}, w))))] : []));
+    const included = packet.resources.filter((r) => r.status === 'included').length;
+    materials.replaceChildren(
+      h('p', { class: 'hint' }, `${included} original file${included === 1 ? '' : 's'} included · ${packet.missingCount} linked resource${packet.missingCount === 1 ? '' : 's'} to review manually. The full syllabus and recent announcements are in the .zip, not in the prompt.`),
+      packet.resources.length ? h('ul', { class: 'files' }, packet.resources.map((r) => {
+        const missing = r.status === 'missing';
+        return h('li', {},
+          h('span', { class: 'st' + (missing ? ' missing' : '') }, icon(missing ? 'alert' : 'check')),
+          h('div', { class: 'body' },
+            h('div', { class: 'name' }, r.name),
+            h('div', { class: 'meta' }, r.status === 'included' ? 'File included' : r.status === 'context' ? 'Text included' : 'Needs your attention', ' · ',
+              r.path ? `${r.path} · ${Math.ceil(r.size / 1024)} KB` : r.error || 'See course-context.md')),
+          h('a', { class: 'open', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open source'));
+      }))
+        : h('p', { class: 'meta', style: 'margin-top:8px' }, 'No linked files collected. Check the instructions for any reports, personal information, or other materials you need to supply.'));
+    copy.disabled = download.disabled = busy;
+  }
+  async function loadPacket() {
+    const res = await fetch(`/api/assignments/${encodeURIComponent(item.id)}/prompt`);
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || 'Could not load this assignment.');
+    if (!dialog.open) return;
+    packet = body;
+    showPacket();
+  }
+  async function refreshMaterials() {
+    if (busy || !dialog.open) return;
+    if (item.custom) { status.textContent = 'This item was added by hand. Open its course in Canvas and supply the assignment instructions and files yourself.'; return; }
+    if (!document.documentElement.dataset.cmAssignmentMaterials) {
+      status.textContent = 'Material collection needs the updated Easel Sync extension. Click the dashboard’s Refresh button, then reload this page after the extension updates. You can still download the available context.';
+      return;
+    }
+    busy = true;
+    refresh.disabled = copy.disabled = download.disabled = true;
+    refresh.classList.add('busy');
+    status.textContent = 'Reading full instructions and rubric, following linked Canvas pages, and gathering original files…';
+    try {
+      const result = await collectAssignmentViaExtension(item);
+      if (!dialog.open) return;
+      if (!result.ok) throw new Error(result.error || 'Could not collect the materials.');
+      await loadPacket();
+      status.textContent = `Materials checked ${new Date(packet.collectedAt).toLocaleString()}. ${packet.missingCount ? 'Review the missing resources below before using the prompt.' : 'Review the checklist, then copy the prompt or download the package.'}`;
+      // The full instructions may say more than the snapshot did; this answers from the file when they do not.
+      loadSummary();
+    } catch (e) {
+      if (dialog.open) status.textContent = `Could not refresh materials: ${e.message} ${packet ? 'The preview and download still use previously collected context.' : ''}`;
+    } finally {
+      busy = false;
+      refresh.disabled = false;
+      refresh.classList.remove('busy');
+      copy.disabled = download.disabled = !packet;
+    }
+  }
+  try {
+    await loadPacket();
+    if (!dialog.open) return;
+    status.textContent = '';
+    loadSummary();
+    await refreshMaterials();
+  } catch (e) {
+    status.textContent = e.message;
+    showPlain(e.message);
+  }
+}

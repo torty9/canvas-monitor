@@ -1,0 +1,1670 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Easel</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230071e3'/%3E%3Cpath d='M32 37V51' stroke='%239cc7f4' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M32 13 18 52M32 13 46 52M14 37H50' stroke='%23fff' stroke-width='5.5' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+<style>
+  /* ----- Tokens. Every colour below is used through one of these; light and dark are designed as a pair. ----- */
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7;
+    --surface: #ffffff;
+    --fill: rgba(118, 118, 128, .12);
+    --fill-strong: rgba(118, 118, 128, .2);
+    --hover: rgba(0, 0, 0, .035);
+    --press: rgba(0, 0, 0, .07);
+    --text: #1d1d1f;
+    --text-2: #6e6e73;
+    --text-3: #8e8e93;
+    --sep: rgba(60, 60, 67, .13);
+    --accent: #0071e3;
+    --accent-hover: #0a7cf0;
+    --accent-press: #0065cc;
+    --on-accent: #ffffff;
+    --link: #0066cc;
+    --accent-soft: rgba(0, 113, 227, .1);
+    --red: #d70015;
+    --red-soft: rgba(255, 59, 48, .1);
+    --orange: #b25000;
+    --orange-soft: rgba(255, 149, 0, .14);
+    --green: #1f7a35;
+    --green-soft: rgba(52, 199, 89, .16);
+    --purple: #8944ab;
+    --purple-soft: rgba(175, 82, 222, .12);
+    --glass: rgba(245, 245, 247, .74);
+    --glass-surface: rgba(255, 255, 255, .8);
+    --seg-thumb: #ffffff;
+    --card-shadow: 0 0 0 .5px rgba(0, 0, 0, .05), 0 1px 2px rgba(0, 0, 0, .04), 0 6px 20px rgba(0, 0, 0, .04);
+    --pop-shadow: 0 0 0 .5px rgba(0, 0, 0, .08), 0 14px 44px rgba(0, 0, 0, .2);
+    --thumb-shadow: 0 0 0 .5px rgba(0, 0, 0, .04), 0 1px 3px rgba(0, 0, 0, .12);
+    --backdrop: rgba(0, 0, 0, .32);
+    --r-s: 8px;
+    --r-m: 10px;
+    --r-l: 16px;
+    --r-xl: 22px;
+    --ease: cubic-bezier(.2, .8, .2, 1);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000;
+      --surface: #1c1c1e;
+      --fill: rgba(118, 118, 128, .24);
+      --fill-strong: rgba(118, 118, 128, .36);
+      --hover: rgba(255, 255, 255, .05);
+      --press: rgba(255, 255, 255, .1);
+      --text: #f5f5f7;
+      --text-2: #a1a1a6;
+      --text-3: #6e6e73;
+      --sep: rgba(84, 84, 88, .6);
+      --link: #2997ff;
+      --accent-soft: rgba(10, 132, 255, .2);
+      --red: #ff453a;
+      --red-soft: rgba(255, 69, 58, .16);
+      --orange: #ff9f0a;
+      --orange-soft: rgba(255, 159, 10, .16);
+      --green: #30d158;
+      --green-soft: rgba(48, 209, 88, .18);
+      --purple: #bf5af2;
+      --purple-soft: rgba(191, 90, 242, .18);
+      --glass: rgba(0, 0, 0, .7);
+      --glass-surface: rgba(28, 28, 30, .8);
+      --seg-thumb: #636366;
+      --card-shadow: 0 0 0 .5px rgba(255, 255, 255, .08);
+      --pop-shadow: 0 0 0 .5px rgba(255, 255, 255, .14), 0 14px 44px rgba(0, 0, 0, .6);
+      --thumb-shadow: 0 1px 3px rgba(0, 0, 0, .3);
+      --backdrop: rgba(0, 0, 0, .55);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scroll-padding-top: 76px; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.47 var(--font);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  h1, h2, h3, p { margin: 0; }
+  a { color: var(--link); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-color-scheme: dark) { :focus-visible { outline-color: #2997ff; } }
+  [hidden] { display: none !important; }
+  .ic { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* ----- Top bar ----- */
+  .bar {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--glass);
+    -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 1px solid transparent; transition: border-color .2s;
+  }
+  .scrolled .bar { border-bottom-color: var(--sep); }
+  .bar-in { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; max-width: 1040px; margin: 0 auto; padding: 10px 20px; }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .glyph {
+    width: 28px; height: 28px; border-radius: 8px; flex: none; display: grid; place-items: center; color: #fff;
+    background: linear-gradient(180deg, #2f9bff, #0068d9); box-shadow: 0 1px 2px rgba(0, 0, 0, .18), inset 0 .5px 0 rgba(255, 255, 255, .35);
+  }
+  .glyph .ic { width: 16px; height: 16px; stroke-width: 2.6; }
+  h1 { font-size: 15px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
+  .bar-end { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-width: 0; }
+  .sync { display: flex; align-items: center; gap: 7px; color: var(--text-2); font-size: 13px; min-width: 0; white-space: nowrap; }
+  #syncText { overflow: hidden; text-overflow: ellipsis; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; }
+  .dot.stale { background: var(--orange); }
+  .dot.bad { background: var(--red); }
+
+  /* ----- Segmented control ----- */
+  .seg { position: relative; display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); padding: 2px; background: var(--fill); border-radius: var(--r-m); }
+  .seg-thumb {
+    position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / var(--n, 3));
+    transform: translateX(calc(var(--i, 0) * 100%)); background: var(--seg-thumb); border-radius: var(--r-s);
+    box-shadow: var(--thumb-shadow); transition: transform .3s var(--ease);
+  }
+  .seg button {
+    position: relative; font: inherit; font-size: 13px; font-weight: 500; color: var(--text); background: none; border: 0;
+    border-radius: var(--r-s); min-height: 30px; padding: 0 18px; cursor: pointer; white-space: nowrap;
+  }
+  .seg button[aria-selected="true"], .seg button[aria-pressed="true"] { font-weight: 600; }
+
+  /* ----- Buttons ----- */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: 13px; font-weight: 600;
+    color: var(--text); background: var(--fill); border: 0; border-radius: 999px; min-height: 32px; padding: 0 14px;
+    cursor: pointer; white-space: nowrap; text-decoration: none; transition: background-color .15s, transform .15s var(--ease), opacity .15s;
+  }
+  .btn:hover { background: var(--fill-strong); text-decoration: none; }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .45; cursor: default; transform: none; }
+  .btn.primary { background: var(--accent); color: var(--on-accent); }
+  .btn.primary:hover { background: var(--accent-hover); }
+  .btn.primary:active { background: var(--accent-press); }
+  .btn.tint { background: var(--accent-soft); color: var(--link); }
+  .btn.small { min-height: 28px; padding: 0 11px; font-size: 12.5px; }
+  .btn.icon { width: 32px; padding: 0; }
+  .btn.icon .ic { width: 16px; height: 16px; }
+  .btn.busy .ic { animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .linkish { font: inherit; font-weight: 500; color: var(--link); background: none; border: 0; padding: 0; cursor: pointer; }
+  .linkish:hover { text-decoration: underline; }
+
+  /* ----- Page ----- */
+  .wrap { max-width: 800px; margin: 0 auto; padding: 20px 20px 120px; }
+  #app:focus { outline: none; }
+  #app.enter { animation: view-in .32s var(--ease); }
+  @keyframes view-in { from { opacity: 0; transform: translateY(8px); } }
+
+  .banner { display: flex; gap: 10px; align-items: flex-start; border-radius: var(--r-l); padding: 12px 14px; margin-bottom: 10px; font-size: 14px; }
+  .banner .ic { margin-top: 2px; width: 17px; height: 17px; }
+  .banner.warn { background: var(--orange-soft); color: var(--orange); }
+  .banner.bad { background: var(--red-soft); color: var(--red); }
+  .banner a { color: inherit; font-weight: 600; text-decoration: underline; }
+  .banner > div { min-width: 0; overflow-wrap: anywhere; }
+
+  .hero { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin: 18px 0 22px; }
+  .hero-text { flex: 1 1 320px; min-width: 0; }
+  .eyebrow { font-size: 13px; font-weight: 600; color: var(--text-2); }
+  .hero-title { font-size: 34px; line-height: 1.12; font-weight: 700; letter-spacing: -.022em; margin: 2px 0 6px; text-wrap: balance; }
+  .hero-sub { font-size: 17px; color: var(--text-2); line-height: 1.4; overflow-wrap: anywhere; }
+  .hero-sub b { color: var(--text); font-weight: 600; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .stat { background: var(--surface); border-radius: var(--r-l); padding: 14px 16px; box-shadow: var(--card-shadow); }
+  .stat .n { font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .stat .l { color: var(--text-2); font-size: 13px; margin-top: 3px; }
+  .stat.alert .n { color: var(--red); }
+  .stat.ec .n { color: var(--purple); }
+  .stat.zero .n { color: var(--text-3); }
+
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 28px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 7px; font: inherit; font-size: 13px; font-weight: 500; color: var(--text);
+    background: var(--surface); border: 0; border-radius: 999px; min-height: 30px; padding: 0 12px; cursor: pointer;
+    box-shadow: var(--card-shadow); transition: opacity .15s, transform .15s var(--ease);
+  }
+  .chip:active { transform: scale(.96); }
+  .chip .sw { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1.5px var(--c); }
+  .chip.off { background: transparent; box-shadow: inset 0 0 0 1px var(--sep); color: var(--text-2); }
+  .chip.off .sw { background: transparent; }
+  .spacer { flex: 1 1 auto; }
+  .switch { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-2); cursor: pointer; user-select: none; min-height: 30px; }
+  .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .switch .track { position: relative; width: 36px; height: 22px; border-radius: 999px; background: var(--fill-strong); transition: background-color .2s; flex: none; }
+  .switch .track::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .25s var(--ease);
+  }
+  .switch input:checked + .track { background: #34c759; }
+  .switch input:checked + .track::after { transform: translateX(14px); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  section { margin-bottom: 34px; }
+  h2 { font-size: 22px; font-weight: 700; letter-spacing: -.015em; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  h2 .count { font-size: 15px; font-weight: 400; letter-spacing: 0; color: var(--text-2); }
+  h2.danger { color: var(--red); }
+  h2 .end { margin-left: auto; align-self: center; }
+  .hint { color: var(--text-2); font-size: 14px; margin-top: 4px; max-width: 64ch; }
+  h2 + .list, h2 + .cards, h2 + .empty, .hint + .list, .hint + .cards, .hint + .empty { margin-top: 12px; }
+  h3 { font-size: 15px; font-weight: 600; margin: 20px 4px 8px; display: flex; gap: 8px; align-items: baseline; }
+  h3 .sub { font-weight: 400; color: var(--text-2); }
+  h3 .tag { color: var(--link); }
+  .page-title { font-size: 34px; line-height: 1.12; font-weight: 700; letter-spacing: -.022em; margin: 18px 0 6px; }
+  .page-sub { font-size: 17px; color: var(--text-2); margin-bottom: 24px; max-width: 60ch; }
+
+  /* ----- Grouped lists ----- */
+  .list { background: var(--surface); border-radius: var(--r-l); box-shadow: var(--card-shadow); overflow: hidden; }
+  .row { position: relative; display: flex; align-items: flex-start; transition: background-color .15s; }
+  .row + .row::after, .plain + .plain::after { content: ""; position: absolute; top: 0; left: 46px; right: 0; height: 1px; background: var(--sep); }
+  .row:hover { background: var(--hover); }
+  .lead { flex: none; width: 46px; min-height: 46px; display: grid; place-items: center; padding: 0; margin: 0; background: none; border: 0; color: var(--text-2); }
+  .lead .ic { width: 18px; height: 18px; }
+  .cdot { width: 9px; height: 9px; border-radius: 50%; background: var(--c, var(--text-3)); }
+  .tick { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; }
+  .tick .ic { width: 13px; height: 13px; stroke-width: 3; }
+  .tick.canvas { background: var(--green-soft); color: var(--green); }
+  button.check { cursor: pointer; border-radius: 50%; }
+  button.check .tick { box-shadow: inset 0 0 0 1.75px var(--c); color: transparent; transition: background-color .2s, color .2s, transform .2s var(--ease); }
+  button.check:hover .tick { color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); }
+  button.check:active .tick { transform: scale(.88); }
+  button.check.on .tick { background: var(--c); color: #fff; }
+  .row .link {
+    flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px 12px 0;
+    color: inherit; text-decoration: none; font: inherit; text-align: left; background: none; border: 0; border-radius: 0; cursor: pointer;
+  }
+  .row .link:hover { text-decoration: none; }
+  .row .link:focus-visible { outline-offset: -3px; border-radius: 12px; }
+  .main { flex: 1 1 auto; min-width: 0; }
+  .title { font-size: 15px; font-weight: 600; letter-spacing: -.005em; overflow-wrap: anywhere; }
+  .meta { color: var(--text-2); font-size: 13px; margin-top: 1px; overflow-wrap: anywhere; }
+  .meta .code { font-weight: 600; }
+  .note { color: var(--text-2); font-size: 13px; margin-top: 3px; overflow-wrap: anywhere; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; letter-spacing: 0; border-radius: 999px;
+    padding: 1px 8px; margin-left: 6px; vertical-align: 1px; white-space: nowrap; background: var(--fill); color: var(--text-2);
+  }
+  .badge.ec { background: var(--purple-soft); color: var(--purple); }
+  .badge.done { background: var(--green-soft); color: var(--green); }
+  .badge.new { background: var(--accent-soft); color: var(--link); }
+  .badge .ic { width: 11px; height: 11px; stroke-width: 3; }
+  .when { flex: none; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .when .t { font-size: 15px; font-weight: 500; }
+  .when .r { color: var(--text-2); font-size: 13px; }
+  .when .r.soon { color: var(--orange); font-weight: 600; }
+  .when .r.late { color: var(--red); font-weight: 600; }
+  .chev { flex: none; align-self: center; color: var(--text-3); width: 14px; height: 14px; stroke-width: 2.5; transition: transform .2s var(--ease); }
+  .row.done .title { color: var(--text-2); font-weight: 500; }
+  .row.done .when .t { color: var(--text-2); }
+  .row.muted .title { font-weight: 500; }
+  .row .side { flex: none; align-self: center; display: flex; gap: 6px; padding-right: 12px; }
+  .plain { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 14px 12px 0; }
+  .plain .lead { min-height: 0; align-self: stretch; }
+  .logrow { position: relative; display: flex; gap: 14px; padding: 11px 16px; font-size: 14px; }
+  .logrow + .logrow::after { content: ""; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--sep); }
+  .logrow .at { flex: none; width: 124px; color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; padding-top: 1px; }
+  .logrow > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+
+  .empty { background: var(--surface); border-radius: var(--r-l); box-shadow: var(--card-shadow); padding: 36px 24px; text-align: center; color: var(--text-2); }
+  .empty .orb { width: 44px; height: 44px; border-radius: 50%; margin: 0 auto 12px; display: grid; place-items: center; background: var(--green-soft); color: var(--green); }
+  .empty .orb.neutral { background: var(--fill); color: var(--text-2); }
+  .empty .orb .ic { width: 22px; height: 22px; stroke-width: 2.4; }
+  .empty b { display: block; color: var(--text); font-size: 17px; font-weight: 600; margin-bottom: 2px; }
+
+  details.more { margin-top: 8px; }
+  summary { list-style: none; cursor: pointer; }
+  summary::-webkit-details-marker { display: none; }
+  details.more > summary { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 14px; font-weight: 500; padding: 6px 4px; border-radius: var(--r-s); margin-bottom: 8px; }
+  details.more > summary:hover { color: var(--text); }
+  details[open] > summary .chev { transform: rotate(90deg); }
+  footer { color: var(--text-2); font-size: 13px; margin-top: 40px; text-align: center; max-width: 60ch; margin-inline: auto; }
+
+  /* ----- Class cards ----- */
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  .card { background: var(--surface); border-radius: var(--r-l); padding: 18px; box-shadow: var(--card-shadow); display: flex; flex-direction: column; min-width: 0; }
+  .card .top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+  .card .code { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+  .card .name { color: var(--text-2); font-size: 13px; margin-top: 1px; overflow-wrap: anywhere; }
+  .card .grade { text-align: right; flex: none; }
+  .card .grade .n { font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .card .grade .g { color: var(--text-2); font-size: 13px; }
+  .card .grade.none { color: var(--text-2); font-size: 13px; padding-top: 4px; }
+  .grades { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px; margin-top: 14px; }
+  .gtile { background: var(--fill); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+  .gtile.calc { background: var(--accent-soft); }
+  .gtile .k { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+  .gtile.calc .k { color: var(--link); }
+  .gtile .k .ic { width: 12px; height: 12px; }
+  .gtile .n { font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .gtile .n.none { color: var(--text-3); }
+  .gtile .g { color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
+  .gtile .sk-line { margin: 10px 0 6px; height: 22px; width: 70%; }
+  .verdict { display: flex; gap: 7px; align-items: flex-start; font-size: 13px; margin-top: 10px; color: var(--text-2); overflow-wrap: anywhere; }
+  .verdict .ic { width: 14px; height: 14px; margin-top: 2px; }
+  .verdict.same { color: var(--green); }
+  .verdict.differs { color: var(--orange); font-weight: 600; }
+  .card details.calc { margin-top: 8px; font-size: 13px; color: var(--text-2); }
+  .calc-rows { list-style: none; margin: 8px 0; padding: 0; color: var(--text); font-size: 13.5px; }
+  .calc-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 1px 12px; padding: 6px 0; border-top: 1px solid var(--sep); }
+  .calc-rows li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .calc-rows .w { color: var(--text-2); text-align: right; white-space: nowrap; min-width: 48px; font-variant-numeric: tabular-nums; }
+  .calc-rows .r { font-weight: 600; text-align: right; white-space: nowrap; min-width: 62px; font-variant-numeric: tabular-nums; }
+  .calc-rows .r.off { color: var(--text-2); font-weight: 400; }
+  .calc-rows .d { grid-column: 1 / -1; color: var(--text-2); font-size: 12.5px; }
+  .card .cap { font-size: 12px; font-weight: 600; color: var(--text-2); margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--sep); }
+  .card .cap + ul.weights { margin-top: 4px; padding-top: 0; border-top: 0; }
+  .card ul.weights { list-style: none; margin: 14px 0 0; padding: 10px 0 0; border-top: 1px solid var(--sep); font-size: 14px; }
+  .card ul.weights li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+  .card ul.weights li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .card ul.weights .w { color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .card ul.weights li.gap, .card ul.weights li.gap .w { color: var(--orange); font-weight: 600; }
+  .card .links { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; }
+  .card .syl { border-top: 1px solid var(--sep); margin-top: 14px; padding-top: 12px; font-size: 13px; color: var(--text-2); display: grid; gap: 3px; overflow-wrap: anywhere; }
+  .card .syl b { color: var(--text); font-weight: 600; }
+  .card .syl .warn, .card .syl.warn > div:first-child { color: var(--orange); }
+  .card details summary { display: inline-flex; align-items: center; gap: 5px; color: var(--link); font-weight: 500; padding: 3px 0; }
+  .card .keylines { margin: 6px 0 0; padding-left: 18px; color: var(--text); }
+  .card .keylines li { padding: 2px 0; overflow-wrap: anywhere; }
+
+  /* ----- Setup ----- */
+  .setup { background: var(--surface); border-radius: var(--r-xl); padding: 28px; box-shadow: var(--card-shadow); margin: 18px 0 28px; }
+  .setup h2 { margin-bottom: 6px; }
+  .setup .lede { color: var(--text-2); max-width: 60ch; }
+  .setup ol { list-style: none; counter-reset: step; padding: 0; margin: 20px 0 0; display: grid; gap: 14px; }
+  .setup li { counter-increment: step; position: relative; padding-left: 40px; min-height: 26px; }
+  .setup li::before {
+    content: counter(step); position: absolute; left: 0; top: -1px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--accent-soft); color: var(--link); font-size: 13px; font-weight: 700;
+  }
+  code { font: 12.5px/1.4 var(--mono); background: var(--fill); border-radius: 6px; padding: 2px 6px; overflow-wrap: anywhere; }
+  .setup .status { display: flex; align-items: center; gap: 9px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--sep); color: var(--text-2); font-size: 14px; }
+  .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+
+  /* ----- Loading skeleton ----- */
+  .sk { border-radius: var(--r-l); background: var(--fill); animation: sk 1.4s ease-in-out infinite; }
+  .sk.t { height: 38px; width: 240px; margin: 34px 0 26px; border-radius: var(--r-m); }
+  .sk.s { height: 78px; }
+  .sk.c { height: 190px; margin-top: 24px; }
+  .sk-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  @keyframes sk { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+
+  /* ----- Sheets (dialogs) ----- */
+  dialog.sheet {
+    width: min(720px, calc(100vw - 24px)); max-height: min(860px, calc(100dvh - 24px)); padding: 0; border: 0; border-radius: var(--r-xl);
+    background: var(--surface); color: var(--text); box-shadow: var(--pop-shadow); overflow: hidden;
+  }
+  dialog.sheet.narrow { width: min(460px, calc(100vw - 24px)); }
+  dialog.sheet[open] { display: flex; flex-direction: column; animation: sheet-in .3s var(--ease); }
+  dialog.sheet::backdrop { background: var(--backdrop); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: fade-in .2s ease-out; }
+  @keyframes sheet-in { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+  @keyframes fade-in { from { opacity: 0; } }
+  .sheet-head { display: flex; align-items: flex-start; gap: 16px; padding: 20px 20px 16px 24px; border-bottom: 1px solid var(--sep); flex: none; }
+  .sheet-head .spacer { min-width: 0; }
+  .sheet-head h2 { font-size: 20px; overflow-wrap: anywhere; }
+  .sheet-body { padding: 20px 24px 24px; overflow-y: auto; overscroll-behavior: contain; }
+  .sheet-body h3 { margin: 24px 0 8px; font-size: 15px; }
+  .sheet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 12px; }
+  .sheet-actions .btn { min-height: 36px; padding: 0 16px; font-size: 14px; }
+  .sheet-status { color: var(--text-2); font-size: 13px; min-height: 1.47em; }
+  .sheet textarea.prompt {
+    display: block; width: 100%; min-height: 320px; resize: vertical; padding: 14px 16px; color: var(--text); background: var(--fill);
+    border: 0; border-radius: var(--r-m); font: 12.5px/1.6 var(--mono);
+  }
+  .files { list-style: none; margin: 10px 0 0; padding: 0; border-radius: var(--r-m); background: var(--fill); }
+  .files li { position: relative; display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; }
+  .files li + li::after { content: ""; position: absolute; top: 0; left: 40px; right: 0; height: 1px; background: var(--sep); }
+  .files .st { flex: none; margin-top: 2px; color: var(--green); }
+  .files .st.missing { color: var(--orange); }
+  .files .st .ic { width: 16px; height: 16px; stroke-width: 2.4; }
+  .files .body { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .files .name { font-weight: 500; }
+  .files .open { flex: none; font-size: 13px; font-weight: 500; padding-top: 1px; }
+  .sheet details.checks { margin: 8px 0 0; font-size: 14px; }
+  .sheet details.checks summary { display: inline-flex; align-items: center; gap: 6px; color: var(--orange); font-weight: 500; }
+  .sheet details.checks ul { margin: 8px 0 0; padding-left: 20px; color: var(--text-2); }
+
+  /* ----- Assignment sheet: at a glance, what to do, then the prompt ----- */
+  .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .fact { background: var(--fill); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+  .fact .k { font-size: 12px; font-weight: 600; color: var(--text-2); }
+  .fact .v { font-size: 15px; font-weight: 600; line-height: 1.3; margin-top: 2px; overflow-wrap: anywhere; }
+  .fact .v.late { color: var(--red); }
+  .fact .v.ok { color: var(--green); }
+  .fact .s { font-size: 12.5px; color: var(--text-2); margin-top: 1px; overflow-wrap: anywhere; }
+  .facts-more { color: var(--text-2); font-size: 13px; margin-top: 10px; display: grid; gap: 2px; overflow-wrap: anywhere; }
+  .facts-more:empty { display: none; }
+  .todo { min-height: 96px; }
+  .todo-summary { font-size: 16px; line-height: 1.5; max-width: 62ch; }
+  .plain-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 68ch; }
+  ol.steps { list-style: none; counter-reset: step; padding: 0; margin: 16px 0 0; display: grid; gap: 10px; max-width: 62ch; }
+  ol.steps li { counter-increment: step; position: relative; padding-left: 36px; min-height: 24px; }
+  ol.steps li::before {
+    content: counter(step); position: absolute; left: 0; top: -1px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--accent-soft); color: var(--link); font-size: 13px; font-weight: 700;
+  }
+  .callout { display: flex; gap: 10px; align-items: flex-start; background: var(--orange-soft); color: var(--orange); border-radius: 12px; padding: 10px 14px; margin-top: 16px; font-size: 14px; }
+  .callout .ic { margin-top: 2px; width: 16px; height: 16px; }
+  .ai-note { display: flex; align-items: flex-start; gap: 6px; color: var(--text-2); font-size: 12.5px; margin-top: 14px; }
+  .ai-note .ic { width: 13px; height: 13px; margin-top: 2px; }
+  .sk-line { height: 12px; border-radius: 6px; background: var(--fill); margin: 9px 0; animation: sk 1.4s ease-in-out infinite; }
+  details.disclose { margin-top: 8px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--sep); }
+  details.disclose > summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; }
+  details.disclose > summary:hover { background: var(--hover); }
+  details.disclose > summary .orb { width: 32px; height: 32px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--accent-soft); color: var(--link); }
+  details.disclose > summary .orb .ic { width: 16px; height: 16px; }
+  details.disclose > summary .spacer { min-width: 0; display: grid; }
+  details.disclose > summary .ttl { font-weight: 600; }
+  details.disclose > summary .sub { font-size: 13px; color: var(--text-2); }
+  details.disclose > .inner { padding: 0 16px 16px; }
+  details.disclose > .inner .sheet-actions { margin-top: 4px; }
+  .note.ai { display: flex; gap: 7px; align-items: flex-start; color: var(--text); font-size: 14px; line-height: 1.45; margin-top: 5px; max-width: 64ch; }
+  .note.ai .ic { width: 13px; height: 13px; margin-top: 4px; color: var(--link); }
+  .note .sk-line { margin: 7px 0; height: 10px; }
+
+  /* ----- Forms ----- */
+  .form { display: grid; gap: 16px; }
+  .form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .field { display: grid; gap: 6px; min-width: 0; }
+  .field label { font-size: 13px; font-weight: 600; }
+  .field .help { font-size: 13px; color: var(--text-2); }
+  .field input, .field select {
+    font: inherit; width: 100%; min-width: 0; height: 40px; padding: 0 12px; color: var(--text); background: var(--fill);
+    border: 0; border-radius: var(--r-m); -webkit-appearance: none; appearance: none;
+  }
+  .field select {
+    padding-right: 32px; background-repeat: no-repeat; background-position: right 12px center; background-size: 12px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+  .field input:focus-visible, .field select:focus-visible, .sheet textarea:focus-visible, .chat-form textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+  .form-error { color: var(--red); font-size: 13px; }
+  .form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  .form-actions .btn { min-height: 36px; padding: 0 18px; font-size: 14px; }
+
+  /* ----- Chat ----- */
+  .chat-fab {
+    position: fixed; right: 24px; bottom: 24px; z-index: 20; min-height: 46px; padding: 0 20px 0 16px; gap: 8px; font-size: 15px;
+    box-shadow: 0 6px 20px rgba(0, 113, 227, .35), 0 1px 3px rgba(0, 0, 0, .15);
+  }
+  .chat-fab .ic { width: 18px; height: 18px; }
+  .chat {
+    position: fixed; right: 24px; bottom: 24px; z-index: 30; width: 400px; max-width: calc(100vw - 24px);
+    height: min(640px, calc(100dvh - 96px)); display: flex; flex-direction: column; overflow: hidden;
+    background: var(--surface); border-radius: var(--r-xl); box-shadow: var(--pop-shadow);
+    transform-origin: bottom right; animation: chat-in .3s var(--ease);
+  }
+  @keyframes chat-in { from { opacity: 0; transform: translateY(10px) scale(.96); } }
+  .chat-head { display: flex; align-items: center; gap: 8px; padding: 14px 14px 12px 18px; border-bottom: 1px solid var(--sep); flex: none; }
+  .chat-head .t { flex: 1 1 auto; min-width: 0; font-size: 15px; font-weight: 600; }
+  .chat-head .s { display: block; color: var(--text-2); font-size: 12.5px; font-weight: 400; }
+  .chat-log { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+  .msg { overflow-wrap: anywhere; font-size: 15px; line-height: 1.45; }
+  .msg.user { align-self: flex-end; max-width: 84%; white-space: pre-wrap; background: var(--accent); color: var(--on-accent); border-radius: 18px 18px 5px 18px; padding: 8px 13px; }
+  .msg.bot > :last-child { margin-bottom: 0; }
+  .msg.bot p { margin: 0 0 8px; }
+  .msg.bot ul, .msg.bot ol { margin: 0 0 8px; padding-left: 20px; }
+  .msg.bot li { margin: 3px 0; }
+  .msg .status { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; margin-top: 2px; }
+  .msg .err { color: var(--red); font-size: 14px; }
+  .chat-empty { color: var(--text-2); font-size: 14px; margin: auto 0; }
+  .chat-empty b { display: block; color: var(--text); font-size: 17px; font-weight: 600; margin-bottom: 4px; }
+  .chat-suggest { display: grid; gap: 8px; margin-top: 18px; }
+  .chat-suggest button {
+    font: inherit; font-size: 14px; color: var(--link); text-align: left; background: var(--accent-soft); border: 0; border-radius: 14px;
+    padding: 10px 14px; cursor: pointer; transition: transform .15s var(--ease);
+  }
+  .chat-suggest button:active { transform: scale(.98); }
+  .chat-form { display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px 12px; flex: none; }
+  .chat-form textarea {
+    flex: 1 1 auto; min-width: 0; resize: none; font: inherit; font-size: 15px; line-height: 1.4; min-height: 38px; max-height: 140px;
+    padding: 8px 14px; border-radius: 19px; border: 0; background: var(--fill); color: var(--text);
+  }
+  .chat-form textarea::placeholder, .field input::placeholder { color: var(--text-3); }
+  .chat-form .send { width: 38px; min-height: 38px; padding: 0; }
+  .chat-form .send .ic { width: 18px; height: 18px; stroke-width: 2.6; }
+
+  @media (max-width: 760px) {
+    .bar-in { grid-template-columns: auto minmax(0, 1fr); padding: 10px 16px; }
+    .bar-in .seg { grid-column: 1 / -1; grid-row: 2; }
+    .wrap { padding: 12px 16px 120px; }
+  }
+  @media (max-width: 560px) {
+    .stats, .sk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .hero-title, .page-title { font-size: 28px; }
+    .form .two { grid-template-columns: 1fr; }
+    .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .when .t { font-size: 14px; }
+    .logrow { flex-direction: column; gap: 2px; }
+    .chat { inset: 0; width: auto; max-width: none; height: auto; border-radius: 0; }
+    .chat-fab { right: 16px; bottom: 16px; }
+    .chat-form textarea, .field input, .field select { font-size: 16px; }
+    #refresh .lbl, .sync .pre { display: none; }
+    #refresh { width: 32px; padding: 0; }
+  }
+  @media (pointer: coarse) {
+    .seg button, .btn, .chip { min-height: 44px; }
+    .btn.icon, .chat-form .send { width: 44px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  }
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="bar-in">
+    <div class="brand">
+      <span class="glyph" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M12 14.2v7" opacity=".55"/><path d="M12 2 4.9 22M12 2l7.1 20M2.8 14.2h18.4"/></svg></span>
+      <h1>Easel</h1>
+    </div>
+    <div class="seg" id="tabs" role="tablist" aria-label="Sections" style="--n:3;--i:0" hidden>
+      <span class="seg-thumb" aria-hidden="true"></span>
+      <button type="button" role="tab" id="tab-todo" data-view="todo" aria-controls="app" aria-selected="true">To Do</button>
+      <button type="button" role="tab" id="tab-classes" data-view="classes" aria-controls="app" aria-selected="false" tabindex="-1">Classes</button>
+      <button type="button" role="tab" id="tab-updates" data-view="updates" aria-controls="app" aria-selected="false" tabindex="-1">Updates</button>
+    </div>
+    <div class="bar-end">
+      <div class="sync"><span class="dot" id="dot"></span><span id="syncText">Loading…</span></div>
+      <button id="refresh" class="btn" type="button" title="Check Canvas now">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+        <span class="lbl">Refresh</span>
+      </button>
+    </div>
+  </div>
+</header>
+<div class="wrap">
+  <div id="banners"></div>
+  <main id="app" role="tabpanel" aria-labelledby="tab-todo" aria-busy="true" tabindex="-1">
+    <div aria-hidden="true">
+      <div class="sk t"></div>
+      <div class="sk-grid"><div class="sk s"></div><div class="sk s"></div><div class="sk s"></div><div class="sk s"></div></div>
+      <div class="sk c"></div>
+      <div class="sk c"></div>
+    </div>
+  </main>
+</div>
+
+<script>
+// Course colours: mid-tones that hold 3:1 against both the light and the dark card.
+const COLORS = ['#0a72e8', '#e8730c', '#1f9d55', '#a550d8', '#e8365d', '#1a98ad', '#5e5ce6', '#b8860b'];
+const HOUR = 3600e3, DAY = 24 * HOUR;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+let data = null;
+let hiddenCourses = new Set(store.get('cm.hiddenCourses', []));
+let showDone = store.get('cm.showDone', true);
+let syncError = null;
+let markError = null;
+let manualDone = new Set(); // ids you marked done by hand
+let showAllAnnouncements = store.get('cm.allAnnouncements', false);
+let addCourses = []; // classes offered in the "Add item" sheet
+const extensionHere = () => Boolean(document.documentElement.dataset.cmExtension);
+
+const VIEWS = ['todo', 'classes', 'updates'];
+let view = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : store.get('cm.view', 'todo');
+if (!VIEWS.includes(view)) view = 'todo';
+let viewChanged = false; // the next render plays the view transition and resets focus
+
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'href' && tag === 'a' && data && data.baseUrl && (v === data.baseUrl || String(v).startsWith(data.baseUrl + '/'))) {
+      // Open Canvas through the local hop so it lands in a Chrome tab, not the installed Canvas app.
+      el.setAttribute('href', '/go?u=' + encodeURIComponent(v === data.baseUrl ? v + '/' : v));
+      continue;
+    }
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'style') el.style.cssText = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) {
+    if (kid == null || kid === false) continue;
+    el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+
+// One icon family, drawn as strokes so it follows the text colour.
+const SVG = 'http://www.w3.org/2000/svg';
+const ICONS = {
+  check: ['M20 6 9 17l-5-5'],
+  chevron: ['m9 18 6-6-6-6'],
+  plus: ['M5 12h14', 'M12 5v14'],
+  x: ['M18 6 6 18', 'm6 6 12 12'],
+  arrowUp: ['m5 12 7-7 7 7', 'M12 19V5'],
+  out: ['M7 7h10v10', 'M7 17 17 7'],
+  stop: ['M7 7h10v10H7z'],
+  calendar: ['M8 2v4', 'M16 2v4', 'M3 10h18', 'M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z'],
+  trash: ['M3 6h18', 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6', 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2', 'M10 11v6', 'M14 11v6'],
+  alert: ['m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3z', 'M12 9v4', 'M12 17h.01'],
+  info: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M12 8v4', 'M12 16h.01'],
+  copy: ['M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z', 'M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2'],
+  download: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm7 10 5 5 5-5', 'M12 15V3'],
+  refresh: ['M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8', 'M21 3v5h-5', 'M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16', 'M8 16H3v5'],
+  chat: ['M7.9 20A9 9 0 1 0 4 16.1L2 22z'],
+  sparkle: ['M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z', 'M20 3v4', 'M22 5h-4'],
+  megaphone: ['m3 11 18-5v12L3 14v-3z', 'M11.6 16.8a3 3 0 1 1-5.8-1.6'],
+};
+function icon(name, cls) {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'ic' + (cls ? ' ' + cls : ''));
+  for (const d of ICONS[name]) {
+    const p = document.createElementNS(SVG, 'path');
+    p.setAttribute('d', d);
+    svg.append(p);
+  }
+  return svg;
+}
+
+const fmtTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+const fmtDay = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+const fmtLong = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+const fmtShort = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+const fmtShortTime = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const dayDiff = (a, b) => Math.round((startOfDay(a) - startOfDay(b)) / DAY);
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+function relative(due, now) {
+  const ms = due - now;
+  const abs = Math.abs(ms);
+  let txt;
+  if (abs < HOUR) txt = plural(Math.max(1, Math.round(abs / 60e3)), 'min');
+  else if (abs < 36 * HOUR) txt = plural(Math.round(abs / HOUR), 'hour');
+  else txt = plural(Math.abs(dayDiff(due, new Date(now))) || 1, 'day');
+  return ms >= 0 ? `in ${txt}` : `${txt} ago`;
+}
+
+function ago(iso) {
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${plural(Math.floor(s / 3600), 'hour')} ago`;
+  return `${plural(Math.floor(s / 86400), 'day')} ago`;
+}
+
+const canvasDone = (i) => i.status !== 'todo';
+const isManual = (i) => !canvasDone(i) && manualDone.has(i.id);
+const isDone = (i) => canvasDone(i) || manualDone.has(i.id);
+
+async function post(path, payload) {
+  markError = null;
+  try {
+    const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || 'Easel refused it.');
+    data = body;
+    return true;
+  } catch (e) {
+    markError = e.message;
+    return false;
+  } finally {
+    render();
+  }
+}
+const setMark = (id, done) => post('/api/mark', { id, done });
+
+// ----- Views -----
+function setView(next, focusTab) {
+  if (!VIEWS.includes(next) || next === view) return;
+  view = next;
+  viewChanged = true;
+  store.set('cm.view', view);
+  try { history.replaceState(null, '', '#' + view); } catch {}
+  render();
+  window.scrollTo(0, 0);
+  if (focusTab) document.getElementById('tab-' + view).focus();
+}
+function syncTabs() {
+  const tabs = document.getElementById('tabs');
+  tabs.hidden = !data || data.needsSetup;
+  tabs.style.setProperty('--i', VIEWS.indexOf(view));
+  for (const t of tabs.querySelectorAll('[role=tab]')) {
+    const on = t.dataset.view === view;
+    t.setAttribute('aria-selected', String(on));
+    t.tabIndex = on ? 0 : -1;
+  }
+  document.getElementById('app').setAttribute('aria-labelledby', 'tab-' + view);
+}
+
+// Decide where an item belongs right now.
+function bucket(i, now) {
+  const due = i.due ? Date.parse(i.due) : null;
+  const future = due != null && due >= now;
+  if (i.kind === 'event') {
+    if (!future) return null;
+    return i.key ? { list: 'upcoming' } : { hidden: 'Calendar event, not an assignment' };
+  }
+  if (i.reminderFor) return future ? { hidden: `Date placeholder; the date is shown on “${i.reminderFor}”` } : null;
+  if (i.kind === 'ungraded') {
+    if (future || (due == null && !canvasDone(i) && !i.inPerson && !i.locked)) return { hidden: i.why };
+    return null;
+  }
+  if (future) return { list: 'upcoming' };
+  if (canvasDone(i)) return null;
+  const marked = manualDone.has(i.id);
+  if (due != null) return !i.inPerson && !i.locked ? { list: marked ? 'marked' : 'overdue' } : null;
+  if (i.inPerson) return { hidden: 'Gradebook column with no date and nothing to submit online' };
+  return i.locked ? null : { list: marked ? 'marked' : 'nodate' };
+}
+
+function row(i, course, now, opts = {}) {
+  const due = i.due ? new Date(i.due) : null;
+  const done = isDone(i);
+  const metaBits = [];
+  if (i.group) metaBits.push(i.group + (i.groupWeight ? ` (${i.groupWeight}% of grade)` : ''));
+  if (i.custom) metaBits.push('Added by hand');
+  else if (i.points) metaBits.push(`${i.points} pts`);
+  else if (i.kind === 'extra') metaBits.push('bonus points');
+
+  const notes = [];
+  if (opts.reason) notes.push(opts.reason);
+  if (i.note) notes.push(i.note);
+  if (i.twin) notes.push(`Canvas now lists “${i.twin}” around the same time. If that is this item, remove this one.`);
+  for (const st of i.steps || []) {
+    notes.push(`${st.label}: ${st.due ? fmtShortTime.format(new Date(st.due)) : 'no date'} · ${plural(st.points, 'pt')}${st.done ? ' · done' : ''}`);
+  }
+  if (i.dueFrom) notes.push(`No date on this item in Canvas. Date taken from “${i.dueFrom}”.`);
+  if (i.unlockAt && Date.parse(i.unlockAt) > now) notes.push(`Opens ${fmtShortTime.format(new Date(i.unlockAt))}`);
+  if (i.lockAt && due && Date.parse(i.lockAt) - due > HOUR && Date.parse(i.lockAt) > now) {
+    notes.push(`Still accepted until ${fmtShortTime.format(new Date(i.lockAt))}`);
+  }
+
+  let when;
+  if (!due) {
+    when = h('div', { class: 'when' }, h('div', { class: 'r' }, 'No date'));
+  } else {
+    const ms = due - now;
+    const cls = ms < 0 ? 'late' : ms < DAY && !done ? 'soon' : '';
+    when = h('div', { class: 'when' },
+      h('div', { class: 't' }, i.allDay ? (opts.withDate ? fmtShort.format(due) : 'All day') : opts.withDate ? fmtShortTime.format(due) : fmtTime.format(due)),
+      h('div', { class: 'r ' + cls }, relative(due, now)));
+  }
+
+  const manual = isManual(i);
+  const doneLabel = manual ? 'Marked done by you' : { submitted: 'Submitted', graded: 'Graded', excused: 'Excused' }[i.status];
+  const isEvent = i.kind === 'event';
+  // The circle is the manual "done" mark. It is only a button where Canvas itself says "not done".
+  let lead;
+  if (opts.reason) lead = h('span', { class: 'lead' }, h('span', { class: 'cdot', style: `--c:${course.color}` }));
+  else if (isEvent) lead = h('span', { class: 'lead', style: `color:${course.color}` }, icon('calendar'));
+  else if (canvasDone(i)) lead = h('span', { class: 'lead' }, h('span', { class: 'tick canvas' }, icon('check')));
+  else {
+    lead = h('button', {
+      class: 'lead check' + (manual ? ' on' : ''), type: 'button', style: `--c:${course.color}`, 'aria-pressed': String(manual),
+      title: manual ? 'Canvas still shows this as not submitted. Click to put it back on your list.' : 'Canvas is wrong? Mark it as done yourself.',
+      'aria-label': `${manual ? 'Undo mark done' : 'Mark done'}: ${i.name}`,
+      onclick: () => setMark(i.id, !manual),
+    }, h('span', { class: 'tick' }, icon('check')));
+  }
+  const link = h(isEvent ? 'a' : 'button', isEvent
+    ? { class: 'link', href: i.url, target: '_blank', rel: 'noopener', title: 'Open in Canvas' }
+    : { class: 'link', type: 'button', title: 'What it is, what to do, and the AI prompt', 'aria-haspopup': 'dialog', onclick: () => openAssignment(i, course) },
+    h('div', { class: 'main' },
+      h('div', { class: 'title' }, i.name,
+        i.kind === 'extra' && h('span', { class: 'badge ec' }, 'Extra credit'),
+        i.inPerson && !opts.reason && h('span', { class: 'badge' }, 'No online submission'),
+        isEvent && !opts.reason && h('span', { class: 'badge' }, 'Calendar event'),
+        i.custom && h('span', { class: 'badge' }, 'Not in Canvas'),
+        done && h('span', { class: 'badge done' }, icon('check'), doneLabel)),
+      h('div', { class: 'meta' }, h('span', { class: 'code' }, course.code), metaBits.length ? ' · ' + metaBits.join(' · ') : ''),
+      notes.map((n) => h('div', { class: 'note' }, n))),
+    when,
+    icon(isEvent ? 'out' : 'chevron', 'chev'));
+  const removeButton = i.custom && h('div', { class: 'side' }, h('button', {
+    class: 'btn icon', type: 'button', title: 'Remove this item you added', 'aria-label': `Remove: ${i.name}`,
+    onclick: () => { if (confirm(`Remove “${i.name}” from the dashboard?`)) post('/api/custom', { remove: i.id }); },
+  }, icon('trash')));
+  return h('div', { class: 'row' + (done ? ' done' : '') + (opts.reason ? ' muted' : '') }, lead, link, removeButton);
+}
+
+function banner(kind, ...kids) {
+  return h('div', { class: 'banner ' + kind, role: kind === 'bad' ? 'alert' : 'status' }, icon(kind === 'bad' ? 'alert' : 'info'), h('div', {}, ...kids));
+}
+
+function emptyState(title, text, neutral) {
+  return h('div', { class: 'empty' }, h('div', { class: 'orb' + (neutral ? ' neutral' : '') }, icon(neutral ? 'megaphone' : 'check')), h('b', {}, title), text);
+}
+
+function courseChips(m) {
+  return data.courses.filter((c) => m.active.has(c.id)).map((c) => {
+    const off = hiddenCourses.has(c.id);
+    return h('button', {
+      class: 'chip' + (off ? ' off' : ''), type: 'button', title: (off ? 'Show ' : 'Hide ') + c.name, 'aria-pressed': String(!off),
+      style: `--c:${m.courseById.get(c.id).color}`,
+      onclick: () => {
+        if (off) hiddenCourses.delete(c.id); else hiddenCourses.add(c.id);
+        store.set('cm.hiddenCourses', [...hiddenCourses]);
+        render();
+      },
+    }, h('span', { class: 'sw' }), c.code);
+  });
+}
+
+function render() {
+  const app = document.getElementById('app');
+  const banners = document.getElementById('banners');
+  banners.replaceChildren();
+  if (!data) return;
+  app.setAttribute('aria-busy', 'false');
+
+  // Sync status
+  const dot = document.getElementById('dot');
+  const syncText = document.getElementById('syncText');
+  const staleMs = (data.pollMinutes * 2 + 1) * 60e3;
+  if (data.fetchedAt) {
+    const stale = Date.now() - Date.parse(data.fetchedAt) > staleMs;
+    dot.className = 'dot' + (data.error ? ' bad' : stale ? ' stale' : '');
+    syncText.replaceChildren(h('span', { class: 'pre' }, 'Canvas checked '), ago(data.fetchedAt));
+  } else {
+    dot.className = 'dot bad';
+    syncText.textContent = 'Waiting for first sync';
+  }
+
+  const canvasLink = () => h('a', { href: data.baseUrl, target: '_blank', rel: 'noopener' }, 'Sign in to Canvas');
+  if (data.signedOut) {
+    banners.append(banner('bad', 'Chrome is signed out of Canvas. ', canvasLink(),
+      ' in Chrome and this page catches up on the next sync.',
+      data.fetchedAt ? ` Showing what Canvas said ${ago(data.fetchedAt)}.` : ''));
+  } else if (data.error) {
+    banners.append(banner('bad', `The last Canvas check failed: ${data.error} `,
+      data.fetchedAt ? `Showing what Canvas said ${ago(data.fetchedAt)}.` : ''));
+  } else if (data.fetchedAt && Date.now() - Date.parse(data.fetchedAt) > staleMs) {
+    banners.append(banner('warn',
+      `No update from Canvas since ${ago(data.fetchedAt)}. `,
+      data.mode === 'extension' ? 'Keep Chrome open with the Easel Sync extension turned on.' : ''));
+  }
+  if (data.extensionOutdated) {
+    banners.append(banner('warn',
+      'The Chrome extension needs a reload to pick up an update: open chrome://extensions and click the reload arrow on “Easel Sync”. Until then announcements, calendar events and split deadlines are missing.'));
+  }
+  if (markError) banners.append(banner('warn', `Couldn’t save that: ${markError}`));
+  if (syncError) banners.append(banner('warn', `Refresh didn’t go through: ${syncError}`));
+  for (const w of data.warnings || []) banners.append(banner('warn', `Skipped a course: ${w}`));
+
+  syncChat();
+  syncTabs();
+  if (data.needsSetup) return renderSetup(app);
+
+  manualDone = new Set(data.manualDone || []);
+  const now = Date.now();
+  const lists = { overdue: [], upcoming: [], nodate: [], marked: [] };
+  const hidden = [];
+  const courseById = new Map();
+  const eventItems = (data.events || []).map((e) => ({
+    id: 'e-' + e.id, courseId: e.courseId, name: e.title, url: e.url, kind: 'event', key: e.key,
+    status: 'todo', points: 0, due: e.start, allDay: e.allDay,
+  }));
+  for (const i of [...data.items, ...eventItems]) {
+    const b = bucket(i, now);
+    if (!b) continue;
+    if (b.hidden) hidden.push({ i, reason: b.hidden });
+    else lists[b.list].push(i);
+  }
+  // Classes you are actually being graded in right now.
+  const classIds = new Set([...lists.overdue, ...lists.upcoming, ...lists.nodate, ...lists.marked]
+    .filter((i) => i.kind !== 'event').map((i) => i.courseId));
+  for (const c of data.courses) if (c.score != null || c.isNew) classIds.add(c.id);
+  const flagged = (data.announcements || []).filter((a) => a.mentions && a.mentions.length &&
+    classIds.has(a.courseId) && now - Date.parse(a.postedAt) < 10 * DAY);
+  // A hand-added item that Canvas has since started listing itself.
+  const words = (t) => new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && w !== 'assignment'));
+  for (const c of data.items.filter((i) => i.custom && i.due)) {
+    const mine = words(c.name);
+    const twin = data.items.find((i) => !i.custom && i.courseId === c.courseId && i.due && i.kind !== 'ungraded' &&
+      Math.abs(Date.parse(i.due) - Date.parse(c.due)) < 36 * HOUR && [...words(i.name)].some((w) => mine.has(w)));
+    c.twin = twin ? twin.name : null;
+  }
+  // Only courses that have something to show get a colour and a chip.
+  const active = new Set([...classIds, ...lists.upcoming.map((i) => i.courseId), ...hidden.map((x) => x.i.courseId), ...flagged.map((a) => a.courseId)]);
+  let n = 0;
+  for (const c of data.courses) {
+    courseById.set(c.id, { ...c, color: active.has(c.id) ? COLORS[n++ % COLORS.length] : '#8e8e93' });
+  }
+  addCourses = data.courses.filter((c) => classIds.has(c.id));
+  const shown = (i) => !hiddenCourses.has(i.courseId);
+  const byDue = (a, b) => (a.due || '').localeCompare(b.due || '') || a.name.localeCompare(b.name);
+  const m = { now, staleMs, lists, hidden, courseById, classIds, flagged, active, shown, byDue };
+
+  const out = view === 'classes' ? viewClasses(m) : view === 'updates' ? viewUpdates(m) : viewTodo(m);
+
+  // Keep the keyboard where it was across the periodic re-render.
+  const FOCUSABLE = 'button, a[href], input, select, textarea, summary';
+  const at = !viewChanged && app.contains(document.activeElement) ? [...app.querySelectorAll(FOCUSABLE)].indexOf(document.activeElement) : -1;
+  app.replaceChildren(...out);
+  if (at >= 0) {
+    const el = app.querySelectorAll(FOCUSABLE)[at];
+    if (el) el.focus({ preventScroll: true });
+  }
+  if (viewChanged) {
+    viewChanged = false;
+    app.classList.remove('enter');
+    void app.offsetWidth; // restart the transition when views are switched quickly
+    app.classList.add('enter');
+  }
+}
+
+function viewTodo(m) {
+  const { now, lists, courseById, classIds, shown, byDue } = m;
+  const today = new Date(now);
+  const overdue = lists.overdue.filter(shown).sort(byDue);
+  const upcomingAll = lists.upcoming.filter(shown).sort(byDue);
+  const upcoming = upcomingAll.filter((i) => showDone || !isDone(i));
+  const nodate = lists.nodate.filter(shown).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const todo = upcomingAll.filter((i) => !isDone(i) && i.kind !== 'event');
+  const doneCount = upcomingAll.filter(isDone).length;
+  // Everything you marked by hand that is not already visible in the upcoming list.
+  const marked = [...lists.marked.filter(shown), ...(showDone ? [] : upcomingAll.filter(isManual))].sort(byDue);
+
+  const out = [];
+  const isStale = !data.fetchedAt || Date.now() - Date.parse(data.fetchedAt) > m.staleMs;
+  if (data.mode === 'extension' && isStale && !data.signedOut && !extensionHere()) {
+    out.push(setupCard('Chrome isn’t sending updates yet'));
+  }
+
+  // Greeting, with the one thing to look at next.
+  const hour = today.getHours();
+  const greeting = hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const next = todo[0];
+  const sub = h('p', { class: 'hero-sub' });
+  if (overdue.length) sub.append(h('b', {}, `${overdue.length} overdue. `));
+  if (next) sub.append('Next up: ', h('b', {}, next.name), `, due ${relative(new Date(next.due), now)}.`);
+  else sub.append(overdue.length ? 'Nothing else with a date is left to do.' : 'You’re all caught up. Nothing with a date is left to do.');
+  out.push(h('div', { class: 'hero' },
+    h('div', { class: 'hero-text' },
+      h('div', { class: 'eyebrow' }, fmtLong.format(today)),
+      h('p', { class: 'hero-title' }, greeting),
+      sub),
+    h('button', { class: 'btn tint', type: 'button', 'aria-haspopup': 'dialog', title: 'Add an exam or deadline Canvas doesn’t list', onclick: () => openAdd() }, icon('plus'), 'Add item')));
+
+  // Stats count what is still left to do.
+  const dueToday = todo.filter((i) => dayDiff(new Date(i.due), today) === 0).length;
+  const dueWeek = todo.filter((i) => Date.parse(i.due) - now < 7 * DAY).length;
+  const ecOpen = [...todo, ...nodate].filter((i) => i.kind === 'extra').length;
+  const stat = (value, label, cls) => h('div', { class: 'stat' + (value ? ' ' + (cls || '') : ' zero') }, h('div', { class: 'n' }, value), h('div', { class: 'l' }, label));
+  out.push(h('div', { class: 'stats' },
+    stat(overdue.length, 'Overdue', 'alert'), stat(dueToday, 'Due today'), stat(dueWeek, 'Next 7 days'), stat(ecOpen, 'Extra credit', 'ec')));
+
+  // Filters
+  const doneBox = h('input', { type: 'checkbox', role: 'switch', onchange: (e) => { showDone = e.target.checked; store.set('cm.showDone', showDone); render(); } });
+  doneBox.checked = showDone;
+  out.push(h('div', { class: 'filters' }, courseChips(m), h('span', { class: 'spacer' }),
+    h('label', { class: 'switch' }, doneBox, h('span', { class: 'track' }), `Show completed (${doneCount})`)));
+
+  if (overdue.length) {
+    out.push(h('section', {},
+      h('h2', { class: 'danger' }, 'Overdue', h('span', { class: 'count' }, 'not submitted, Canvas still accepts it')),
+      h('div', { class: 'list' }, overdue.map((i) => row(i, courseById.get(i.courseId), now, { withDate: true })))));
+  }
+
+  const up = h('section', {}, h('h2', {}, 'Upcoming', h('span', { class: 'count' }, `${todo.length} to do`)));
+  if (!upcoming.length) {
+    up.append(upcomingAll.length
+      ? emptyState('All done', 'Everything with a date is already done.')
+      : emptyState('Nothing coming up', 'Nothing graded is coming up in Canvas.'));
+  } else {
+    const groups = new Map();
+    for (const i of upcoming) {
+      const d = startOfDay(new Date(i.due)).getTime();
+      if (!groups.has(d)) groups.set(d, []);
+      groups.get(d).push(i);
+    }
+    for (const [d, list] of groups) {
+      const diff = dayDiff(new Date(d), today);
+      const tag = diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : null;
+      up.append(
+        h('h3', {}, tag ? [h('span', { class: 'tag' }, tag), h('span', { class: 'sub' }, fmtDay.format(new Date(d)))]
+          : [fmtDay.format(new Date(d)), h('span', { class: 'sub' }, `in ${plural(diff, 'day')}`)]),
+        h('div', { class: 'list' }, list.map((i) => row(i, courseById.get(i.courseId), now))));
+    }
+  }
+  out.push(up);
+
+  if (nodate.length) {
+    out.push(h('section', {},
+      h('h2', {}, 'No due date', h('span', { class: 'count' }, `${nodate.length} not submitted`)),
+      h('p', { class: 'hint' }, 'Graded or extra credit, not submitted yet, and the instructor never set a date in Canvas. Check the syllabus for these.'),
+      h('div', { class: 'list' }, nodate.map((i) => row(i, courseById.get(i.courseId), now)))));
+  }
+
+  if (marked.length) {
+    out.push(h('section', {},
+      h('h2', {}, 'Marked done by you', h('span', { class: 'count' }, String(marked.length))),
+      h('p', { class: 'hint' }, 'Canvas still shows these as not submitted. They leave this list by themselves once Canvas agrees.'),
+      h('div', { class: 'list' }, marked.map((i) => row(i, courseById.get(i.courseId), now, { withDate: true })))));
+  }
+
+  // Graded categories with nothing posted: the usual sign of an exam that lives only in the syllabus.
+  const gaps = [];
+  for (const c of data.courses) {
+    if (!classIds.has(c.id) || !shown({ courseId: c.id }) || !c.weighted) continue;
+    for (const g of c.groups || []) {
+      const covered = data.items.some((i) => i.custom && i.courseId === c.id && i.name.toLowerCase().includes(g.name.toLowerCase()));
+      if (g.weight > 0 && g.count === 0 && !covered) gaps.push({ c, g });
+    }
+  }
+  if (gaps.length) {
+    out.push(h('section', {},
+      h('h2', {}, 'Not in Canvas yet'),
+      h('p', { class: 'hint' }, 'These grade categories count toward your grade but have no assignment, so there is no date to show. Check the syllabus, then add the date.'),
+      h('div', { class: 'list' }, gaps.map(({ c, g }) => h('div', { class: 'plain' },
+        h('span', { class: 'lead' }, h('span', { class: 'cdot', style: `--c:${courseById.get(c.id).color}` })),
+        h('div', { class: 'main' }, h('div', { class: 'title' }, g.name), h('div', { class: 'meta' }, h('span', { class: 'code' }, c.code), ` · ${g.weight}% of grade`)),
+        h('a', { class: 'btn small', href: `${c.url}/assignments/syllabus`, target: '_blank', rel: 'noopener' }, 'Syllabus'),
+        h('button', { class: 'btn small tint', type: 'button', 'aria-haspopup': 'dialog', 'aria-label': `Add a date for ${c.code} ${g.name}`, onclick: () => openAdd({ courseId: c.id, name: g.name }) }, 'Add date'))))));
+  }
+
+  const hid = m.hidden.filter((x) => shown(x.i)).sort((a, b) => byDue(a.i, b.i));
+  if (hid.length) {
+    const det = h('details', { class: 'more', ontoggle: (e) => store.set('cm.hiddenOpen', e.target.open) },
+      h('summary', {}, icon('chevron', 'chev'), `Not shown above (${hid.length})`),
+      h('div', { class: 'list' }, hid.map((x) => row(x.i, courseById.get(x.i.courseId), now, { reason: x.reason, withDate: true }))));
+    det.open = store.get('cm.hiddenOpen', false);
+    out.push(det);
+  }
+
+  out.push(h('footer', {}, `Canvas is re-read every ${plural(data.pollMinutes, 'minute')} while this dashboard is open. Click an assignment for a quick summary of what to do, its Canvas link and its AI prompt. Click its circle to mark it done yourself.`));
+  return out;
+}
+
+// ----- The grade Easel calculates itself, from the scores in Canvas and the breakdown in the syllabus. -----
+// The syllabus is read once per class (a request each, when the Classes tab shows them); the number itself arrives with every refresh.
+const calcTried = new Set(); // class ids already asked for since this page loaded
+const calcErrors = new Map(); // class id -> why it could not be read
+const calcReading = new Set(); // class ids being read right now, two at a time
+const calcOf = (c) => c.calculated || { state: 'no-syllabus' };
+const calcWaiting = (c) => calcReading.has(c.id) || (['none', 'stale'].includes(calcOf(c).state) && Boolean(data.chatReady) && !calcTried.has(c.id));
+async function wantCalculated(classes) {
+  for (const c of classes) {
+    if (calcReading.size >= 2) return;
+    if (calcReading.has(c.id) || !calcWaiting(c)) continue;
+    calcTried.add(c.id);
+    calcErrors.delete(c.id);
+    calcReading.add(c.id);
+    (async () => {
+      try {
+        const res = await fetch('/api/grades', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id }) });
+        const body = await res.json();
+        if (!res.ok) throw new Error(res.status === 404 && body.error === 'not found' ? 'Restart Easel to turn on calculated grades.' : body.error || 'Easel refused it.');
+        const now = data.courses.find((x) => x.id === c.id); // the data may have been refreshed while this ran
+        if (now && body.calculated) now.calculated = body.calculated;
+        if (body.error) calcErrors.set(c.id, body.error);
+      } catch (err) {
+        calcErrors.set(c.id, err instanceof TypeError ? 'Could not reach Easel.' : err.message);
+      } finally {
+        calcReading.delete(c.id);
+        if (view === 'classes') render(); // shows it and starts the next class
+      }
+    })();
+  }
+}
+
+const pct = (n) => `${Math.round(n * 10) / 10}%`;
+const amount = (n) => Number(Number(n).toFixed(2)).toLocaleString();
+
+// The two grades side by side, each labelled with where it comes from, and what to make of a difference.
+function gradeBlock(c) {
+  const calc = calcOf(c);
+  const hasCalc = calc.percent != null;
+  const canvas = h('div', { class: 'gtile' },
+    h('div', { class: 'k' }, 'In Canvas'),
+    c.score != null ? h('div', { class: 'n' }, pct(c.score)) : h('div', { class: 'n none' }, '–'),
+    h('div', { class: 'g' }, c.score != null ? c.grade || 'Current grade' : 'No grade shown'));
+  let mine = null;
+  if (hasCalc) {
+    mine = h('div', { class: 'gtile calc' },
+      h('div', { class: 'k' }, icon('sparkle'), 'Calculated by Easel'),
+      h('div', { class: 'n' }, pct(calc.percent)),
+      h('div', { class: 'g' }, [calc.letter, 'from the syllabus'].filter(Boolean).join(' · ')));
+  } else if (calcWaiting(c)) {
+    mine = h('div', { class: 'gtile calc' }, h('div', { class: 'k' }, icon('sparkle'), 'Calculated by Easel'), h('div', { class: 'sk-line' }), h('div', { class: 'g' }, 'Reading the syllabus…'));
+  }
+
+  let verdict;
+  const error = calcErrors.get(c.id);
+  if (hasCalc && c.score == null) {
+    verdict = h('div', { class: 'verdict differs' }, icon('alert'), h('span', {}, 'Canvas shows no grade for this class. The number on the right is Easel’s own calculation, not a grade from Canvas.'));
+  } else if (hasCalc) {
+    const diff = Math.round((calc.percent - c.score) * 10) / 10;
+    verdict = Math.abs(diff) < 0.5
+      ? h('div', { class: 'verdict same' }, icon('check'), h('span', {}, 'Easel’s calculation matches the grade in Canvas.'))
+      : h('div', { class: 'verdict differs' }, icon('alert'), h('span', {}, `Easel calculates ${Math.abs(diff)} ${Math.abs(diff) === 1 ? 'point' : 'points'} ${diff > 0 ? 'higher' : 'lower'} than Canvas shows. Canvas may not be set up the way the syllabus describes.`));
+  } else if (mine) {
+    verdict = null;
+  } else {
+    const why = error ? `Could not calculate a grade: ${error}`
+      : calc.state === 'ready' ? 'No calculated grade yet: nothing is graded in the categories the syllabus lists.'
+      : calc.state === 'no-breakdown' ? 'No calculated grade: the syllabus does not say how the grade is built.'
+      : calc.state === 'no-syllabus' ? 'No calculated grade: there is no syllabus text for this class to take the breakdown from.'
+      : !data.chatReady ? 'No calculated grade: reading the syllabus breakdown needs the Claude CLI.'
+      : 'No calculated grade.';
+    verdict = h('div', { class: 'verdict' }, icon('info'), h('span', {}, why, error ? ' ' : null,
+      error ? h('button', { class: 'linkish', type: 'button', onclick: () => { calcTried.delete(c.id); calcErrors.delete(c.id); render(); } }, 'Try again') : null));
+  }
+
+  let working = null;
+  if (calc.categories && calc.categories.length) {
+    const unit = (n) => calc.basis === 'points' ? `${amount(n)} pts` : `${amount(n)}%`;
+    const result = (k) => k.state === 'missing' ? ['Not in Canvas', true] : k.state === 'waiting' ? ['Not graded yet', true] : k.state === 'unclear' ? ['Not counted', true]
+      : k.extra ? [`+${amount(k.adds)}`, false] : [pct(k.percent), false];
+    working = h('details', { class: 'calc', ontoggle: (e) => store.set('cm.calc.' + c.id, e.target.open), open: store.get('cm.calc.' + c.id, false) },
+      h('summary', {}, icon('chevron', 'chev'), 'How Easel calculated it'),
+      h('div', {}, 'Your graded scores from Canvas, weighted the way the syllabus says. ',
+        calc.gradedWeight < calc.totalWeight ? `Only what has a score counts so far: ${unit(calc.gradedWeight)} of the ${unit(calc.totalWeight)}.` : 'Every category has scores.'),
+      h('ul', { class: 'calc-rows' }, calc.categories.map((k) => {
+        const [text, off] = result(k);
+        const detail = [];
+        if (k.state === 'graded') detail.push(`${amount(k.earned)} of ${amount(k.possible)} points${k.graded > 1 ? ` across ${k.graded} scores` : ''}`);
+        if (k.dropped) detail.push(`lowest ${k.dropped} dropped`);
+        if (k.state === 'unclear') detail.push('bonus points Easel cannot place in the grade');
+        if (k.note) detail.push(k.note);
+        return h('li', {},
+          h('span', {}, k.name, k.extra ? h('span', { class: 'badge ec' }, 'Extra credit') : null),
+          h('span', { class: 'w' }, k.weight ? unit(k.weight) : ''),
+          h('span', { class: 'r' + (off ? ' off' : '') }, text),
+          detail.length ? h('span', { class: 'd' }, detail.join(' · ')) : null);
+      })),
+      (calc.notes || []).length ? h('div', {}, 'Also in the syllabus, and not part of this number:') : null,
+      (calc.notes || []).length ? h('ul', { class: 'keylines', style: 'color:inherit' }, calc.notes.map((n) => h('li', {}, n))) : null,
+      h('div', { class: 'ai-note', style: 'margin-top:8px' }, icon('sparkle'), h('span', {},
+        'Claude read the breakdown from the syllabus and matched it to your gradebook; the arithmetic is Easel’s. Check it against the syllabus before relying on it.',
+        calc.state === 'stale' ? ' The syllabus or gradebook has changed since; it is being read again.' : '')));
+  }
+  return [h('div', { class: 'grades' }, canvas, mine), verdict, working];
+}
+
+function viewClasses(m) {
+  const classes = data.courses.filter((c) => m.classIds.has(c.id));
+  const out = [h('h2', { class: 'page-title' }, 'Classes'),
+    h('p', { class: 'page-sub' }, 'The grade Canvas reports, next to the grade Easel calculates from your scores and the syllabus’s own breakdown.')];
+  if (!classes.length) {
+    out.push(emptyState('No classes yet', 'Classes appear here once Canvas lists something graded in them.', true));
+    return out;
+  }
+  out.push(h('div', { class: 'cards' }, classes.map((c) => {
+    const course = m.courseById.get(c.id);
+    const groups = c.groups || [];
+    const link = (path, label) => h('a', { class: 'btn small', href: `${c.url}/${path}`, target: '_blank', rel: 'noopener' }, label);
+    return h('div', { class: 'card' },
+      h('div', { style: 'min-width:0' },
+        h('div', { class: 'code' }, h('span', { class: 'cdot', style: `--c:${course.color}` }), c.code, c.isNew && h('span', { class: 'badge new', style: 'margin:0' }, 'New')),
+        h('div', { class: 'name' }, c.name)),
+      gradeBlock(c),
+      groups.length ? h('div', { class: 'cap' }, 'Categories in Canvas') : null,
+      groups.length ? h('ul', { class: 'weights' }, groups.map((g) => h('li', { class: g.weight > 0 && g.count === 0 ? 'gap' : '' },
+        h('span', {}, g.name, g.dropLowest ? ` (lowest ${g.dropLowest} dropped)` : '', g.weight > 0 && g.count === 0 ? ' · nothing posted' : ''),
+        h('span', { class: 'w' }, g.weight != null ? `${g.weight}%` : plural(g.count, 'item'))))) : null,
+      !c.weighted && groups.length ? h('div', { class: 'name', style: 'margin-top:8px' }, 'Canvas shows no category weights for this class; see the syllabus.') : null,
+      h('div', { class: 'links' }, link('assignments/syllabus', 'Syllabus'), link('grades', 'Grades'), link('announcements', 'Announcements'), link('modules', 'Modules')),
+      syllabusBlock(c));
+  })));
+  wantCalculated(classes);
+  return out;
+}
+
+function viewUpdates(m) {
+  const { courseById, shown } = m;
+  const out = [h('h2', { class: 'page-title' }, 'Updates'),
+    h('p', { class: 'page-sub' }, 'Instructors often announce deadlines that never make it into the assignment list. Each one is summarized here; click it to read the full announcement in Canvas.'),
+    h('div', { class: 'filters' }, courseChips(m))];
+
+  const anns = (showAllAnnouncements ? data.announcements || [] : m.flagged).filter(shown).slice(0, showAllAnnouncements ? 60 : 12);
+  const annTotal = (data.announcements || []).filter(shown).length;
+  const pick = (all) => () => { showAllAnnouncements = all; store.set('cm.allAnnouncements', all); render(); };
+  const toggle = h('div', { class: 'seg end', role: 'group', 'aria-label': 'Which announcements to show', style: `--n:2;--i:${showAllAnnouncements ? 1 : 0}` },
+    h('span', { class: 'seg-thumb', 'aria-hidden': 'true' }),
+    h('button', { type: 'button', 'aria-pressed': String(!showAllAnnouncements), onclick: pick(false) }, 'With dates'),
+    h('button', { type: 'button', 'aria-pressed': String(showAllAnnouncements), onclick: pick(true) }, `All ${annTotal}`));
+  out.push(h('section', {},
+    h('h2', {}, 'Announcements', h('span', { class: 'count' }, showAllAnnouncements ? 'last 3 weeks, every course' : 'that mention a date'), annTotal ? toggle : null),
+    anns.length
+      ? h('div', { class: 'list' }, anns.map((a) => {
+          const course = courseById.get(a.courseId);
+          const summary = annSummaryOf(a);
+          let body;
+          if (summary) body = h('div', { class: 'note ai' }, icon('sparkle'), h('span', {}, summary));
+          else if (annWaiting(a)) body = h('div', { class: 'note' }, h('span', { class: 'sr' }, 'Writing a summary…'), h('div', { class: 'sk-line', style: 'width:88%' }), h('div', { class: 'sk-line', style: 'width:56%' }));
+          else {
+            // No summary to show: quote the lines that mention a date, as before.
+            const quoted = (a.mentions || []).filter((t) => t !== a.title);
+            body = quoted.length ? quoted.map((t) => h('div', { class: 'note' }, `“${t}”`)) : a.snippet ? h('div', { class: 'note' }, a.snippet) : null;
+          }
+          return h('div', { class: 'row muted' },
+            h('span', { class: 'lead' }, h('span', { class: 'cdot', style: `--c:${course.color}` })),
+            h('a', { class: 'link', href: a.url, target: '_blank', rel: 'noopener', title: 'Read the full announcement in Canvas' },
+              h('div', { class: 'main' },
+                h('div', { class: 'title' }, a.title),
+                h('div', { class: 'meta' }, h('span', { class: 'code' }, course.code), a.postedAt ? ` · ${ago(a.postedAt)}` : ''),
+                body),
+              icon('out', 'chev')));
+        }))
+      : emptyState('Nothing to flag', annTotal ? 'No recent announcement mentions a date.' : 'No announcements in the last 3 weeks.', true),
+    anns.some(annSummaryOf) ? h('div', { class: 'ai-note' }, icon('sparkle'), 'Summaries are written by Claude from the announcement text. Click one to read it in full.') : null));
+  wantAnnSummaries(anns);
+
+  const log = (data.activity || []).filter((a) => a.courseId == null || shown({ courseId: a.courseId }));
+  if (log.length) {
+    out.push(h('section', {},
+      h('h2', {}, 'Activity'),
+      h('p', { class: 'hint' }, 'New classes, and every syllabus read or changed. Syllabi are re-checked once a day.'),
+      h('div', { class: 'list' }, log.slice(0, 15).map((a) => h('div', { class: 'logrow' },
+        h('span', { class: 'at' }, fmtShortTime.format(new Date(a.at))), h('span', {}, a.message))))));
+  }
+  return out;
+}
+
+// ----- Announcement summaries: asked for a few at a time when the Updates tab shows them, then kept by the monitor. -----
+const annSummaries = new Map(); // id -> summary written since this page loaded (the next data refresh carries them too)
+const annTried = new Set(); // ids already asked for, so a failure is not asked again and again
+let annBusy = false;
+let annOff = false; // summaries cannot be written right now
+const annSummaryOf = (a) => a.summary || annSummaries.get(String(a.id)) || null;
+const annWaiting = (a) => !annSummaryOf(a) && Boolean(data.chatReady) && !annOff && !annTried.has(String(a.id));
+async function wantAnnSummaries(list) {
+  if (annBusy) return;
+  const ids = list.filter(annWaiting).slice(0, 8).map((a) => String(a.id));
+  if (!ids.length) return;
+  annBusy = true;
+  try {
+    const res = await fetch('/api/summaries/announcements', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
+    const body = await res.json();
+    if (!res.ok || body.unavailable) annOff = true;
+    for (const [id, text] of Object.entries(body.summaries || {})) annSummaries.set(id, text);
+  } catch {
+    annOff = true;
+  } finally {
+    for (const id of ids) annTried.add(id);
+    annBusy = false;
+    if (view === 'updates') render(); // shows what arrived and asks for the next few
+  }
+}
+
+function syllabusBlock(c) {
+  const sy = c.syllabus;
+  if (!sy) return h('div', { class: 'syl' }, 'Syllabus not read yet. It is picked up on one of the next syncs.');
+  const thin = sy.chars < 400;
+  return h('div', { class: 'syl' + (thin ? ' warn' : '') },
+    thin
+      ? h('div', {}, 'Canvas has almost no syllabus text for this class. It may be handed out elsewhere or live in an outside tool.')
+      : h('div', {}, h('b', {}, 'Syllabus logged'), ` ${fmtShortTime.format(new Date(sy.readAt))} · ${sy.chars.toLocaleString()} characters`),
+    sy.sources.length ? h('div', {}, 'From: ' + sy.sources.join(', ')) : null,
+    sy.problems.map((p) => h('div', { class: 'warn' }, `Could not read ${p}`)),
+    h('div', {}, h('a', { href: `/syllabus/${c.id}`, target: '_blank', rel: 'noopener' }, 'Read the logged text'),
+      ` · checked ${ago(sy.checkedAt)}`),
+    sy.highlights.length ? h('details', { ontoggle: (e) => store.set('cm.syl.' + c.id, e.target.open), open: store.get('cm.syl.' + c.id, false) },
+      h('summary', {}, icon('chevron', 'chev'), `Dates and grading lines found (${sy.highlights.length})`),
+      h('ul', { class: 'keylines' }, sy.highlights.map((line) => h('li', {}, line)))) : null);
+}
+
+// ----- Add something Canvas doesn't list. Built once so what you typed survives the periodic re-render. -----
+let addSheet = null;
+function openAdd(prefill = {}) {
+  if (!addSheet) {
+    const name = h('input', { id: 'add-name', name: 'name', placeholder: 'Final exam', required: true, maxlength: '200', autocomplete: 'off' });
+    const course = h('select', { id: 'add-course', name: 'course' });
+    const kind = h('select', { id: 'add-kind', name: 'kind' }, h('option', { value: 'graded' }, 'Graded'), h('option', { value: 'extra' }, 'Extra credit'));
+    const when = h('input', { id: 'add-when', name: 'when', type: 'datetime-local', 'aria-describedby': 'add-when-help' });
+    const error = h('div', { class: 'form-error', role: 'alert', hidden: true });
+    const submit = h('button', { class: 'btn primary', type: 'submit' }, 'Add');
+    const dialog = h('dialog', { class: 'sheet narrow', 'aria-labelledby': 'add-title' });
+    const form = h('form', { class: 'form', onsubmit: async (e) => {
+      e.preventDefault();
+      submit.disabled = true; submit.textContent = 'Adding…';
+      const ok = await post('/api/custom', {
+        name: name.value, courseId: Number(course.value), kind: kind.value,
+        due: when.value ? new Date(when.value).toISOString() : null,
+      });
+      submit.disabled = false; submit.textContent = 'Add';
+      if (ok) { name.value = ''; when.value = ''; dialog.close(); return; }
+      error.textContent = `Couldn’t add that: ${markError}`;
+      error.hidden = false;
+      markError = null; // shown here, next to the form, instead of behind the sheet
+      render();
+    } },
+      h('div', { class: 'field' }, h('label', { for: 'add-name' }, 'What is it?'), name),
+      h('div', { class: 'two' },
+        h('div', { class: 'field' }, h('label', { for: 'add-course' }, 'Class'), course),
+        h('div', { class: 'field' }, h('label', { for: 'add-kind' }, 'Type'), kind)),
+      h('div', { class: 'field' }, h('label', { for: 'add-when' }, 'Due'), when,
+        h('div', { class: 'help', id: 'add-when-help' }, 'Leave empty if there is no date yet.')),
+      error,
+      h('div', { class: 'form-actions' }, h('button', { class: 'btn', type: 'button', onclick: () => dialog.close() }, 'Cancel'), submit));
+    dialog.append(
+      h('div', { class: 'sheet-head' },
+        h('div', { class: 'spacer' }, h('h2', { id: 'add-title' }, 'Add item'),
+          h('p', { class: 'hint' }, 'For an exam or deadline that only exists in the syllabus or an announcement. It stays on your list until you remove it.'))),
+      h('div', { class: 'sheet-body' }, form));
+    document.body.append(dialog);
+    addSheet = { dialog, name, course, error };
+  }
+  const { dialog, name, course, error } = addSheet;
+  const keep = prefill.courseId != null ? String(prefill.courseId) : course.value;
+  course.replaceChildren(...addCourses.map((c) => h('option', { value: String(c.id) }, c.code)));
+  if (keep) course.value = keep;
+  if (prefill.name) name.value = prefill.name;
+  error.hidden = true;
+  if (!dialog.open) dialog.showModal();
+  name.focus();
+  name.select();
+}
+
+function setupCard(title) {
+  const here = extensionHere();
+  return h('div', { class: 'setup' },
+    h('h2', {}, title),
+    h('p', { class: 'lede' }, 'One-time step. A small extension reads your Canvas assignments with your normal Chrome login and hands them to this page. Nothing leaves this computer.'),
+    h('ol', {},
+      h('li', {}, 'In Chrome, type ', h('code', {}, 'chrome://extensions'), ' in the address bar and press Return.'),
+      h('li', {}, 'Turn on “Developer mode” (top right).'),
+      h('li', {}, 'Click “Load unpacked” and choose this folder: ', h('code', {}, data.extensionPath),
+        h('div', { class: 'note' }, 'In the file picker, press ⌘⇧G and paste the path.')),
+      h('li', {}, 'Make sure Chrome is signed in to ', h('a', { href: data.baseUrl, target: '_blank', rel: 'noopener' }, 'Canvas'), '.')),
+    h('div', { class: 'status' }, h('span', { class: 'pulse' }),
+      here ? 'Extension detected. Waiting for its next sync…' : 'This page fills in by itself as soon as a sync arrives.'));
+}
+
+function renderSetup(app) {
+  app.replaceChildren(setupCard('Connect Chrome to this dashboard'));
+}
+
+// ----- Chat: questions answered by the Claude CLI on this computer, from the data on this page -----
+const chat = { open: store.get('cm.chatOpen', false), sessionId: null, messages: [], busy: false, abort: null, ui: null };
+{
+  const saved = store.get('cm.chat', null);
+  if (saved && Array.isArray(saved.messages)) {
+    chat.sessionId = typeof saved.sessionId === 'string' ? saved.sessionId : null;
+    chat.messages = saved.messages.filter((m) => m && typeof m.text === 'string' && (m.text || m.error)).slice(-60);
+  }
+}
+const saveChat = () => store.set('cm.chat', {
+  sessionId: chat.sessionId,
+  messages: chat.messages.slice(-60).map(({ role, text, error, stopped }) => ({ role, text, error, stopped })),
+});
+
+// Answers arrive as light Markdown. Built as DOM nodes, never as HTML, and only Canvas links become links.
+function mdLink(label, url) {
+  if (!data || !data.baseUrl || !url.startsWith(data.baseUrl + '/')) return label === url ? url : `${label} (${url})`;
+  return h('a', { href: url, target: '_blank', rel: 'noopener', title: 'Open in Canvas' }, label === url ? 'Open in Canvas' : label.replace(/[*`]/g, ''));
+}
+function mdInline(text) {
+  const out = [];
+  const re = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>)\]]+)|(?<![\w*])\*([^*\s][^*]*?)\*(?![\w*])/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    last = re.lastIndex;
+    if (m[1] != null) out.push(h('strong', {}, mdInline(m[1])));
+    else if (m[2] != null) out.push(h('code', {}, m[2]));
+    else if (m[3] != null) out.push(mdLink(m[3], m[4]));
+    else if (m[5] != null) {
+      const url = m[5].replace(/[.,;:!?]+$/, ''); // punctuation after a bare link is not part of it
+      out.push(mdLink(url, url));
+      last = re.lastIndex = m.index + url.length;
+    } else out.push(h('em', {}, mdInline(m[6])));
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+function mdBlocks(text) {
+  const out = [];
+  let para = [], list = null;
+  const endPara = () => {
+    if (!para.length) return;
+    out.push(h('p', {}, para.flatMap((line, i) => [i ? h('br', {}) : null, ...mdInline(line)])));
+    para = [];
+  };
+  const endList = () => { if (list) out.push(list.el); list = null; };
+  for (const raw of String(text || '').replace(/\r/g, '').split('\n')) {
+    const line = raw.trimEnd();
+    const bullet = /^(\s*)([-*•]|\d+[.)])\s+(.*)$/.exec(line);
+    if (/^\s*```/.test(line) || /^\s*(-{3,}|\*{3,})\s*$/.test(line)) continue;
+    if (bullet) {
+      endPara();
+      const ordered = /\d/.test(bullet[2]);
+      if (!list || list.ordered !== ordered) { endList(); list = { ordered, el: h(ordered ? 'ol' : 'ul', {}) }; }
+      list.el.append(h('li', { value: ordered ? parseInt(bullet[2], 10) : null, style: bullet[1].length >= 2 ? 'margin-left:18px' : null }, mdInline(bullet[3])));
+    } else if (!line.trim()) {
+      endPara();
+    } else if (list && /^\s{2,}\S/.test(line)) {
+      list.el.lastChild.append(' ', ...mdInline(line.trim())); // a wrapped list item
+    } else {
+      endList();
+      const heading = /^#{1,6}\s+(.*)$/.exec(line);
+      if (heading) { endPara(); out.push(h('p', {}, h('strong', {}, mdInline(heading[1].replace(/\*\*/g, ''))))); }
+      else para.push(line.trim());
+    }
+  }
+  endPara();
+  endList();
+  return out;
+}
+
+function fillAnswer(el, m) {
+  const kids = mdBlocks(m.text);
+  if (m.pending && m.status) kids.push(h('div', { class: 'status' }, h('span', { class: 'pulse' }), m.status + '…'));
+  if (m.stopped) kids.push(h('div', { class: 'status' }, 'Stopped.'));
+  if (m.error) kids.push(h('div', { class: 'err' }, m.error));
+  el.replaceChildren(...kids);
+}
+
+function chatSuggestions() {
+  return ['What’s due this week?', 'What should I work on first?', 'How are my grades, and what could still change them?', 'Is there any extra credit I can still do?'];
+}
+
+function buildChat() {
+  const ui = {};
+  ui.fab = h('button', { class: 'btn primary chat-fab', type: 'button', 'aria-haspopup': 'dialog', onclick: () => setChatOpen(true) }, icon('chat'), 'Ask Claude');
+  ui.log = h('div', { class: 'chat-log', 'aria-live': 'polite' });
+  ui.input = h('textarea', {
+    rows: '1', placeholder: 'Ask about your classes…', 'aria-label': 'Your question', maxlength: '6000',
+    oninput: () => { ui.input.style.height = 'auto'; ui.input.style.height = Math.min(ui.input.scrollHeight + 2, 140) + 'px'; },
+    onkeydown: (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ui.form.requestSubmit(); }
+    },
+  });
+  ui.send = h('button', { class: 'btn primary send', type: 'submit', 'aria-label': 'Send' }, icon('arrowUp'));
+  ui.form = h('form', { class: 'chat-form', onsubmit: (e) => {
+    e.preventDefault();
+    if (chat.busy) { chat.abort.abort(); return; }
+    const text = ui.input.value;
+    ui.input.value = '';
+    ui.input.style.height = 'auto';
+    askChat(text);
+  } }, ui.input, ui.send);
+  ui.fresh = h('button', { class: 'btn small', type: 'button', title: 'Forget this conversation and start over', onclick: () => {
+    if (chat.abort) chat.abort.abort();
+    chat.messages = [];
+    chat.sessionId = null;
+    saveChat();
+    renderChatLog();
+    ui.input.focus();
+  } }, 'New chat');
+  ui.panel = h('div', { class: 'chat', role: 'dialog', 'aria-label': 'Ask Claude about your classes', hidden: true,
+    onkeydown: (e) => { if (e.key === 'Escape') setChatOpen(false); } },
+    h('div', { class: 'chat-head' },
+      h('div', { class: 't' }, 'Ask Claude', h('span', { class: 's' }, 'Answers from your Canvas data')),
+      ui.fresh,
+      h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Close chat', title: 'Close', onclick: () => setChatOpen(false) }, icon('x'))),
+    ui.log, ui.form);
+  document.body.append(ui.fab, ui.panel);
+  chat.ui = ui;
+  renderChatLog();
+}
+
+function setChatOpen(open) {
+  chat.open = open;
+  store.set('cm.chatOpen', open);
+  syncChat();
+  if (open) {
+    chat.ui.log.scrollTop = chat.ui.log.scrollHeight;
+    chat.ui.input.focus();
+  } else chat.ui.fab.focus();
+}
+
+// Show or hide the chat and reflect whether it can be used right now.
+function syncChat() {
+  if (!chat.ui) buildChat();
+  const { ui } = chat;
+  const usable = Boolean(data && !data.needsSetup);
+  ui.panel.hidden = !(usable && chat.open);
+  ui.fab.hidden = !usable || chat.open;
+  const ready = Boolean(data && data.chatReady);
+  ui.input.disabled = !ready;
+  ui.send.disabled = !ready;
+  if (ui.sendBusy !== chat.busy) {
+    ui.sendBusy = chat.busy;
+    ui.send.replaceChildren(icon(chat.busy ? 'stop' : 'arrowUp'));
+    ui.send.setAttribute('aria-label', chat.busy ? 'Stop' : 'Send');
+    ui.send.title = chat.busy ? 'Stop' : 'Send';
+    ui.send.classList.toggle('primary', !chat.busy);
+  }
+  ui.fresh.hidden = !chat.messages.length;
+  if (ui.ready !== ready && !chat.messages.length) renderChatLog();
+}
+
+function renderChatLog() {
+  const { ui } = chat;
+  ui.ready = Boolean(data && data.chatReady);
+  ui.live = null;
+  if (!chat.messages.length) {
+    ui.log.replaceChildren(ui.ready || !data
+      ? h('div', { class: 'chat-empty' },
+          h('div', {}, h('b', {}, 'Ask anything about your classes.'), 'Claude reads what this dashboard has from Canvas: assignments, grades, announcements and each syllabus. It can read, not change anything.'),
+          h('div', { class: 'chat-suggest' }, chatSuggestions().map((q) => h('button', { type: 'button', onclick: () => askChat(q) }, q))))
+      : h('div', { class: 'chat-empty' },
+          h('div', {}, h('b', {}, 'The Claude CLI was not found on this computer.'), 'The chat runs on Claude Code. Install it, run “claude” once in Terminal to sign in, and this box switches on by itself.')));
+  } else {
+    ui.log.replaceChildren(...chat.messages.map((m) => {
+      if (m.role === 'user') return h('div', { class: 'msg user' }, m.text);
+      const el = h('div', { class: 'msg bot' });
+      fillAnswer(el, m);
+      if (m.pending) ui.live = el;
+      return el;
+    }));
+  }
+  ui.log.scrollTop = ui.log.scrollHeight;
+  syncChat();
+}
+
+async function askChat(question) {
+  const text = question.trim();
+  if (!text || chat.busy || !data || !data.chatReady) return;
+  const { ui } = chat;
+  // Sent along so the conversation can be picked up again if the CLI no longer has it.
+  const history = chat.messages.filter((m) => m.text).slice(-16).map((m) => ({ role: m.role, text: m.text }));
+  const answer = { role: 'assistant', text: '', pending: true, status: 'Thinking' };
+  chat.messages.push({ role: 'user', text }, answer);
+  chat.busy = true;
+  chat.abort = new AbortController();
+  renderChatLog();
+
+  let queued = false;
+  const update = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      if (!ui.live || !chat.messages.includes(answer)) return;
+      const pinned = ui.log.scrollHeight - ui.log.scrollTop - ui.log.clientHeight < 60;
+      fillAnswer(ui.live, answer);
+      if (pinned) ui.log.scrollTop = ui.log.scrollHeight;
+    });
+  };
+  let finished = false;
+  const onEvent = (e) => {
+    if (e.type === 'text') { answer.text += e.text; answer.status = null; }
+    else if (e.type === 'tool') { answer.text = ''; answer.status = e.text; } // drops any "let me check" before a lookup
+    else if (e.type === 'session') chat.sessionId = e.id;
+    else if (e.type === 'done') finished = true;
+    else if (e.type === 'error') { answer.error = e.message; finished = true; }
+    update();
+  };
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: chat.abort.signal,
+      body: JSON.stringify({ message: text, sessionId: chat.sessionId, history }),
+    });
+    if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || 'Easel refused it.');
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let nl;
+      while ((nl = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, nl);
+        buffer = buffer.slice(nl + 1);
+        if (line) onEvent(JSON.parse(line));
+      }
+    }
+    if (!finished) answer.error = 'The answer was cut off. Ask again.';
+  } catch (err) {
+    if (err.name === 'AbortError') answer.stopped = true;
+    else answer.error = err instanceof TypeError ? 'Could not reach Easel. Is it still running?' : err.message;
+  } finally {
+    answer.pending = false;
+    answer.text = answer.text.trim();
+    chat.busy = false;
+    chat.abort = null;
+    saveChat();
+    if (chat.messages.includes(answer)) renderChatLog();
+    else syncChat();
+  }
+}
+
+function syncViaExtension() {
+  return new Promise((resolve) => {
+    const done = (result) => { window.removeEventListener('message', onMessage); clearTimeout(timer); resolve(result); };
+    const onMessage = (e) => {
+      if (e.source === window && e.data && e.data.type === 'cm-sync-result') done(e.data);
+    };
+    const timer = setTimeout(() => done({ ok: false, error: 'The extension took too long to answer.' }), 90e3);
+    window.addEventListener('message', onMessage);
+    window.postMessage({ type: 'cm-sync' }, location.origin);
+  });
+}
+
+async function load(force) {
+  const btn = document.getElementById('refresh');
+  const setBusy = (busy) => {
+    btn.disabled = busy;
+    btn.classList.toggle('busy', busy);
+    btn.querySelector('.lbl').textContent = busy ? 'Checking…' : 'Refresh';
+  };
+  try {
+    if (force) {
+      setBusy(true);
+      syncError = null;
+      if (extensionHere()) {
+        const result = await syncViaExtension();
+        if (!result.ok) syncError = result.error;
+      }
+    }
+    const res = await fetch('/api/data');
+    data = await res.json();
+    if (force && !extensionHere()) {
+      syncError = 'open this page in the Chrome that has the Easel Sync extension to refresh on demand.';
+    }
+  } catch {
+    document.getElementById('dot').className = 'dot bad';
+    document.getElementById('syncText').textContent = 'Easel is not running';
+    if (!data) {
+      const app = document.getElementById('app');
+      app.setAttribute('aria-busy', 'false');
+      app.replaceChildren(h('div', { class: 'empty', style: 'margin-top:28px' }, h('div', { class: 'orb neutral' }, icon('alert')),
+        h('b', {}, 'Easel isn’t running'),
+        'Click the Easel Sync button in Chrome’s toolbar, or run ', h('code', {}, 'npm start'), ' in the project folder. This page reconnects by itself.'));
+    }
+    return;
+  } finally {
+    setBusy(false);
+  }
+  render();
+}
+
+// Tabs: click, arrow keys, and a #todo / #classes / #updates address that can be bookmarked.
+{
+  const tabs = document.getElementById('tabs');
+  tabs.addEventListener('click', (e) => {
+    const t = e.target.closest('[role=tab]');
+    if (t) setView(t.dataset.view);
+  });
+  tabs.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? VIEWS.length - 1 : step ? (VIEWS.indexOf(view) + step + VIEWS.length) % VIEWS.length : null;
+    if (to == null) return;
+    e.preventDefault();
+    setView(VIEWS[to], true);
+  });
+  window.addEventListener('hashchange', () => setView(location.hash.slice(1)));
+  const onScroll = () => document.documentElement.classList.toggle('scrolled', window.scrollY > 4);
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+}
+
+document.getElementById('refresh').addEventListener('click', () => load(true));
+// Lets Easel know this tab is open; when it was started from the extension it switches off after the last tab closes.
+try { new EventSource('/api/live'); } catch {}
+load(false);
+setInterval(() => load(false), 30e3);
+setInterval(() => { if (!data || data.needsSetup) load(false); }, 4e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(false); });
+</script>
+<script src="/assignment-panel.js"></script>
+</body>
+</html>
