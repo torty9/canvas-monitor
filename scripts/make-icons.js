@@ -9,8 +9,9 @@ const zlib = require('zlib');
 const OUT = path.join(__dirname, '..', 'extension', 'icons');
 
 // Geometry on a 64-unit grid.
-const BLUE = [0x00, 0x71, 0xe3];
-const PALE = [0x9c, 0xc7, 0xf4];
+// Graphite, not blue: a white A-shape on a blue tile reads as the App Store icon.
+const TILE = [0x2c, 0x2c, 0x2e];
+const PALE = [0x8e, 0x8e, 0x93];
 const WHITE = [0xff, 0xff, 0xff];
 const RADIUS = 14;
 const BACK_LEG = { from: [32, 37], to: [32, 51], width: 5, color: PALE };
@@ -32,7 +33,7 @@ function svg() {
     `  <path d="M${s.from.join(' ')} L${s.to.join(' ')}" stroke="${hex(s.color)}" stroke-width="${s.width}" stroke-linecap="round" fill="none"/>`;
   return [
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">',
-    `  <rect width="64" height="64" rx="${RADIUS}" fill="${hex(BLUE)}"/>`,
+    `  <rect width="64" height="64" rx="${RADIUS}" fill="${hex(TILE)}"/>`,
     ...strokes(false).map(line),
     '</svg>',
     '',
@@ -66,7 +67,7 @@ function raster(size, { bold = false, pad = 0 } = {}) {
           const x = (px + (sx + 0.5) / SUB - pad) * scale;
           const y = (py + (sy + 0.5) / SUB - pad) * scale;
           if (!insideTile(x, y)) continue;
-          let color = BLUE;
+          let color = TILE;
           for (const s of list) if (onStroke(x, y, s)) color = s.color;
           r += color[0]; g += color[1]; b += color[2]; a += 1;
         }
