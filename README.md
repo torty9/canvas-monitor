@@ -88,7 +88,7 @@ to read and is reported as such. A syllabus that lives in an outside tool (for e
 
 The dashboard quotes the syllabus; it does not turn those lines into timeline items by
 itself. An exam that exists only in the syllabus can be added with the **Add item** button
-on the To Do tab.
+in the top bar.
 
 ## Assignment prompts and files
 
@@ -183,7 +183,7 @@ Claude's reading and can be wrong, so check it against the syllabus before relyi
 
 ## Ask Claude (chat)
 
-The **Ask Claude** button at the bottom right of the dashboard opens a chat that answers
+The **Ask Claude** button in the top bar opens a chat that answers
 questions about your classes: what is due, grade math ("what do I need on the final"),
 what a syllabus says, what an instructor announced.
 
