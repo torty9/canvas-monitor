@@ -29,7 +29,8 @@ function load(routes) {
   vm.runInContext(source, context);
   // Values made inside the sandbox have their own Object and Array; copy them out as plain data.
   const plain = (promise) => promise.then((value) => JSON.parse(JSON.stringify(value)));
-  return { calls, collectSnapshot: (...a) => plain(context.collectSnapshot(...a)), collectSyllabus: (...a) => plain(context.collectSyllabus(...a)), htmlToText: context.htmlToText };
+  return { calls, collectSnapshot: (...a) => plain(context.collectSnapshot(...a)), collectSyllabus: (...a) => plain(context.collectSyllabus(...a)), htmlToText: context.htmlToText,
+    canvasAddress: context.canvasAddress, notReadable: (...a) => plain(context.notReadable(...a)), chrome };
 }
 
 const coursesPath = '/api/v1/courses?enrollment_state=active&include[]=term&include[]=total_scores&per_page=100';
@@ -138,4 +139,26 @@ test('cut-off markup does not stall the text converter', () => {
   for (const html of ['<'.repeat(200000), '<img src="x" '.repeat(15000), '<a href='.repeat(25000)]) htmlToText(html, base);
   assert.equal(htmlToText('<p>3 &lt; 5 and <b>bold</b></p> then 2 < 3', base), '3 < 5 and bold\nthen 2 < 3');
   assert.ok(Date.now() - started < 3000, `took ${Date.now() - started} ms`);
+});
+
+test('the Canvas address comes from the dashboard, and only an allowed https address is read', async () => {
+  const ping = 'http://localhost:4747/api/ping';
+  const data = 'http://localhost:4747/api/data';
+  const ext = load({ [data]: { baseUrl: 'https://old.instructure.com/' } });
+  assert.equal(await ext.canvasAddress({ ok: true, canvas: 'https://canvas.example.edu' }), base);
+  assert.equal(await ext.canvasAddress({ ok: true, canvas: 'http://canvas.example.edu' }), null);
+  assert.equal(await ext.canvasAddress({ ok: true, canvas: 'javascript:alert(1)' }), null);
+  // A dashboard from before the address came with the ping still names it in its data.
+  assert.equal(await ext.canvasAddress({ ok: true }), 'https://old.instructure.com');
+  assert.ok(!ext.calls.includes(ping));
+
+  // Nothing is read from a Canvas that Chrome has not allowed; the sync reports why instead.
+  const asked = [];
+  ext.chrome.permissions = { contains: async (what) => (asked.push(what.origins[0]), what.origins[0] === 'https://school.instructure.com/*') };
+  assert.equal(await ext.notReadable('https://school.instructure.com'), null);
+  const blocked = await ext.notReadable(base);
+  assert.equal(blocked.error, 'no_access');
+  assert.match(blocked.message, /canvas\.example\.edu/);
+  assert.equal((await ext.notReadable(null)).error, 'no_address');
+  assert.deepEqual(asked, ['https://school.instructure.com/*', base + '/*']);
 });

@@ -11,6 +11,7 @@ const { buildContext } = require('./lib/chat-context');
 const { Chat } = require('./lib/chat');
 const { Summaries } = require('./lib/summaries');
 const { Grades } = require('./lib/grades');
+const { Usage } = require('./lib/usage');
 const { buildAssignmentPrompt, validatePacket } = require('./lib/assignment-prompt');
 const { zip } = require('./lib/zip');
 const { EXTENSION_DIR, extensionId, extensionVersion } = require('./lib/extension');
@@ -48,7 +49,7 @@ const config = {
 try {
   config.canvasOrigin = new URL(config.baseUrl).origin;
 } catch {
-  console.error('CANVAS_BASE_URL is missing or not a web address. Copy .env.example to .env and set it to your school\'s Canvas address.');
+  console.error('Easel does not know your school\'s Canvas address yet. Run "npm run setup" (or set CANVAS_BASE_URL in .env).');
   process.exit(1);
 }
 
@@ -66,6 +67,7 @@ const PACKET_DIR = path.join(DATA_DIR, 'assignment-packages');
 const SUMMARY_FILE = path.join(DATA_DIR, 'summaries.json');
 const SUMMARY_DIR = path.join(DATA_DIR, 'summaries');
 const GRADE_FILE = path.join(DATA_DIR, 'grade-schemes.json');
+const USAGE_FILE = path.join(DATA_DIR, 'usage.json');
 
 function loadJson(file, fallback) {
   try {
@@ -346,11 +348,23 @@ function customItems() {
   }));
 }
 
+// Every run of the Claude CLI is logged with what it used (see /usage).
+const usage = new Usage({ file: USAGE_FILE, load: loadJson, save: saveJson });
+const onUsage = (kind, used) => usage.record(kind, used);
+
+// Which model does what. Never the CLI's own default: that is its largest model, which costs about
+// twice as much per chat question and is not needed for any of this.
+const setting = (name, fallback) => process.env[name] || fileEnv[name] || fallback;
+
 // The chat on the dashboard: the Claude CLI, reading an export of everything above.
 const chat = new Chat({
   dir: CHAT_DIR,
-  bin: process.env.CLAUDE_BIN || fileEnv.CLAUDE_BIN || null,
-  model: process.env.CHAT_MODEL || fileEnv.CHAT_MODEL || null,
+  bin: setting('CLAUDE_BIN', null),
+  model: setting('CHAT_MODEL', 'sonnet'),
+  // How long it thinks before answering. Low misread dates and letter-grade cutoffs often enough
+  // to matter; medium takes a little longer and gets them right.
+  effort: setting('CHAT_EFFORT', 'medium'),
+  onUsage,
   context: () =>
     buildContext({
       data: state.data,
@@ -370,19 +384,20 @@ const chat = new Chat({
 const summaries = new Summaries({
   file: SUMMARY_FILE,
   dir: SUMMARY_DIR,
-  bin: process.env.CLAUDE_BIN || fileEnv.CLAUDE_BIN || null,
-  // A small, quick model by default: a summary is read while you wait for it.
-  model: process.env.SUMMARY_MODEL || fileEnv.SUMMARY_MODEL || 'haiku',
+  bin: setting('CLAUDE_BIN', null),
+  // The smallest model: a summary is a few sentences, and Haiku writes it in half the time for a third of the cost.
+  model: setting('SUMMARY_MODEL', 'haiku'),
+  onUsage,
   load: loadJson,
   save: saveJson,
 });
 
 // The grade worked out from the gradebook and the syllabus's own breakdown. The CLI reads each
-// syllabus once, with a stronger model and time to think; the arithmetic is done in lib/grades.js.
+// syllabus once, with time to think; the arithmetic is done in lib/grades.js.
 const grades = new Grades({
   file: GRADE_FILE,
   ask: (prompt, options) => summaries.turn(prompt, options),
-  model: process.env.GRADE_MODEL || fileEnv.GRADE_MODEL || 'sonnet',
+  model: setting('GRADE_MODEL', 'sonnet'),
   load: loadJson,
   save: saveJson,
 });
@@ -631,8 +646,15 @@ const server = http.createServer(async (req, res) => {
         'text/html; charset=utf-8'
       );
     }
+    if (req.method === 'GET' && url.pathname === '/api/usage') {
+      return send(res, 200, usage.report());
+    }
+    if (req.method === 'GET' && url.pathname === '/usage') {
+      return send(res, 200, usage.text(), 'text/plain; charset=utf-8');
+    }
     if (req.method === 'GET' && url.pathname === '/api/ping') {
-      return send(res, 200, { ok: true, app: 'easel' });
+      // The extension reads the school's Canvas address from here, so it is only ever set in .env.
+      return send(res, 200, { ok: true, app: 'easel', canvas: config.canvasOrigin });
     }
     if (req.method === 'GET' && url.pathname === '/api/live') {
       // Every open dashboard tab holds one of these connections; it drops the moment the tab closes.

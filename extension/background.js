@@ -2,7 +2,6 @@
 // and posts a trimmed snapshot to the dashboard running on this computer.
 importScripts('assignment.js');
 
-const CANVAS = 'https://utexas.instructure.com';
 const DASHBOARD = 'http://localhost:4747';
 const PERIOD_MINUTES = 5;
 const LAUNCHER = 'com.easel.launcher'; // registered by `npm run install-launcher`
@@ -289,12 +288,53 @@ async function collectSyllabus(base, want) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// What the dashboard answers while it is running ({ ok, app, canvas }), or null when it is off.
 async function ping() {
   try {
-    return (await fetch(DASHBOARD + '/api/ping', { cache: 'no-store' })).ok;
+    const res = await fetch(DASHBOARD + '/api/ping', { cache: 'no-store' });
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+// An https address reduced to its origin, or null for anything else.
+function canvasOrigin(address) {
+  try {
+    const url = new URL(address);
+    return url.protocol === 'https:' ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+// Which Canvas to read. The school's address is set in one place, the dashboard's .env,
+// and the dashboard hands it over with every ping. `up` is what ping() answered.
+async function canvasAddress(up) {
+  if (up && up.canvas) return canvasOrigin(up.canvas);
+  // A dashboard started before an update does not say it in the ping yet, but does in its data.
+  try {
+    return canvasOrigin((await (await fetch(DASHBOARD + '/api/data', { cache: 'no-store' })).json()).baseUrl);
+  } catch {
+    return null;
+  }
+}
+
+// Addresses ending in instructure.com are allowed from the start (see manifest.json). A school
+// with an address of its own (canvas.school.edu) is allowed once, from connect.html.
+async function mayRead(canvas) {
+  try {
+    return await chrome.permissions.contains({ origins: [canvas + '/*'] });
   } catch {
     return false;
   }
+}
+
+// Why nothing can be read yet, as the error a sync reports; null when Canvas can be read.
+async function notReadable(canvas) {
+  if (!canvas) return { error: 'no_address', message: 'Easel did not say which Canvas to read. Restart Easel.' };
+  if (await mayRead(canvas)) return null;
+  return { error: 'no_access', message: `Chrome has not allowed Easel Sync to read ${new URL(canvas).host} yet. Click the Easel Sync button in Chrome's toolbar to allow it.` };
 }
 
 // Starts the dashboard server through the launcher if it is not already running.
@@ -320,16 +360,20 @@ function sync() {
   if (inFlight) return inFlight;
   inFlight = (async () => {
     // Easel only runs while its dashboard is open; when it is off there is nothing to do.
-    if (!(await ping())) {
+    const up = await ping();
+    if (!up) {
       chrome.action.setBadgeText({ text: '' });
       chrome.action.setTitle({ title: 'Easel is off. Click to start it and open the dashboard.' });
       return { ok: false, off: true, error: 'Easel is off.' };
     }
-    let body;
-    try {
-      body = await collectSnapshot(CANVAS);
-    } catch (err) {
-      body = { error: err.code || 'failed', message: err.message };
+    const canvas = await canvasAddress(up);
+    let body = await notReadable(canvas);
+    if (!body) {
+      try {
+        body = await collectSnapshot(canvas);
+      } catch (err) {
+        body = { error: err.code || 'failed', message: err.message };
+      }
     }
     body.extensionVersion = chrome.runtime.getManifest().version;
     let result;
@@ -349,7 +393,7 @@ function sync() {
       } else if (res.ok && reply && Array.isArray(reply.needSyllabus)) {
         // New classes, and a daily re-check of the ones already logged.
         for (const want of reply.needSyllabus.slice(0, 4)) {
-          const syllabus = await collectSyllabus(CANVAS, want).catch(() => null);
+          const syllabus = await collectSyllabus(canvas, want).catch(() => null);
           if (!syllabus) continue;
           await fetch(DASHBOARD + '/api/syllabus', {
             method: 'POST',
@@ -396,7 +440,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (!sender.url || !['http://localhost:4747', 'http://127.0.0.1:4747'].includes(new URL(sender.url).origin)) return;
     (async () => {
       try {
-        const packet = await collectAssignment(CANVAS, msg.courseId, msg.assignmentId);
+        const canvas = await canvasAddress(await ping());
+        const blocked = await notReadable(canvas);
+        if (blocked) throw new Error(blocked.message);
+        const packet = await collectAssignment(canvas, msg.courseId, msg.assignmentId);
         const res = await fetch(DASHBOARD + '/api/assignment-materials', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(packet), signal: AbortSignal.timeout(20000),
         });
@@ -415,6 +462,13 @@ chrome.action.onClicked.addListener(async () => {
   const up = await ensureServer();
   if (!up.ok) {
     chrome.tabs.create({ url: chrome.runtime.getURL('offline.html') + '#' + encodeURIComponent(up.error) });
+    return;
+  }
+  // A school whose Canvas is not at instructure.com has to be allowed once. Chrome only asks
+  // from a click on a page, so that happens on connect.html, which then opens the dashboard.
+  const canvas = await canvasAddress(await ping());
+  if (canvas && !(await mayRead(canvas))) {
+    chrome.tabs.create({ url: chrome.runtime.getURL('connect.html') });
     return;
   }
   // Reuse a dashboard tab that is already open (it may be showing an error from when Easel was off).

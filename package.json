@@ -5,6 +5,7 @@
   "description": "Local dashboard of upcoming graded and extra-credit Canvas assignments",
   "scripts": {
     "test": "node --test",
+    "setup": "node scripts/setup.js",
     "start": "node server.js",
     "install-launcher": "node scripts/install-launcher.js",
     "uninstall-launcher": "node scripts/install-launcher.js --remove",

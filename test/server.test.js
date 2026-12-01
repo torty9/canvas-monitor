@@ -25,6 +25,11 @@ let input = '';
 process.stdin.on('data', (d) => (input += d));
 process.stdin.on('end', () => {
   const say = (o) => console.log(JSON.stringify(o));
+  const model = args[args.indexOf('--model') + 1];
+  // Like the real CLI's closing line: what the run used.
+  const result = { type: 'result', is_error: false, result: 'unused', total_cost_usd: 0.01, duration_ms: 2000, num_turns: 1,
+    usage: { input_tokens: 100, cache_creation_input_tokens: 20, cache_read_input_tokens: 30, output_tokens: 40 },
+    modelUsage: { ['claude-' + model + '-test']: { canonicalModel: 'claude-' + model, costUSD: 0.01 } } };
   if (args[args.indexOf('--tools') + 1] === '') {
     // Asked for a summary: no tools, and an empty folder of its own to run in.
     fs.appendFileSync('calls.log', 'x');
@@ -37,15 +42,15 @@ process.stdin.on('end', () => {
       ? { 1: 'Final exam is Friday at 9 am. alone=' + alone }
       : { summary: input.includes('Full instructions with the template.') ? 'Write up the lab in the template.' : 'Write up the lab.', steps: ['Open the template', 'Upload the report', ''], headsUp: '' };
     say({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Here it is:\\n' + JSON.stringify(answer) } } });
-    return say({ type: 'result', is_error: false, result: 'unused' });
+    return say(result);
   }
   const report = { tools: args[args.indexOf('--tools') + 1], restricted: args.includes('--restricted'),
     exported: fs.existsSync('overview.md') && fs.existsSync('courses/BIO-101.md'), toldOverview: input.includes('# Canvas overview'),
-    question: input.trim().split('\\n').pop(), resumed: args.includes('--resume') };
+    question: input.trim().split('\\n').pop(), resumed: args.includes('--resume'), model, effort: args[args.indexOf('--effort') + 1] };
   say({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Let me check.' } } });
   say({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: 'overview.md' } }] } });
   say({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: JSON.stringify(report) } } });
-  say({ type: 'result', is_error: false, result: 'unused' });
+  say(result);
 });
 `, { mode: 0o755 });
 
@@ -135,7 +140,8 @@ after(async () => {
 });
 
 test('answers only requests addressed to this computer', async () => {
-  assert.equal((await call('/api/ping')).json.app, 'easel');
+  // The ping also tells the extension which Canvas to read, so the address lives in .env alone.
+  assert.deepEqual((await call('/api/ping')).json, { ok: true, app: 'easel', canvas: CANVAS });
   assert.equal((await call('/api/ping', { host: `127.0.0.1:${port}` })).status, 200);
   assert.equal((await call('/api/ping', { host: 'evil.example' })).status, 403);
   assert.equal((await call('/api/data', { host: `evil.example:${port}` })).status, 403);
@@ -287,11 +293,11 @@ test('chat: runs the CLI read-only inside the export and streams its answer', as
   const events = res.text.trim().split('\n').map(JSON.parse);
   assert.deepEqual(events.map((e) => e.type), ['text', 'tool', 'text', 'session', 'done']);
   assert.equal(events[1].text, 'Checking what is due');
-  assert.deepEqual(JSON.parse(events[2].text), { tools: 'Read,Grep,Glob', restricted: true, exported: true, toldOverview: true, question: 'What is due?', resumed: false });
+  assert.deepEqual(JSON.parse(events[2].text), { tools: 'Read,Grep,Glob', restricted: true, exported: true, toldOverview: true, question: 'What is due?', resumed: false, model: 'sonnet', effort: 'medium' });
 
   const followUp = await call('/api/chat', { method: 'POST', origin: page, body: { message: 'And after that?', sessionId: events[3].id } });
   const second = followUp.text.trim().split('\n').map(JSON.parse);
-  assert.deepEqual(JSON.parse(second[2].text), { tools: 'Read,Grep,Glob', restricted: true, exported: true, toldOverview: false, question: 'And after that?', resumed: true });
+  assert.deepEqual(JSON.parse(second[2].text), { tools: 'Read,Grep,Glob', restricted: true, exported: true, toldOverview: false, question: 'And after that?', resumed: true, model: 'sonnet', effort: 'medium' });
   assert.equal(second[3].id, events[3].id);
 });
 
@@ -337,6 +343,18 @@ test('calculated grade: the syllabus is read once, the arithmetic is redone from
   assert.deepEqual([shown.score, shown.calculated.percent], [91.5, 90]);
   await call('/api/grades', { method: 'POST', origin: page, body: { id: 10 } });
   assert.equal(calls(), before + 1, 'answered from the scheme on file');
+});
+
+test('usage: every run of the CLI is logged with its model, tokens and cost', async () => {
+  const report = (await call('/api/usage')).json;
+  // By now: two chat questions and one grading scheme on Sonnet, one batch of announcements and one assignment summary on Haiku.
+  assert.deepEqual(Object.fromEntries(Object.entries(report.all.kinds).map(([kind, k]) => [kind, [k.runs, k.models]])),
+    { chat: [2, ['claude-sonnet']], announcements: [1, ['claude-haiku']], assignment: [1, ['claude-haiku']], grades: [1, ['claude-sonnet']] });
+  assert.deepEqual([report.all.runs, report.all.input, report.all.output, report.all.cost.toFixed(2), report.today.runs], [5, 750, 200, '0.05', 5]);
+  const text = (await call('/usage')).text;
+  assert.match(text, /Today: 5 runs, 750 tokens in, 200 out, about \$0\.05 at API prices/);
+  assert.match(text, /Chat questions\s+2 runs/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'usage.json'), 'utf8')).length, 5);
 });
 
 test('everything survives a restart, in one state file', async () => {

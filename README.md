@@ -15,19 +15,54 @@ trademark of Instructure, Inc.
 Easel was called Canvas Monitor before. If you set it up under that name, run
 `npm run install-launcher` once more so the toolbar button can start the dashboard again.
 
+## What you need
+
+- A Mac with Google Chrome. Easel reads Canvas through Chrome, and reads syllabus PDFs with
+  tools that ship with macOS.
+- [Node.js](https://nodejs.org) 22 or newer. Nothing else is installed: there are no packages
+  to download.
+- A school that uses Canvas, and your normal Canvas login in Chrome.
+- Optional, for the AI features (summaries, calculated grades, chat): the
+  [Claude Code](https://claude.com/claude-code) CLI, signed in with a paid Claude plan.
+  Everything else works without it. See "What the AI features use" below.
+
+## Set up (once, about five minutes)
+
+1. Get the project and run setup in Terminal:
+
+       git clone <this repository's address> easel
+       cd easel
+       npm run setup
+
+   Setup asks for your school's Canvas address (paste it from your browser, for example
+   `school.instructure.com` or `canvas.school.edu`), saves it in `.env`, registers the helper
+   that lets the toolbar button start Easel, and tells you whether it found the Claude CLI.
+   Run it again any time to change the address, or after moving the folder.
+
+2. Add the extension to Chrome: open `chrome://extensions`, turn on "Developer mode" (top
+   right), click "Load unpacked" and choose the `extension` folder of this project. Setup
+   prints the full path.
+
+3. Sign in to Canvas in Chrome, then click the **Easel Sync** button in Chrome's toolbar (find
+   it under the puzzle-piece menu and pin it). Easel starts, opens your dashboard and fills it
+   in within a few seconds.
+
+If your school's Canvas is not at an `instructure.com` address, the first click opens a page
+that asks Chrome to let Easel read that one address. Click **Allow** once.
+
+If something is off, the dashboard says what: Chrome signed out of Canvas, the extension not
+loaded yet, or the helper not registered (the toolbar button then opens a page with the fix).
+
 ## Run
 
 Click the **Easel Sync** button in Chrome's toolbar. It starts the dashboard,
 opens it, and syncs. When you close the last dashboard tab, the dashboard switches itself
 off about 12 seconds later.
 
-This works through a small helper registered with Chrome (`host/host.js`). It is set up
-once with:
-
-    npm run install-launcher
-
-and removed with `npm run uninstall-launcher`. Only this extension is allowed to call it,
-and all it does is start `server.js`. Run the install again if the project folder moves or
+This works through a small helper registered with Chrome (`host/host.js`), which
+`npm run setup` registers. `npm run install-launcher` registers it on its own and
+`npm run uninstall-launcher` removes it. Only this extension is allowed to call it,
+and all it does is start `server.js`. Run setup again if the project folder moves or
 Node is reinstalled somewhere else. Output from a dashboard started this way goes to
 `data/server.log`.
 
@@ -39,11 +74,13 @@ and open http://localhost:4747.
 
 ## How it gets your data
 
-UT does not let students create Canvas access tokens, so the data comes through Chrome:
+Many schools do not let students create Canvas access tokens, so the data comes through
+Chrome: the Easel Sync extension (step 2 of the setup) reads Canvas with the login you already
+have there. Stay signed in to Canvas in Chrome.
 
-1. In Chrome open `chrome://extensions`, turn on Developer mode, click "Load unpacked"
-   and choose the `extension` folder in this project.
-2. Stay signed in to Canvas in Chrome.
+Which Canvas it reads is set in one place, `CANVAS_BASE_URL` in `.env`; the dashboard tells the
+extension. The extension may read any `instructure.com` address from the start and asks once
+for any other.
 
 Every 5 minutes while the dashboard is running, the extension reads Canvas with your normal login
 (GET requests only) and posts a trimmed copy to the dashboard on this computer. Clicking
@@ -145,9 +182,9 @@ Two places show a short summary written by Claude: each announcement on the Upda
 "What you need to do" when you open an assignment. Clicking an announcement opens the full
 text in Canvas.
 
-They are written by the same Claude CLI as the chat below, started with no tools at all in an
-empty folder: it is handed the announcement or the assignment's instructions and rubric, and
-can only answer. A summary is written the first time it is needed (a few seconds) and kept in
+They are written by the same Claude CLI as the chat below (Haiku by default), started with no
+tools at all in an empty folder: it is handed the announcement or the assignment's instructions
+and rubric, and can only answer. A summary is written the first time it is needed (a few seconds) and kept in
 `data/summaries.json`, so it is only written again when the text in Canvas changes. Without
 the CLI, announcements show their date lines and assignments show the instructions as they are.
 Summaries can miss or misstate a detail; the Canvas page is the source.
@@ -219,13 +256,41 @@ MCP servers. It cannot change Canvas or the dashboard.
 
 A conversation continues until you click "New chat"; it is kept in the browser and resumed
 through the CLI's own session. Questions count against your Claude plan like any other
-Claude Code use.
+Claude Code use. The chat runs on Sonnet with a medium thinking effort unless `.env` says
+otherwise (low was faster but misread dates and grade cutoffs too often).
 
 What it cannot answer, because Easel does not read it from Canvas: module and
 lecture content, files that an assignment's instructions link to, quiz questions, and
 announcements older than about three weeks.
 
 The prompt and the CLI flags live in `lib/chat.js`; the export in `lib/chat-context.js`.
+
+## What the AI features use
+
+Easel has no AI key of its own. Every AI feature runs the Claude CLI on your computer under your
+login, so it counts against your Claude plan (or your API key, if that is how your CLI is signed
+in). Nothing is asked in the background: a run starts only when you open the tab or panel that
+shows its result, or ask a chat question.
+
+Measured on a real semester of eight classes (December 2026), at API prices:
+
+| What | Model | When it runs | One run | Time |
+| --- | --- | --- | --- | --- |
+| Announcement summaries | Haiku | Once per announcement, eight per run, when the Updates tab shows them | about $0.01 for eight | 6 s |
+| Assignment summary | Haiku | Once per assignment, when you open it; again only if its text changes | under $0.01 | 3 s |
+| Grading scheme | Sonnet | Once per class, when the Classes tab shows it; again only if the syllabus or the gradebook's columns change | about $0.11 for a long syllabus (39,000 characters) | 30 s |
+| Chat question | Sonnet | Every question | $0.04 simple, $0.13 with grade math | 6 to 50 s |
+
+Added up, the first day comes to about forty cents for eight classes before any chat (an estimate
+from the runs above), nearly all of it the grading schemes, and after that almost everything is chat.
+
+The CLI's own default model (Opus) is never used: it cost $0.09 and $0.32 for the same two chat
+questions, though it answered the second in 34 s; set `CHAT_MODEL=opus` if you want that. Sonnet
+writes summaries for three times the cost of Haiku; in a test of eight announcements it kept one
+date that Haiku left out, so set `SUMMARY_MODEL=sonnet` if summaries miss details.
+
+Every run is logged in `data/usage.json` with its model, tokens and cost. Read the totals
+(today, the last 7 days, and since the start, by feature) at http://localhost:4747/usage.
 
 ## How items are classified
 
@@ -250,19 +315,21 @@ The rules live in `lib/classify.js`.
 
 ## Settings (`.env`)
 
-Copy `.env.example` to `.env`. The server will not start without `CANVAS_BASE_URL`.
+`npm run setup` writes `.env` with your school's Canvas address; the server will not start
+without `CANVAS_BASE_URL`. Everything else is optional:
 
-    CANVAS_BASE_URL=https://utexas.instructure.com
+    CANVAS_BASE_URL=https://school.instructure.com
     POLL_MINUTES=5          # how old the data may get before the dashboard warns
     PORT=4747
-    CHAT_MODEL=sonnet       # optional: model for the chat (default: the CLI's own default)
-    SUMMARY_MODEL=haiku     # optional: model for the summaries (default: haiku, for speed)
-    GRADE_MODEL=sonnet      # optional: model that reads the grading scheme from a syllabus (default: sonnet)
-    CLAUDE_BIN=/path/to/claude   # optional: only if the chat cannot find the Claude CLI
-    DATA_DIR=data           # optional: where Easel keeps what it has read
+    CHAT_MODEL=sonnet       # model for the chat (default: sonnet)
+    CHAT_EFFORT=medium      # how long the chat thinks before answering: low, medium or high (default: medium)
+    SUMMARY_MODEL=haiku     # model for the summaries (default: haiku)
+    GRADE_MODEL=sonnet      # model that reads the grading scheme from a syllabus (default: sonnet)
+    CLAUDE_BIN=/path/to/claude   # only if Easel cannot find the Claude CLI
+    DATA_DIR=data           # where Easel keeps what it has read
 
-Changing the Canvas address or port also means changing them in `extension/manifest.json`
-and `extension/background.js` (and the port in `host/host.js`).
+Restart Easel after changing `.env`. Changing the port also means changing it in
+`extension/manifest.json`, `extension/background.js`, `extension/connect.js` and `host/host.js`.
 
 ## Icon
 
@@ -274,6 +341,6 @@ PNG sizes Chrome needs. Change the geometry there and run `npm run icons`.
     npm test
 
 Needs Node 22 or newer and nothing else. The tests cover the grading rules, the syllabus
-log, the chat export, the extension's Canvas readers (against a fake Canvas) and the server
-itself, which is started on a spare port with an empty data folder. They never touch `data/`,
+log, the chat export, the extension's Canvas readers (against a fake Canvas), setup, the usage
+log and the server itself, which is started on a spare port with an empty data folder. They never touch `data/`,
 Canvas, or the Claude CLI.
