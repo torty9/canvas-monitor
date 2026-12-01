@@ -9,56 +9,58 @@ apply cleanly on top of this branch, and the combined tests pass (68).
 This is a plan and a proof of concept. Nothing here changes how Easel is installed or run
 today.
 
-## Decisions for the owner
+## What the owner decided (2026-12-01)
 
-These are yours to make. Each has a recommendation; the reasons are further down.
+1. **The direction: yes.** Easel ships as a Chrome Web Store extension with no Node
+   server, keeping what it does today.
+2. **AI runs on Claude Code where a student has it,** because many universities give
+   students a Claude account, UT Austin among them. The student's own API key stays as
+   the second way. Both are designed and proven below, behind one settings page.
+3. **PDF syllabi must work.** pdf.js is now checked in under `extension/vendor/pdfjs/`
+   and `extension/lib/pdf-text.mjs` reads with it.
+4. **The license is the author's pick:** MIT, in `LICENSE`. The copyright line uses the
+   name on the commits (`torty9`); change it to your own name if you prefer.
+5. **The listing is "Easel", for Canvas only.**
+6. **Setup asks for the Canvas link.** The student pastes the link to their Canvas
+   dashboard, so a school that is not UT, or not at instructure.com, works too.
+7. **Canvas is read when the dashboard is opened and when Refresh is pressed,** and at no
+   other time.
+8. **Word 97 (`.doc`) and `.rtf` syllabi are given up.**
 
-1. **The direction itself.** Ship Easel as a Chrome Web Store extension with no Node
-   server, and retire the server once the extension does everything it did.
-   Recommended: yes. The two riskiest parts (the dashboard running as an extension page on
-   data the extension collected itself, and reading PDF and Word syllabi without macOS)
-   both worked when tried. See "What was proven".
-2. **AI: decided.** An optional feature on the student's own Anthropic API key, off by
-   default. The design is under "AI with the student's own API key". It leaves four
-   smaller decisions:
-   - **Whether the Claude CLI path survives.** Recommended: not in the store version; the
-     server version keeps it for as long as it exists.
-   - **A monthly cap inside Easel** (suggested default $5) on top of whatever the student
-     sets at Anthropic. Recommended: yes.
-   - **Reading a grading scheme only when asked**, since eight syllabi cost about 90 cents.
-     Recommended: yes, with an "all classes" button.
-   - **The fallback for declined Sonnet requests**, which I switched on in the client. It
-     lets a request that a safety check declined be retried once on `claude-sonnet-5`,
-     never anything larger. It is a beta feature and covers only some kinds of decline;
-     say so if you would rather leave it out.
-3. **Vendoring pdf.js.** Reading PDF syllabi in the browser needs Mozilla's pdf.js checked
-   into the repo: two files, 1.75 MB minified, Apache-2.0. That ends "no dependencies" in
-   the letter, though not "no build step" and not "nothing to install". Recommended:
-   vendor it, pinned to one version. The alternative is no PDF syllabi, and PDF is the
-   usual format.
-4. **A license.** The repo has no LICENSE file, so nobody else may legally reuse the code,
-   which matters the day the repo is public. MIT, Apache-2.0, GPL or "source visible, all
-   rights reserved" are all workable; it is your call. Vendored pdf.js keeps its own
-   Apache-2.0 license file whatever you choose.
-5. **The store listing's identity.** The name ("Easel"; "Easel Sync" no longer describes
-   it, and the store should be searched for an existing "Easel" first), how Canvas is
-   mentioned, the developer account it is published under (the name is shown publicly, and
-   the store asks whether you are a trader), a support email, and where the privacy policy
-   page lives.
-6. **Schools whose Canvas is not at instructure.com.** Keep the optional
-   `https://*/*` permission that `connect.html` asks from, or support only
-   `*.instructure.com` at first. Recommended: keep it, as an optional permission requested
-   for the one address the student types. It draws a slower, closer store review.
-7. **When Canvas is read.** Only while a dashboard tab is open (as today), or also in the
-   background so the toolbar button can show a count. Recommended: as today. It keeps the
-   traffic to a school's Canvas low and is easier to justify in review.
-8. **Word 97 (`.doc`) and `.rtf` syllabi.** These cannot be read in the browser without a
-   lot of code. Recommended: accept the loss and say "could not read this file, open it in
-   Canvas". None of your eight classes uses either format.
-9. **Your own existing data.** After the switch, either read everything again from Canvas
-   (hand-added items and manual marks would be lost) or import `data/` once. Recommended: a
-   small one-time import of `custom.json`, `overrides.json`, `grade-schemes.json` and
-   `summaries.json`; the rest is read again.
+### What "no functionality lost" comes to
+
+Everything Easel does today carries over, with these differences, which are the honest
+edges of the decision:
+
+- **AI needs one of two things from the student.** An extension cannot start a program,
+  so using Claude Code needs a small helper set up once with one command (and Node on the
+  computer). Without the helper, a student can use an API key instead, which costs money
+  per use. With neither, Easel works without AI, as it does today when the CLI is missing.
+- **`.doc` and `.rtf` syllabi** are reported as unreadable, with a link to Canvas.
+- **The `data/` folder of plain files** becomes an "Export my data" button.
+- **Canvas is no longer re-read every five minutes** while the dashboard is open (point 7).
+
+### Still open
+
+- **Does a university Claude account sign in to Claude Code?** It varies by school.
+  Stanford and Columbia say theirs includes Claude Code; UT Dallas left students out of
+  its first rollout; Syracuse charges for it. Worth one check with a UT account before
+  building on it: run `claude` in a terminal and sign in with the school account. If it
+  works, the helper path is free for UT students. ChatGPT accounts are a different
+  product with a different command-line tool; the helper is built so another tool could
+  be added behind it, but nothing here does that.
+- **How a student gets the helper.** Today it is a file in this repo plus one command.
+  For students who never clone the repo it needs a download of its own (see "Claude Code
+  on this computer").
+- **The developer account** the extension is published under (the name is shown
+  publicly, and the store asks whether you are a trader), a support email, and where the
+  privacy policy page lives. Search the store for an existing "Easel" before settling.
+- **Your own existing data** after the switch: read everything again from Canvas, or
+  import `custom.json`, `overrides.json`, `grade-schemes.json` and `summaries.json` once.
+  Recommended: the import.
+- Three smaller AI points from the design: a monthly cap inside Easel for the API-key
+  path (suggested $5), reading a grading scheme only when asked, and whether to keep the
+  fallback for declined Sonnet requests that I switched on in the API client.
 
 ## Recommended path, in short
 
@@ -71,9 +73,10 @@ These are yours to make. Each has a recommendation; the reasons are further down
   and in Node tests alike. No bundler, no build step.
 - Syllabus files are read in the background script: pdf.js for PDF, an 80-line reader for
   `.docx`, the existing `htmlToText` for HTML, `TextDecoder` for `.txt`.
-- AI is off until the student sets their own Anthropic API key. Requests then go straight
-  from the background script to Anthropic: Haiku for summaries, Sonnet for the grading
-  scheme and the chat.
+- AI is off until the student turns it on, in one of two ways: Claude Code on their
+  computer through a small helper (their own Claude account, nothing billed per use), or
+  their own Anthropic API key. Haiku writes summaries, Sonnet reads the grading scheme and
+  answers the chat.
 - `server.js`, `host/` as a launcher, `.env`, `npm run setup` and the localhost
   permissions go away at the end, not at the start: until the last step, the server path
   keeps working and the same UI file serves both.
@@ -86,7 +89,8 @@ These are yours to make. Each has a recommendation; the reasons are further down
 | A page inside the extension can show the To Do list with no server | `extension/standalone/` (see "The proof of concept") loaded into Chrome for Testing 153 with a throwaway profile, against a stand-in Canvas served over HTTPS at `utexas.instructure.com`, with the extension's dashboard address pointed at a dead port | Setup card, sync, overdue / by-day / no-date / hidden lists, stats, manual "done" mark kept across a reload, signed-out banner that keeps the last data. 10 requests, all GET, all to Canvas. No script errors |
 | Extension pages forbid inline script | The page has none; the browser run listened for policy violations | None |
 | Reading a PDF syllabus without macOS | pdf.js 6.5.438 on the one PDF in your `data/syllabus/files`, compared with what PDFKit had logged | 17,959 characters against 17,961; all 2,842 words the same; 251 lines against 252; 7 of 7 "key lines"; 8 pages in about 0.1 s |
-| pdf.js inside an extension | A scratch extension ran it in a page (with its worker) and in a module service worker (no `Worker` there) | Same 17,959 characters in both; no policy violations with `isEvalSupported: false` and `useWasm: false` |
+| pdf.js inside an extension | A scratch extension ran the repo's own `extension/lib/pdf-text.mjs` with the checked-in pdf.js, in a page and in a module service worker (no `Worker` there) | Same 17,959 characters in both, about 0.07 s; no policy violations |
+| AI through Claude Code from an extension | The settings page in Chrome for Testing; Chrome started the real `host/ai-host.js` over native messaging, with a stand-in for the Claude CLI | "The helper is set up and found Claude Code", then an answer on the page. The CLI was started with no tools, in an empty folder, on the small model |
 | Reading `.docx` without macOS | `extension/lib/docx-text.js` (78 lines, no dependency) on your two `.docx` syllabi, compared with what `textutil` had logged | All 5,764 and all 3,253 words the same, none missing, none extra. Fewer lines (353 against 464) because a table row now stays on one line |
 | Storage size | Measured your `data/` folder | About 0.4 MB of state without attachments, against 10 MB allowed |
 | AI requests with the student's key, without the CLI | `extension/lib/anthropic.js` against a stand-in for Anthropic's API on this computer; `lib/grades.js` unchanged, with only where it asks swapped | The grading scheme is read and the grade calculated; requests carry the right model, no tools, the course text as data; a bad key, no credit, a spending limit, a declined request and a busy service are each told apart |
@@ -239,10 +243,14 @@ declares no `externally_connectable`.
 
 ### Syncing
 
-`chrome.alarms` already drives the 5-minute sync and stays. An MV3 background script is
-stopped after 30 seconds of idleness and each task may run for five minutes; a sync takes
-seconds and a pending `fetch` keeps the script alive, so this fits. A port that stays open
-while a chat answer streams keeps it alive for that long.
+Decided: Canvas is read when the dashboard is opened and when Refresh is pressed. The
+5-minute alarm goes, and with it the `alarms` permission. The preview page already works
+this way. An open dashboard should still say how old its data is ("Canvas checked 40 min
+ago"), which it does.
+
+An MV3 background script is stopped after 30 seconds of idleness and each task may run
+for five minutes; a sync takes seconds and a pending `fetch` keeps the script alive, so
+this fits. A port that stays open while a chat answer streams keeps it alive for that long.
 
 Things the server version does that have to move with it: classes appearing and leaving
 (`trackClasses`), a class Canvas would not open keeping its last data (in `raw.js`
@@ -273,11 +281,19 @@ back to the row label it lost.
 
 ### What bundling pdf.js means here
 
-- **What gets checked in:** `pdf.min.mjs` (474 KB) and `pdf.worker.min.mjs` (1,272 KB)
-  from `pdfjs-dist` 6.5.438, plus its `LICENSE`. About 1.75 MB; 0.5 MB once the store
-  compresses the package. The repo's whole tracked source is 0.37 MB today, so the repo
-  becomes nearly six times its size. The unminified files (3.1 MB) are readable but larger; store
-  review accepts minified third-party libraries as long as they are not obfuscated.
+Done on this branch: `extension/vendor/pdfjs/` holds the files, `version.json` records
+their checksums, `node scripts/vendor-pdfjs.js --check` compares them, and a test fails if
+they differ from what Mozilla published.
+
+- **What is checked in:** `pdf.min.mjs` (538 KB) and `pdf.worker.min.mjs` (1,328 KB)
+  from `pdfjs-dist` 6.5.438, plus its `LICENSE`. About 1.9 MB; 0.55 MB once the store
+  compresses the package. The repo's whole tracked source was 0.37 MB, so the repo
+  becomes about six times its size. Store review accepts minified third-party libraries
+  as long as they are not obfuscated.
+- **It is the package's "legacy" build.** The standard build uses a language feature that
+  only Chrome 140 and later have and that Node does not have yet: it failed in the tests
+  here. The legacy build is the one Mozilla names for Node, runs the same in Chrome, and
+  does not lock out older browsers.
 - **No build step is needed.** The files are ES modules and are imported as they are. The
   optional pieces (WebAssembly decoders for images, font and character-map folders) are
   for drawing pages, not for reading text, and are left out; `useWasm: false` and
@@ -290,7 +306,7 @@ back to the row label it lost.
   same step.
 - **No remote code.** The store forbids loading script from the network, so a CDN is not
   an option; the files must be in the package.
-- **Upkeep.** A pinned version and a short script (`npm run vendor-pdfjs`) that downloads
+- **Upkeep.** A pinned version and a short script (`node scripts/vendor-pdfjs.js`) that downloads
   the named version from the npm registry and checks its hash keeps the origin of the
   files verifiable. Updating is a decision, not something that happens on install.
   Security fixes in pdf.js mostly concern drawing and scripting inside PDFs; Easel uses
@@ -298,16 +314,68 @@ back to the row label it lost.
 - **Tests** can load the same files in Node (pdf.js ships a build for it), so the
   extraction stays covered without a browser.
 
-If you decide against vendoring: PDF syllabi would be reported as "open in Canvas" and
-only the Canvas syllabus page, linked pages and `.docx` files would be read. In your own
-classes that loses one of three files.
+## AI: Claude Code on the student's computer, or their own API key
 
-## AI with the student's own API key
+Decided by the owner on 2026-12-01: AI is optional and off by default, and there are two
+ways to turn it on. The first choice is **Claude Code on the student's computer**, which
+runs on the Claude account they already have, often one their university gives them.
+The second is **their own Anthropic API key**, for a computer without Claude Code. One
+settings page offers both (`extension/standalone/ai.html` on this branch), and the rest
+of Easel asks "summarize this" or "answer this" without knowing which one is behind it.
 
-Decided by the owner on 2026-12-01: AI is an optional feature that runs on the student's
-own Anthropic API key. This section is the design. The API facts in it were checked on
+The Claude Code path is described first, under "Claude Code on this computer". The
+sections after it are the design for the API key. Its API facts were checked on
 2026-12-01 against Anthropic's current reference for the Messages API (model ids and
 prices as of 2026-11-03), not written from memory.
+
+### Claude Code on this computer
+
+An extension cannot start a program. Chrome's answer to that is "native messaging": a
+small program registered with Chrome, which only the named extension may start and talk
+to. `host/ai-host.js` on this branch is that program for Easel.
+
+- **What it does.** It runs the Claude CLI with the same flags Easel uses today, by
+  calling the same code (`Summaries.turn` and `Chat` from `lib/`, unchanged). So the
+  prompts, the session handling of the chat and the "Reading the BIO syllabus…" lines all
+  carry over as they are.
+- **Where the limits are enforced.** In the helper, not in what the extension sends. A
+  summary or grading scheme is one run with no tools in an empty folder. The chat may
+  only read the folder the helper writes the student's export into. The model is the
+  small or the middle one whatever is asked for. Nothing in a message can name a program,
+  a flag or a folder, and a file name in the export cannot steer where the helper writes.
+  Each of these is a test in `test/ai-helper.test.js`.
+- **What it costs the student.** Nothing per use: it counts against their Claude plan,
+  like any other use of Claude Code.
+- **What travels.** The chat's export goes from the extension to the helper with each
+  question: 319,000 characters for your classes, against a limit of 64 MiB. Answers come
+  back in pieces well under Chrome's 1 MB limit the other way.
+- **What the student has to do, once:** have Claude Code installed and signed in, have
+  Node (the helper is a Node script), and run one command that registers the helper
+  (`node scripts/install-ai-helper.js`). The settings page says which of these is
+  missing: "the helper is not set up", "it did not find Claude Code", or "set up and
+  found Claude Code", with a button that tries it on a made-up announcement.
+- **What is not there yet.**
+  - *Getting the helper to a student who has not cloned the repo.* It needs `host/` and
+    `lib/` from this repo. For the store version it should be one small download (a
+    release archive, or one command that fetches it) that also runs the registration.
+  - *Windows and Linux.* The registration for both is written from Chrome's
+    documentation and tested as text, but has only been run on macOS.
+  - *Node.* Claude Code installed the newer way does not bring Node with it. Either the
+    install command checks for Node and says so, or the helper is shipped as one
+    self-contained program per system, which would be the first built artifact in the
+    project.
+  - *The store's id.* The registration names the extension's id. Today that is the id
+    from the `key` in the manifest; once published it is the store's, passed with `--id`.
+  - *Chromebooks* cannot run a helper at all. The API key is the way there.
+- **The store.** `nativeMessaging` becomes an optional permission, asked for when the
+  student chooses this way, so the install prompt does not mention it. The listing has to
+  say that this optional feature needs a companion program.
+
+What the helper and the API key have in common is the interface the dashboard talks to:
+`ask(prompt, { system, model, think })` for one JSON answer, and a chat that sends the
+events `tool`, `text`, `session`, `done` and `error`. `Grades` already takes `ask` this
+way. Which one is used is a setting; if both are set up, Claude Code is used, since it
+costs nothing more.
 
 ### What stays true
 
@@ -510,22 +578,16 @@ documentation still lists limits for background scripts (30 seconds of idleness,
 minutes per task), so the long requests, the grading scheme above all, should be streamed
 and checked at two minutes and more before release.
 
-### Should the Claude CLI path survive?
+### What each way is good for
 
-Recommended: **not in the store version; yes for as long as the server version exists.**
-
-Keeping it in the extension would mean: the helper (`host/host.js` grown to run requests),
-an installer per operating system (macOS exists; Windows needs a registry entry, Linux a
-different folder), the `nativeMessaging` permission with its justification, a second
-provider behind the AI interface, and two sets of behaviour to test, in particular two
-chats (the CLI with its own file tools, the API loop). Roughly a week of work plus a
-second thing to distribute and keep in step. It would serve people who have Claude Code
-and prefer their plan to per-token billing, which today is mostly you. It also cannot work
-on Chromebooks.
-
-Until the server is removed (step 10), nothing has to be decided: the server version keeps
-using the CLI exactly as now. If you still want your plan instead of a key after that, the
-helper can be added then, behind the same interface, without touching the rest.
+| | Claude Code through the helper | API key |
+|---|---|---|
+| Cost to the student | none per use; their Claude plan | per use: about 1 cent per batch of summaries, 11 cents per syllabus, 4 to 13 cents per question |
+| Setup | Claude Code, Node, one command | paste a key |
+| Works on | macOS now; Windows and Linux once tried | everything, Chromebooks included |
+| Who enforces "no tools, read-only" | the helper, outside the extension | the extension itself |
+| What Easel's code has to keep in step | the CLI's flags and output format | Anthropic's API |
+| Proven here with | a stand-in CLI, through a real browser | a stand-in API, through a real browser |
 
 ## What the Chrome Web Store needs
 
@@ -537,10 +599,10 @@ helper can be added then, behind the same interface, without touching the rest.
 | `"name": "Easel Sync"` | "Easel" plus a few describing words (the store allows 75 characters). The name must not contain "Canvas" as if it were the brand |
 | `"description"` (mentions "the Easel dashboard on this computer") | One sentence stating the single purpose, at most 132 characters |
 | `host_permissions`: one school, `*.inscloudgate.net`, two localhost addresses | `https://*.instructure.com/*` and `https://*.inscloudgate.net/*`. Both localhost entries go |
-| `optional_host_permissions: ["https://*/*"]` (main checkout) | Kept, if you decide so (decision 6). `https://api.anthropic.com/*` is requested through it when a key is set; if the broad entry goes, list that one address here instead |
-| `permissions`: `alarms`, `storage`, `nativeMessaging` | `alarms`, `storage`. `nativeMessaging` goes with the launcher |
+| `optional_host_permissions: ["https://*/*"]` (main checkout) | Kept: a school whose Canvas is not at instructure.com is allowed when the student pastes its link at setup, for that one address. Expect a slower store review. `https://api.anthropic.com/*` is requested through the same entry when a key is set |
+| `permissions`: `alarms`, `storage`, `nativeMessaging` | `storage` only. `alarms` goes with the 5-minute sync. `nativeMessaging` moves to `optional_permissions`, asked for when the student chooses Claude Code |
 | `content_scripts` on localhost | Removed |
-| | `"minimum_chrome_version": "120"`, an explicit `content_security_policy`, `"type": "module"` on the service worker |
+| | `"minimum_chrome_version": "120"` (the checked-in pdf.js is the build for older browsers, so this is set by Easel's own code), an explicit `content_security_policy`, `"type": "module"` on the service worker |
 
 ### Permissions and what to write for each
 
@@ -557,7 +619,6 @@ The developer dashboard asks for a justification per permission. In plain words:
   permissions" notice and a longer review. The code should request exactly one origin, as
   `connect.js` does.
 - `storage`: keeps what was read and the student's own marks on the device.
-- `alarms`: re-reads Canvas every few minutes while the dashboard is open.
 - `https://api.anthropic.com/*` (optional, asked for when the student enters a key): "If
   the student adds their own Anthropic API key, the extension sends the text to be
   summarized, and their questions with the course data needed to answer them, to
@@ -565,6 +626,9 @@ The developer dashboard asks for a justification per permission. In plain words:
   shows the student which site Easel will talk to. The request works without the
   permission too, as an ordinary cross-site request that Anthropic's API allows, but
   declaring it is plainer for the reviewer and does not depend on that allowance.
+- `nativeMessaging` (optional, asked for when the student chooses Claude Code): "Lets a
+  student who has Claude Code installed have it write summaries and answer questions on
+  their own computer, through a helper program they install themselves."
 - The content security policy's `connect-src` should list the Canvas hosts and
   `https://api.anthropic.com`, and nothing else.
 
@@ -630,9 +694,11 @@ out the `key` and anything development-only would produce it. Review normally ta
 
 ### The license
 
-There is no LICENSE file. Publishing in the store does not require one. Making the repo
-public without one means others can read the code but not reuse it. Choosing is yours
-(decision 4).
+MIT, in `LICENSE`, chosen because the owner left the choice open: it is the shortest
+common license, it lets other students read, change and reuse the code as long as the
+notice stays, and it puts no obligations on you. The copyright line carries the name on
+the commits. pdf.js keeps its own Apache-2.0 license file next to its files, which MIT
+does not conflict with.
 
 ## Migration steps
 
@@ -645,17 +711,18 @@ leaves `npm test` green and the server path working until step 10.
 | 1 | Move the remaining pure modules into `extension/lib/` behind re-exports: `grades` (new hash), `zip` (no `Buffer`), `assignment-prompt`, `buildContext`, `highlights`, the summaries' prompts and cache, `usage` | M | About 900 lines move; under 100 change. Existing tests keep running through the re-exports |
 | 2 | Lift the Canvas readers (`htmlToText`, `collectSnapshot`, `collectSyllabus`) out of `background.js` into `extension/lib/canvas.js` | S | Wait until the pending edits to `background.js` in the main checkout are committed |
 | 3 | The storage layer: `chrome.storage.local` and a small IndexedDB wrapper behind one interface, with an in-memory version for tests. Port `trackClasses`, the activity log, hand-added items, manual marks and `payload()` onto it | M | The logic exists in `server.js`; `test/server.test.js` shows what must still hold |
-| 4 | Syllabus in the extension: vendor pdf.js (if decided), switch the service worker to a module, the store on IndexedDB, the daily re-check | M | pdf.js setup and `docx-text.js` are proven; the store is a rewrite of 120 lines |
+| 4 | Syllabus in the extension: switch the service worker to a module so it can load `pdf-text.mjs`, one reader that picks pdf.js, the Word reader, `htmlToText` or plain text by file type, the store on IndexedDB, the daily re-check | M | pdf.js setup and `docx-text.js` are proven; the store is a rewrite of 120 lines |
 | 5 | The dashboard as an extension page: split the inline script into `dashboard.js`, put the nine routes behind `api`, replace `/go`, the bridge, the ZIP download and the syllabus text page | L | The largest step. Doing it with the two-sided `api` object keeps one UI for both paths. `lib/todo.js` replaces the page's own `bucket()` here |
 | 6 | First run inside the extension: ask for the Canvas address (from `connect.html` and `setup.js`), check it looks like Canvas, request the permission | S | Replaces `.env` and `npm run setup` |
-| 7 | Sync without the server: on opening the dashboard and every five minutes while a tab is open; the toolbar button opens or focuses the dashboard | S | |
+| 7 | Sync without the server: when the dashboard is opened and when Refresh is pressed; the toolbar button opens or focuses the dashboard; the alarm goes | S | The preview page already does this |
 | 8 | AI with the student's key, single requests: the settings page, the key in the background script, summaries and the grading scheme through `extension/lib/anthropic.js`, schemas for the JSON replies, the usage total and Easel's own cap, reading a scheme only when asked | M | The client, the key handling and the settings page are proven on this branch. Fix the daily re-read of grading schemes first (see "Found on the way") |
 | 9 | The chat on the API: `extension/lib/ai-chat.js` wired to the dashboard's chat, the conversation kept between questions, then streaming of the answer | M | The loop is proven; streaming is the open part |
+| 9a | AI through Claude Code: the dashboard's summaries, grades and chat asking the helper; the settings page choosing between helper and key; a download for the helper that registers it; Windows and Linux tried | M | The helper, the registration and the page are proven on macOS. Do this before step 8 if the UT account works with Claude Code, since it is then the way most of your users would take |
 | 10 | Remove the server: `server.js`, the launcher, the re-exports, `.env`, the localhost permissions and content script. Rewrite `test/server.test.js` against the storage layer. One-time import of your `data/` | M | The point of no return; everything before it can ship behind the current setup |
-| 11 | Store preparation: manifest changes, `npm run package`, "Export" and "Erase" buttons, the privacy policy page, screenshots, the listing | M | Needs decisions 4, 5 and 6 |
+| 11 | Store preparation: manifest changes, `npm run package`, "Export" and "Erase" buttons, the privacy policy page, screenshots, the listing | M | Needs the developer account, a support email and an address for the privacy policy |
 | 12 | Submit, and after approval put the store's public key into a development manifest | S | |
 
-Steps 1 to 4 can be done in any order after 0. Step 5 needs 3; steps 8 and 9 need 1 and 5.
+Steps 1 to 4 can be done in any order after 0. Step 5 needs 3; steps 8, 9 and 9a need 1 and 5.
 Step 11 is independent of the AI steps, except that its privacy policy describes them.
 
 The first real request to Anthropic happens in step 8 and needs a key and a few cents of
@@ -689,7 +756,24 @@ It shows the To Do list only: no assignment panel, no "Add item", no class filte
 Classes or Updates tab. It keeps its data under its own keys (`standalone.*`), separate
 from anything the dashboard uses. How to try it is in the README.
 
-The AI half, added after the owner's decision:
+Added after the owner's decisions:
+
+- `extension/vendor/pdfjs/` and `extension/lib/pdf-text.mjs`: pdf.js and the PDF reader.
+  `scripts/vendor-pdfjs.js` checks or re-fetches the files. Not loaded by the extension
+  yet, because its background script is not a module yet (step 4).
+- `host/ai-host.js`: the Claude Code helper. `scripts/install-ai-helper.js` registers it.
+- `LICENSE`.
+- `test/pdf.test.js`, `test/ai-helper.test.js`: 8 tests.
+- The To Do preview now reads Canvas each time it is opened, and its setup invites a
+  pasted Canvas link.
+
+To try Claude Code for real, with your own account: run
+`node scripts/install-ai-helper.js` in the checkout your Chrome loads the extension from,
+reload the extension, open the settings page below, and press "Try it on a made-up
+announcement". That one click is a real, small run on your Claude plan; nothing else on
+the page uses it. `node scripts/install-ai-helper.js --remove` takes the helper out again.
+
+The API-key half:
 
 - `extension/lib/anthropic.js`: the client. One JSON request with no tools, the free key
   check, the error codes and their sentences, two retries, usage and cost.
@@ -700,9 +784,9 @@ The AI half, added after the owner's decision:
   `fetch` the client is given fails the test if any address but Anthropic's is asked for.
 
 To see the settings page: reload the extension and open
-`chrome-extension://mhhimjnhhlhmpedeiflakccigpopicpo/standalone/ai.html`. It keeps and
-checks a key and does nothing else; checking asks Anthropic for its list of models, which
-is free. The preview never makes a paid request, and nothing in it is connected to the
+`chrome-extension://mhhimjnhhlhmpedeiflakccigpopicpo/standalone/ai.html`. For a key it
+only keeps and checks it; checking asks Anthropic for its list of models, which is free.
+The preview never makes a paid request with a key, and nothing in it is connected to the
 dashboard's summaries, grades or chat. If you type a real key there, it stays in that
 Chrome's storage for the extension until you take it out on the same page.
 

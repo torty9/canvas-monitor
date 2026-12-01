@@ -146,11 +146,11 @@
   }
 
   function setup() {
-    const input = h('input', { type: 'text', name: 'canvas', 'aria-label': 'Canvas address', placeholder: 'school.instructure.com', autocomplete: 'off', spellcheck: 'false', value: state.canvas || '' });
+    const input = h('input', { type: 'text', name: 'canvas', 'aria-label': 'Canvas address', placeholder: 'https://school.instructure.com/', autocomplete: 'off', spellcheck: 'false', value: state.canvas || '' });
     const go = h('button', { class: 'btn primary', type: 'submit', disabled: busy }, busy ? 'Reading Canvas…' : 'Read my Canvas');
     return h('div', { class: 'card' },
       h('h1', {}, 'Where is your Canvas?'),
-      h('p', {}, 'Type the address your browser shows when Canvas is open. Easel reads it with the login Chrome already has, never changes anything there, and keeps what it reads in this browser.'),
+      h('p', {}, 'Paste the link to your Canvas dashboard, or type its address. Easel reads it with the login Chrome already has, never changes anything there, and keeps what it reads in this browser.'),
       h('form', { onsubmit: (e) => { e.preventDefault(); sync(input.value); } }, input, go),
       h('p', { class: 'why', role: 'alert' }, problem));
   }
@@ -313,5 +313,6 @@
     if (area === 'local' && !busy && [RAW, STATUS, DONE].some((k) => k in changes)) load();
   });
   setInterval(() => !busy && state.raw && render(), 60e3); // keep "in 3 hours" honest
-  load();
+  // Canvas is read when the page is opened and when Refresh is pressed, and at no other time.
+  load().then(() => state.canvas && sync(state.canvas));
 })();

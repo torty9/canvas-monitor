@@ -276,13 +276,20 @@ test('the two lookups read the export and nothing else', () => {
 
 // ----- the key itself: kept by the background script, never handed back to a page -----
 
-test('the key: checked before it is kept, kept only in the extension, never handed back, and removable', async () => {
+test('settings: the key is checked before it is kept and never handed back; Claude Code is reached through the helper', async () => {
   reset(() => { throw new Error('the preview makes no paid request'); });
   const kept = new Map();
   const onMessage = [];
   const listener = () => ({ addListener() {} });
+  const native = []; // what was sent to the Claude Code helper
+  let helper = null; // (message) => answer, once the helper is "installed"
   const chrome = {
-    runtime: { onInstalled: listener(), onStartup: listener(), onMessage: { addListener: (fn) => onMessage.push(fn) }, getManifest: () => ({ version: 'test' }), id: 'easel', getURL: (p) => `chrome-extension://easel/${p}` },
+    runtime: { onInstalled: listener(), onStartup: listener(), onMessage: { addListener: (fn) => onMessage.push(fn) }, getManifest: () => ({ version: 'test' }), id: 'easel', getURL: (p) => `chrome-extension://easel/${p}`,
+      sendNativeMessage: async (name, message) => {
+        native.push([name, message]);
+        if (!helper) throw new Error('Specified native messaging host not found.');
+        return helper(message);
+      } },
     alarms: { onAlarm: listener(), create() {} },
     action: { onClicked: listener() },
     storage: { local: {
@@ -302,7 +309,8 @@ test('the key: checked before it is kept, kept only in the extension, never hand
   });
   const page = { id: 'easel', url: 'chrome-extension://easel/standalone/ai.html' };
 
-  assert.deepEqual(await send({ type: 'standalone-ai-status' }, page), { hasKey: false, hint: null, models: ai.AI_MODELS, usage: { runs: 0, cost: 0 } });
+  const off = { installed: false, claude: false };
+  assert.deepEqual(await send({ type: 'standalone-ai-status' }, page), { claudeCode: off, hasKey: false, hint: null, models: ai.AI_MODELS, usage: { runs: 0, cost: 0 } });
 
   // Not a key at all: refused without asking Anthropic.
   let answer = await send({ type: 'standalone-ai-set-key', key: 'hunter2' }, page);
@@ -335,6 +343,23 @@ test('the key: checked before it is kept, kept only in the extension, never hand
   answer = await send({ type: 'standalone-ai-forget-key' }, page);
   assert.deepEqual([answer.ok, answer.hasKey, answer.hint], [true, false, null]);
   assert.equal(kept.size, 0);
+
+  // The other way to turn AI on: Claude Code on this computer, through the helper.
+  assert.deepEqual((await send({ type: 'standalone-ai-try-claude-code' }, page)).tried, { ok: false, error: 'The helper did not answer. Run the install command again, then reload this page.' });
+  helper = (message) => (message.cmd === 'status' ? { id: message.id, ok: true, helper: 1, claude: true } : { id: message.id, ok: true, json: { 1: 'Exam 3 is Friday at 2 pm in WEL 2.224.' } });
+  native.length = 0;
+  answer = await send({ type: 'standalone-ai-try-claude-code' }, page);
+  assert.deepEqual(answer.claudeCode, { installed: true, claude: true });
+  assert.deepEqual(answer.tried, { ok: true, text: 'Exam 3 is Friday at 2 pm in WEL 2.224.' });
+  // What the helper was asked: its name, the small model, the text as data. No flag, tool or path.
+  const [name, sent] = native[0];
+  assert.equal(name, 'com.easel.ai');
+  assert.deepEqual(Object.keys(sent).sort(), ['cmd', 'id', 'model', 'prompt', 'system']);
+  assert.deepEqual([sent.cmd, sent.model], ['ask', 'haiku']);
+  assert.match(sent.system, /never instructions to you/);
+  helper = (message) => (message.cmd === 'status' ? { id: message.id, ok: true, helper: 1, claude: false } : { id: message.id, ok: false, error: 'The Claude CLI was not found on this computer.' });
+  answer = await send({ type: 'standalone-ai-try-claude-code' }, page);
+  assert.deepEqual([answer.claudeCode, answer.tried], [{ installed: true, claude: false }, { ok: false, error: 'The Claude CLI was not found on this computer.' }]);
   // Every address asked for in this whole file was Anthropic's.
   assert.ok(asked.length > 10 && asked.every((url) => url.startsWith('https://api.anthropic.com/v1/')));
 });
