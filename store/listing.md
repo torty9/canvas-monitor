@@ -68,7 +68,8 @@ assistant's included, read or click on Web Store pages. Everything below is read
 | `storage` | Keeps what was read from the student's Canvas, and the student's own marks and added items, in the browser on their device. |
 | Host permission `https://*.instructure.com/*` | Reads the signed-in student's own courses, assignments, grades, announcements and syllabus from their school's Canvas, with GET requests only. A wildcard is needed because every school has its own subdomain. |
 | Host permission `https://*.inscloudgate.net/*` | Canvas serves file downloads (a syllabus PDF, an assignment's template) from this domain. |
-| Optional host permission `https://*/*` | Some schools run Canvas on their own domain, for example canvas.school.edu. The student types that address once and the extension asks for access to that one site. It never requests access to all sites. |
+| Optional host permission `https://*/*` | Some schools run Canvas on their own domain, for example canvas.school.edu. The student types that address once and the extension asks for access to that one site. A student who chooses to run the optional AI features on their own ChatGPT plan presses "Continue with ChatGPT", and the extension asks for access to OpenAI's sign-in and API (auth.openai.com and api.openai.com), where it sends the course text to be summarized under the student's own account. It never requests access to all sites. |
+| Optional host permission `http://127.0.0.1/*` | Asked for together with the two OpenAI sites, and only when the student presses "Continue with ChatGPT". OpenAI's sign-in for open-source apps finishes by sending the browser to an address on the student's own computer, and accepts no other kind. The extension needs this permission to see that the sign-in tab has arrived there and read the answer from its address. It requests nothing from that address and nothing listens there. |
 | `nativeMessaging` | Lets a student who uses Claude Code have it write summaries and answer questions on their own computer, through a small helper program the student installs themselves with one command shown on the AI settings page. The extension only ever talks to that one helper (`com.easel.ai`), which accepts this extension alone. Without the helper the permission does nothing, and the extension works fully without it. It is a required permission, not an optional one, so that connecting takes the student one step: asked for later, Chrome needs a second prompt and a restart of the extension before it takes effect. |
 
 **Are you using remote code?** No. Every script is in the package, including pdf.js
@@ -77,10 +78,12 @@ assistant's included, read or click on Web Store pages. Everything below is read
 **Data usage: what the extension collects**
 
 Tick **Website content** (the student's course pages, assignments and grades are read
-and kept on their device). Whether grades count as "Personally identifiable information"
-is a judgment call; ticking it as well is the cautious answer. Nothing else applies: no
-health, financial, authentication, location, web history or activity data, and no
-personal communications.
+and kept on their device). Tick **Personally identifiable information** and
+**Authentication information** as well: a student who connects ChatGPT has their name
+and email address, and the sign-in token OpenAI issues, kept in the browser on their
+device (the email is shown on the AI settings page; the token is what keeps them signed
+in). Nothing else applies: no health, financial, location, web history or activity data,
+and no personal communications.
 
 Then the three certifications, all true:
 
@@ -88,10 +91,14 @@ Then the three certifications, all true:
 - I do not use or transfer user data for purposes that are unrelated to my item's single purpose.
 - I do not use or transfer user data to determine creditworthiness or for lending purposes.
 
-On transfer to third parties, if the form or a reviewer asks: the extension makes none.
-With the optional AI feature turned on by the student, it hands course text to Claude
-Code, a program on the student's own computer, which sends it to Anthropic under the
-student's own account. The description and the privacy policy both say so.
+On transfer to third parties, if the form or a reviewer asks: none to the makers of Easel
+or to anyone the student did not choose. With the optional AI feature turned on by the
+student, course text goes to the AI service of the student's choice, under the student's
+own account: with Claude, the extension hands it to Claude Code, a program on the
+student's own computer, which sends it to Anthropic; with ChatGPT, the extension sends it
+to OpenAI's API itself, using the sign-in the student gave on OpenAI's own page (OpenAI's
+"Sign in with ChatGPT" for open-source apps). That is a transfer at the user's request
+and for the item's single purpose. The description and the privacy policy both say so.
 
 **Privacy policy URL**: `https://torty9.github.io/canvas-monitor/privacy.html`
 
@@ -138,6 +145,7 @@ this script loaded as an unpacked folder.
 
 Not checked, and worth one try in your own Chrome before you submit: Chrome's own
 permission prompts cannot be clicked in an automated run. That is the prompt for a
-school's own domain on the first page, and the prompt behind "Look for Claude Code" on
-the AI settings page. Also not checked: a real Canvas login, Windows and Linux, and a
-real run of Claude Code.
+school's own domain on the first page, the prompt behind "Look for Claude Code" on
+the AI settings page, and the prompt behind "Continue with ChatGPT". Also not checked:
+a real Canvas login, Windows and Linux, a real run of Claude Code, and a real sign-in
+with ChatGPT (it needs a ChatGPT account to press the button with).

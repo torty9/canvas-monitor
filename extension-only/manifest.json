@@ -19,7 +19,8 @@
     "https://*.inscloudgate.net/*"
   ],
   "optional_host_permissions": [
-    "https://*/*"
+    "https://*/*",
+    "http://127.0.0.1/*"
   ],
   "background": {
     "service_worker": "background.js",

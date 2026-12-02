@@ -35,8 +35,23 @@ To Do, Classes and Updates tabs, marking done by hand, hand-added items, the syl
 (PDF, `.docx`, web pages and text, re-checked daily), the assignment sheet with its
 prompt, collected materials and ZIP package.
 
-AI (summaries, the calculated grade, Ask Easel) runs on Claude Code on this computer,
-through the same helper the plan describes, and is **off until you turn it on**:
+AI (summaries, the calculated grade, Ask Easel) is **off until you turn it on**, and runs
+on the student's own account with either of two services, chosen at the top of "AI
+settings": ChatGPT or Claude.
+
+**ChatGPT** needs nothing installed. Press "Continue with ChatGPT": Chrome asks once
+whether Easel may reach OpenAI, ChatGPT's own sign-in page opens in a new tab, and when
+the student has signed in and allowed Easel to use their plan the page ends on "AI is on".
+This is OpenAI's "Sign in with ChatGPT" for open-source apps
+(developers.openai.com/siwc, "ChatGPT plan usage"), and all of it is in
+`lib/chatgpt.js`: the sign-in, the token set (kept apart from Easel's other data, never
+in an export, removed by "Sign out of ChatGPT" and by "Erase everything"), and the
+requests to OpenAI's Responses API. Ask Easel on ChatGPT is `lib/chatgpt-chat.js`: the
+model gets three tools that only look into Easel's export, held in memory. Which accounts
+OpenAI lets use their plan this way is OpenAI's decision (and, on a school or work
+account, the organization's); an account that may not gets a plain message saying so.
+
+**Claude** runs on Claude Code on this computer, through the same helper the plan describes:
 
 1. Open "AI settings" (the link is at the foot of the dashboard and in the Ask Easel box).
 2. Press "Connect Claude". It copies one line and turns AI on.

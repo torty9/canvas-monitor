@@ -613,7 +613,7 @@ function gradeBlock(c) {
       : calc.state === 'ready' ? 'No calculated grade yet: nothing is graded in the categories the syllabus lists.'
       : calc.state === 'no-breakdown' ? 'No calculated grade: the syllabus does not say how the grade is built.'
       : calc.state === 'no-syllabus' ? 'No calculated grade: there is no syllabus text for this class to take the breakdown from.'
-      : !data.chatReady ? 'No calculated grade: reading the syllabus breakdown needs Claude Code, set up under AI settings.'
+      : !data.chatReady ? 'No calculated grade: reading the syllabus breakdown needs Easel’s AI, set up under AI settings.'
       : 'No calculated grade.';
     verdict = h('div', { class: 'verdict' }, icon('info'), h('span', {}, why, error ? ' ' : null,
       error ? h('button', { class: 'linkish', type: 'button', onclick: () => { calcTried.delete(c.id); calcErrors.delete(c.id); render(); } }, 'Try again') : null));
@@ -644,7 +644,7 @@ function gradeBlock(c) {
       (calc.notes || []).length ? h('div', {}, 'Also in the syllabus, and not part of this number:') : null,
       (calc.notes || []).length ? h('ul', { class: 'keylines', style: 'color:inherit' }, calc.notes.map((n) => h('li', {}, n))) : null,
       h('div', { class: 'ai-note', style: 'margin-top:8px' }, icon('sparkle'), h('span', {},
-        'Claude read the breakdown from the syllabus and matched it to your gradebook; the arithmetic is Easel’s. Check it against the syllabus before relying on it.',
+        'Easel’s AI read the breakdown from the syllabus and matched it to your gradebook; the arithmetic is Easel’s. Check it against the syllabus before relying on it.',
         calc.state === 'stale' ? ' The syllabus or gradebook has changed since; it is being read again.' : '')));
   }
   return [h('div', { class: 'grades' }, canvas, mine), verdict, working];
@@ -795,7 +795,7 @@ function viewUpdates(m) {
               icon('out', 'chev')));
         }))
       : emptyState('Nothing to flag', annTotal ? 'No recent announcement mentions a date.' : 'No announcements in the last 3 weeks.', true),
-    anns.some(annSummaryOf) ? h('div', { class: 'ai-note' }, icon('sparkle'), 'Summaries are written by Claude from the announcement text. Click one to read it in full.') : null));
+    anns.some(annSummaryOf) ? h('div', { class: 'ai-note' }, icon('sparkle'), 'Summaries are written by AI from the announcement text. Click one to read it in full.') : null));
   wantAnnSummaries(anns);
 
   const log = (data.activity || []).filter((a) => a.courseId == null || shown({ courseId: a.courseId }));
@@ -1167,7 +1167,7 @@ function renderSetup(app) {
   app.querySelector('#setup-canvas').focus();
 }
 
-// ----- Ask Easel: questions answered by Claude Code on this computer, from the data on this page -----
+// ----- Ask Easel: questions answered by the AI the student connected (Claude or ChatGPT), from the data on this page -----
 const chat = { open: store.get('cm.chatOpen', false), sessionId: null, messages: [], busy: false, abort: null, ui: null };
 {
   const saved = store.get('cm.chat', null);
@@ -1286,7 +1286,9 @@ function buildChat() {
       h('div', { class: 't' }, 'Ask Easel', h('span', { class: 's' }, 'Answers from your Canvas data')),
       ui.fresh,
       h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Close chat', title: 'Close', onclick: () => setChatOpen(false) }, icon('x'))),
-    ui.log, ui.form);
+    ui.log, ui.form,
+    // Said wherever answers come out of the student's ChatGPT plan, with the way to its limits.
+    ui.plan = h('div', { class: 'chat-plan', hidden: true }, 'Using ChatGPT plan · ', ui.usage = h('a', { target: '_blank', rel: 'noopener' }, 'Manage usage')));
   document.body.append(ui.panel);
   chat.ui = ui;
   renderChatLog();
@@ -1311,6 +1313,8 @@ function syncChat() {
   ui.ask.hidden = !usable;
   ui.ask.setAttribute('aria-expanded', String(usable && chat.open));
   const ready = Boolean(data && data.chatReady);
+  ui.plan.hidden = !(ready && EASEL_CHATGPT_USAGE);
+  if (EASEL_CHATGPT_USAGE) ui.usage.href = EASEL_CHATGPT_USAGE;
   ui.input.disabled = !ready;
   ui.send.disabled = !ready;
   if (ui.sendBusy !== chat.busy) {
@@ -1334,7 +1338,7 @@ function renderChatLog() {
           h('div', {}, h('b', {}, 'Ask anything about your classes.'), 'Ask Easel answers from what Easel has read in Canvas: assignments and their instructions, grades, announcements, each syllabus, and the modules with their study guides and lecture files. It can read, not change anything.'),
           h('div', { class: 'chat-suggest' }, chatSuggestions().map((q) => h('button', { type: 'button', onclick: () => askChat(q) }, q))))
       : h('div', { class: 'chat-empty' },
-          h('div', {}, h('b', {}, 'Ask Easel is off.'), 'It runs on Claude Code on this computer, on your own Claude account. ', h('a', { href: 'ai.html' }, 'AI settings'), ' shows what is set up and turns it on.')));
+          h('div', {}, h('b', {}, 'Ask Easel is off.'), 'It runs on your own Claude or ChatGPT account. ', h('a', { href: 'ai.html' }, 'AI settings'), ' shows what is set up and turns it on.')));
   } else {
     ui.log.replaceChildren(...chat.messages.map((m) => {
       if (m.role === 'user') return h('div', { class: 'msg user' }, m.text);

@@ -1,19 +1,25 @@
 // Where the dashboard's questions go. The current Easel's page asks its server with
 // fetch('/api/…'); here the same questions, under the same names, are answered in this
-// browser: from its own storage by lib/api.js, or, for the three things Claude Code writes,
-// by the background script, which asks the helper. Nothing here talks to the network.
+// browser: from its own storage by lib/api.js, or, for the three things the AI writes,
+// by the background script, which asks Claude Code through the helper, or ChatGPT.
+// Nothing in this file talks to the network.
 
-// AI is on when the student turned it on and the helper finds Claude Code (see the AI
-// settings page). The background script knows; asking it starts the helper, so not too often.
+// AI is on when the student turned it on and what they chose is connected: the helper finds
+// Claude Code, or they are signed in to ChatGPT (see the AI settings page). The background
+// script knows; with Claude, asking it starts the helper, so not too often.
 let EASEL_AI_ON = false;
 let EASEL_AI_CHECKED = 0;
+// Where "Manage usage" leads while answers come out of the student's ChatGPT plan; null otherwise.
+let EASEL_CHATGPT_USAGE = null;
 async function easelAiCheck() {
   EASEL_AI_CHECKED = Date.now();
   try {
     const status = await chrome.runtime.sendMessage({ type: 'ai-status' });
-    EASEL_AI_ON = Boolean(status && status.on && status.claudeCode && status.claudeCode.claude);
+    EASEL_AI_ON = Boolean(status && status.on && status.connected);
+    EASEL_CHATGPT_USAGE = EASEL_AI_ON && status.provider === 'chatgpt' && status.chatgpt ? status.chatgpt.usagePage : null;
   } catch {
     EASEL_AI_ON = false;
+    EASEL_CHATGPT_USAGE = null;
   }
 }
 chrome.storage.onChanged.addListener((changes) => {
@@ -48,7 +54,8 @@ async function easelFetch(path, options = {}) {
 
 // A question for Ask Easel. The events are the ones the current Easel streams: text, tool,
 // session, done, error. The background script hands the question to the helper for Claude
-// Code and passes its events back over a port, which stays open for as long as the answer takes.
+// Code, or asks ChatGPT itself, and passes the events back over a port, which stays open for
+// as long as the answer takes.
 function easelChat(request, onEvent, signal) {
   return new Promise((resolve, reject) => {
     const port = chrome.runtime.connect({ name: 'chat' });

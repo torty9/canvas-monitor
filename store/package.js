@@ -45,7 +45,11 @@ function problems() {
   // "nativeMessaging" is asked at install on purpose: asked later it costs the student a second prompt and a restart (see store/listing.md).
   if (JSON.stringify(manifest.permissions) !== '["storage","nativeMessaging"]') out.push(`Permissions asked at install should be "storage" and "nativeMessaging" and nothing else, not ${JSON.stringify(manifest.permissions)}.`);
   const hosts = [...(manifest.host_permissions || []), ...(manifest.optional_host_permissions || [])];
-  if (hosts.some((h) => /localhost|127\.0\.0\.1/.test(h))) out.push('A host permission names this computer.');
+  // One address on this computer may be named, and only as something the student allows when they
+  // connect ChatGPT: it is where OpenAI sends the browser back after its sign-in, and OpenAI takes
+  // no other kind (extension-only/lib/chatgpt.js). Nothing is fetched from it, and nothing listens there.
+  const loopback = (manifest.optional_host_permissions || []).filter((h) => h === 'http://127.0.0.1/*');
+  if (hosts.some((h) => /localhost|127\.0\.0\.1/.test(h) && !loopback.includes(h)) || (manifest.host_permissions || []).some((h) => /127\.0\.0\.1/.test(h))) out.push('A host permission names this computer.');
   if (manifest.content_scripts) out.push('There is a content script; the extension-only Easel has none.');
   const csp = (manifest.content_security_policy || {}).extension_pages || '';
   if (!/script-src 'self'(;|$)/.test(csp) || /unsafe-eval|https?:\/\/[^ ;]+\.js|\*/.test(csp.replace("connect-src https:", ''))) out.push('The content security policy must allow scripts from the extension itself only.');
@@ -56,8 +60,13 @@ function problems() {
   for (const [name, bytes] of all) {
     if (!/\.(m?js|json|html|css)$/.test(name) || name.startsWith('vendor/')) continue;
     const text = bytes.toString('utf8');
-    if (/https?:\/\/localhost|127\.0\.0\.1|:4747/.test(text)) out.push(`${name} names the local dashboard.`);
-    if (/api\.anthropic\.com|x-api-key|sk-ant-/i.test(text)) out.push(`${name} names an AI service or a key.`);
+    // The address OpenAI's sign-in comes back to is named where it is asked for and where it is checked, and nowhere else.
+    const local = name === 'manifest.json' || name === 'lib/chatgpt.js' ? /https?:\/\/localhost|:4747/ : /https?:\/\/localhost|127\.0\.0\.1|:4747/;
+    if (local.test(text)) out.push(`${name} names the local dashboard.`);
+    // Claude is reached through Claude Code, never directly; and no key of any service is in the package.
+    if (/api\.anthropic\.com|x-api-key|sk-ant-|sk-proj-|OPENAI_API_KEY/i.test(text)) out.push(`${name} names an AI service or a key.`);
+    // OpenAI is named only by the file that signs in with ChatGPT and asks its models.
+    if (/openai\.com/.test(text) && !['lib/chatgpt.js', 'pages/privacy.html'].includes(name)) out.push(`${name} names OpenAI; only lib/chatgpt.js talks to it.`);
     // The store forbids code fetched from elsewhere: every script a page names must be in the package.
     if (name.endsWith('.html')) {
       if (/<script(?![^>]*\bsrc=)[^>]*>/.test(text)) out.push(`${name} has an inline script, which an extension page may not run.`);

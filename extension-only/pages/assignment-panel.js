@@ -86,11 +86,11 @@ async function openAssignment(item, course) {
         h('p', { class: 'todo-summary' }, s.summary),
         s.steps?.length ? h('ol', { class: 'steps' }, s.steps.map((step) => h('li', {}, step))) : null,
         s.headsUp ? h('div', { class: 'callout' }, icon('alert'), h('div', {}, s.headsUp)) : null,
-        h('div', { class: 'ai-note' }, icon('sparkle'), 'Summary written by Claude from the Canvas instructions. Open Canvas for the full wording.'));
+        h('div', { class: 'ai-note' }, icon('sparkle'), 'Summary written by AI from the Canvas instructions. Open Canvas for the full wording.'));
     } else if (summaryShown) {
       // Keep the summary that is already up rather than replacing it with an error.
     } else if (s.empty) showPlain();
-    else if (s.unavailable) showPlain('Summaries are written by Claude Code, which is off or not set up (see AI settings). Showing the instructions as they are.');
+    else if (s.unavailable) showPlain('Summaries are written by Easel’s AI, which is off or not set up (see AI settings). Showing the instructions as they are.');
     else if (s.error === 'restart') showPlain('Restart Easel to turn on summaries. Showing the instructions as they are.');
     else showPlain(`Could not write a summary: ${s.error || 'no answer.'}`, true);
   }

@@ -13,9 +13,9 @@ const WHAT = {
   custom: 'Items you added by hand',
   overrides: 'Assignments you marked done by hand',
   status: 'How the last look at Canvas went',
-  ai: 'Whether you turned AI on',
-  'grade-schemes': 'How each syllabus builds the grade, as Claude Code read it',
-  summaries: 'Summaries Claude Code wrote',
+  ai: 'Whether you turned AI on, and whether it runs on Claude or ChatGPT',
+  'grade-schemes': 'How each syllabus builds the grade, as the AI read it',
+  summaries: 'Summaries the AI wrote',
   usage: 'What the AI features have used',
   raw: 'The last thing Canvas said: your classes, assignments, scores, announcements, calendar',
 };

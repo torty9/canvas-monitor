@@ -34,7 +34,9 @@
   }
 
   async function eraseAll() {
-    if (!confirm('Erase everything Easel keeps in this browser? Your marks, the items you added and what Claude Code wrote cannot be brought back. Nothing in Canvas is touched.')) return;
+    if (!confirm('Erase everything Easel keeps in this browser? Your marks, the items you added and what the AI wrote cannot be brought back. If ChatGPT is connected, Easel signs out of it. Nothing in Canvas is touched.')) return;
+    // The sign-in for ChatGPT is kept apart from the rest (see lib/chatgpt.js): the background script signs out and removes it.
+    await chrome.runtime.sendMessage({ type: 'chatgpt-sign-out', everything: true }).catch(() => null);
     await eraseData(storage);
     note = 'Everything is erased. Easel starts from its first page again.';
     render();
@@ -56,6 +58,7 @@
       h('div', { class: 'card' },
         h('h1', {}, 'Take it with you, or erase it'),
         h('p', {}, 'The export is a ZIP with one readable file per thing listed below. Erasing removes all of it; removing the extension in Chrome does the same.'),
+        h('p', {}, 'If you connected ChatGPT, the sign-in Easel holds for it is kept apart from this list: it is never in the export, and erasing signs Easel out of ChatGPT.'),
         h('p', {},
           h('button', { class: 'btn primary', type: 'button', id: 'export', onclick: exportAll }, 'Export my data'), ' ',
           h('button', { class: 'btn', type: 'button', id: 'erase', onclick: eraseAll, disabled: !list.length }, 'Erase everything')),

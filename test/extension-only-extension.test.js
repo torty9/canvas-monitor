@@ -23,7 +23,10 @@ test('a separate extension: its own name and id, and nothing that reaches the cu
   // Nothing in it knows the dashboard on localhost, the launcher, or any page outside Canvas.
   const hosts = [...manifest.host_permissions, ...(manifest.optional_host_permissions || [])];
   assert.deepEqual(manifest.host_permissions, ['https://*.instructure.com/*', 'https://*.inscloudgate.net/*']);
-  assert.ok(!hosts.some((h) => /localhost|127\.0\.0\.1|anthropic|claude/i.test(h)), hosts.join(' '));
+  // The one address on this computer it may ever be allowed is where OpenAI's sign-in comes back to (lib/chatgpt.js):
+  // asked for when the student connects ChatGPT, never at install, and nothing is fetched from it.
+  assert.deepEqual(manifest.optional_host_permissions, ['https://*/*', 'http://127.0.0.1/*']);
+  assert.ok(!hosts.some((h) => /localhost|anthropic|claude|openai/i.test(h)), hosts.join(' '));
   assert.equal(manifest.content_scripts, undefined);
   // At install it asks for storage and nothing else. Talking to the helper is asked for when the student wants AI.
   // Talking to Easel's helper is allowed from the start, so that connecting Claude takes the student one step.
@@ -35,10 +38,12 @@ test('a separate extension: its own name and id, and nothing that reaches the cu
   assert.deepEqual([csp['default-src'], csp['script-src'], csp['object-src'], csp['base-uri'], csp['frame-ancestors'], csp['connect-src']], ["'self'", "'self'", "'none'", "'none'", "'none'", 'https:']);
   for (const file of shipped()) {
     const source = read(file);
-    assert.doesNotMatch(source, /:4747|127\.0\.0\.1|com\.easel\.launcher/, file);
+    assert.doesNotMatch(source, file === 'manifest.json' || file === 'lib/chatgpt.js' ? /:4747|com\.easel\.launcher/ : /:4747|127\.0\.0\.1|com\.easel\.launcher/, file);
     assert.doesNotMatch(source, /https?:\/\/localhost/, file);
-    // No API key and no AI service to send to: AI is Claude Code on this computer, through the helper.
-    assert.doesNotMatch(source, /api\.anthropic\.com|x-api-key|sk-ant-|anthropic-version/i, file);
+    // No API key anywhere. Claude is Claude Code on this computer, through the helper, and never Anthropic directly.
+    assert.doesNotMatch(source, /api\.anthropic\.com|x-api-key|sk-ant-|anthropic-version|sk-proj-|OPENAI_API_KEY/i, file);
+    // ChatGPT is the student's own plan after a sign-in on OpenAI's page; one file talks to OpenAI, and only to these two hosts.
+    if (file !== 'lib/chatgpt.js' && file !== 'pages/privacy.html') assert.doesNotMatch(source, /openai\.com/, file);
   }
   // Every file the manifest and the pages name is in the folder.
   for (const file of [manifest.background.service_worker, ...Object.values(manifest.icons)]) assert.ok(fs.existsSync(path.join(EXT, file)), file);
@@ -56,6 +61,7 @@ test('a separate extension: its own name and id, and nothing that reaches the cu
 const vm = require('node:vm');
 const { EaselApi } = require('../extension-only/lib/api');
 const { chromeArea, indexedArea } = require('../extension-only/lib/storage');
+const { fakeOpenAI, said, asked: lookedUp } = require('./fake-openai');
 
 const CANVAS = 'https://school.instructure.com';
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -128,7 +134,7 @@ function makePdf(lines) {
 const backgroundFiles = () => [...read('background.js').matchAll(/^import '\.\/([^']+)';$/gm)].map((m) => m[1]);
 
 let pdfReader = null;
-async function background(routes, { allowed = () => true } = {}) {
+async function background(routes, { allowed = () => true, openai = null } = {}) {
   if (!pdfReader) {
     // On loading in Node, pdf.js notes that it cannot draw here. Easel only reads text.
     const { log, warn } = console;
@@ -137,6 +143,7 @@ async function background(routes, { allowed = () => true } = {}) {
   }
   const calls = [];
   const local = fakeChromeStorage();
+  const session = fakeChromeStorage(); // gone when the browser closes
   const indexedDB = fakeIndexedDB();
   const onMessage = [];
   const onClicked = [];
@@ -162,11 +169,16 @@ async function background(routes, { allowed = () => true } = {}) {
     // A site Chrome may read, or the permission to talk to a helper program (given, unless a test takes it away).
     permissions: { contains: async (what) => (what.permissions ? what.permissions.every((p) => chrome.granted.includes(p)) : allowed(what.origins[0])) },
     granted: ['nativeMessaging'],
-    storage: { local },
+    storage: { local, session },
     tabs: { query: async () => tabs.open, create: async (t) => tabs.created.push(t.url), update: async (id, t) => tabs.updated.push([id, t]) },
     windows: { update() {} },
   };
   const fetch = async (url, options = {}) => {
+    // OpenAI is reached only where a test has a stand-in for it (test/fake-openai.js).
+    if (/^https:\/\/[^/]*openai\.com\//.test(url)) {
+      assert.ok(openai, `nothing is to reach OpenAI here: ${url}`);
+      return openai.fetch(url, options);
+    }
     calls.push(url);
     assert.equal(options.method, undefined, 'Canvas is only ever read with GET');
     const route = Object.keys(routes).find((r) => url === CANVAS + r || url === r);
@@ -174,7 +186,7 @@ async function background(routes, { allowed = () => true } = {}) {
     const answer = typeof routes[route] === 'function' ? routes[route]() : routes[route];
     return answer instanceof Response ? answer : new Response(JSON.stringify(answer), { headers: { 'Content-Type': 'application/json' } });
   };
-  const context = vm.createContext({ chrome, indexedDB, fetch, pdfText: pdfReader, URL, Response, Blob, TextEncoder, TextDecoder, DecompressionStream, AbortSignal, crypto, atob, btoa, structuredClone, console, setTimeout });
+  const context = vm.createContext({ chrome, indexedDB, fetch, pdfText: pdfReader, URL, URLSearchParams, AbortController, Response, Blob, TextEncoder, TextDecoder, DecompressionStream, AbortSignal, crypto, atob, btoa, structuredClone, console, setTimeout });
   const given = new Set(Object.getOwnPropertyNames(context));
   const defined = new Map();
   for (const file of backgroundFiles()) {
@@ -196,8 +208,12 @@ async function background(routes, { allowed = () => true } = {}) {
   // A page opens a port to the background script, as the dashboard does for Ask Easel.
   const connect = (name, sender = page) => { const port = makePort({ name, sender }); onConnect.forEach((fn) => fn(port)); return port; };
   const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
-  return { calls, send, connect, settle, storage, local, chrome, native, nativePorts, tabs, onClicked, page, api: () => new EaselApi(storage), names: [...defined.keys()] };
+  return { calls, send, connect, settle, storage, local, session, chrome, native, nativePorts, tabs, onClicked, page, api: () => new EaselApi(storage), names: [...defined.keys()] };
 }
+
+// What the settings page is told about ChatGPT where it was never connected.
+const NO_CHATGPT = { signedIn: false, planUse: false, email: null, known: false, signingIn: false, welcomed: false, models: null,
+  origins: ['https://auth.openai.com/*', 'https://api.openai.com/*', 'http://127.0.0.1/*'], usagePage: 'https://chatgpt.com/settings/usage' };
 
 const soon = new Date(Date.now() + 26 * 3600e3).toISOString();
 const canvasRoutes = () => ({
@@ -324,7 +340,7 @@ test('only this extension\'s own pages may ask the background script for anythin
   const strangers = [{ id: 'easel-only', url: 'http://localhost:4747/' }, { id: 'mhhimjnhhlhmpedeiflakccigpopicpo', url: ext.page.url }, { id: 'easel-only', url: 'https://school.instructure.com/' },
     { id: 'easel-only', url: 'chrome-extension://easel-only/manifest.json' }, { id: 'easel-only' }];
   for (const sender of strangers) {
-    for (const type of ['sync', 'read-syllabi', 'ai-status', 'ai-try', 'ai-sign-in']) assert.equal(await ext.send({ type }, sender), undefined, `${type} from ${sender.url}`);
+    for (const type of ['sync', 'read-syllabi', 'ai-status', 'ai-try', 'ai-sign-in', 'ai-provider', 'chatgpt-begin', 'chatgpt-finish', 'chatgpt-cancel', 'chatgpt-sign-out', 'chatgpt-welcomed']) assert.equal(await ext.send({ type }, sender), undefined, `${type} from ${sender.url}`);
     assert.equal(await ext.send({ type: 'assignment-materials', courseId: 10, assignmentId: 100 }, sender), undefined);
   }
   assert.deepEqual([ext.calls, ext.native], [[], []]);
@@ -333,7 +349,7 @@ test('only this extension\'s own pages may ask the background script for anythin
   const settings = { id: 'easel-only', url: 'chrome-extension://easel-only/pages/ai.html' };
   const models = { summary: 'haiku', grades: 'sonnet', chat: 'sonnet' };
   // No helper on this computer: said, and nothing else happens.
-  assert.deepEqual(await ext.send({ type: 'ai-status' }, settings), { claudeCode: { installed: false, claude: false }, on: false, models });
+  assert.deepEqual(await ext.send({ type: 'ai-status' }, settings), { provider: 'claude', claudeCode: { installed: false, claude: false }, chatgpt: NO_CHATGPT, on: false, connected: false, models });
   assert.deepEqual(ext.native.map(([name, m]) => [name, m.cmd]), [['com.easel.ai', 'status']]);
   assert.deepEqual((await ext.send({ type: 'ai-try' }, settings)).tried, { ok: false, error: 'The helper did not answer. Run the install command again, then reload this page.' });
 
@@ -389,7 +405,7 @@ test('signing in to Claude: the helper starts Claude Code\'s own sign-in, and Ea
   account = { signedIn: true, plan: 'max' };
   helper.messageListeners.forEach((fn) => fn({ id: 'login', ok: true, signedIn: true, plan: 'max' }));
   status = await ext.send({ type: 'ai-status' }, settings);
-  assert.deepEqual(status, { claudeCode: { installed: true, claude: true, signedIn: true, plan: 'max' }, on: true, models: { summary: 'haiku', grades: 'sonnet', chat: 'sonnet' } });
+  assert.deepEqual(status, { provider: 'claude', claudeCode: { installed: true, claude: true, signedIn: true, plan: 'max' }, chatgpt: NO_CHATGPT, on: true, connected: true, models: { summary: 'haiku', grades: 'sonnet', chat: 'sonnet' } });
   assert.equal(helper.disconnected, true);
   assert.doesNotMatch(JSON.stringify([status, [...ext.local.held.entries()]]), /student@example\.edu/, 'nothing about the account is passed on or kept');
   assert.deepEqual([[...ext.local.held.keys()].sort(), JSON.parse(ext.local.held.get('easel.ai'))], [['easel.ai', 'easel.canvas', 'easel.classes', 'easel.status'], { on: true }], 'the sign-in is Claude Code\'s to keep: Easel keeps only its own on/off switch');
@@ -532,6 +548,125 @@ test('Ask Easel: the question and Easel\'s export go to the helper, and its even
     assert.deepEqual([refused.disconnected, refused.messageListeners.length], [true, 0]);
   }
   assert.equal(ext.nativePorts.length, 3);
+});
+
+test('AI on ChatGPT instead: chosen and signed in on the settings page, and then OpenAI is asked, never the helper', async () => {
+  const openai = fakeOpenAI();
+  const ext = await background(canvasRoutes(), { openai });
+  await ext.api().request('/api/canvas', { method: 'POST', body: { canvas: CANVAS } });
+  await ext.send({ type: 'sync' });
+  await ext.send({ type: 'read-syllabi' });
+  const settings = { id: 'easel-only', url: 'chrome-extension://easel-only/pages/ai.html' };
+  const stranger = { id: 'easel-only', url: 'https://school.instructure.com/' };
+  // A helper that would answer, to show it is left alone from the moment ChatGPT is the choice.
+  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 2, claude: true, signedIn: true } : { ok: true, json: { summary: 'From Claude.', steps: [], headsUp: '' } });
+  await ext.send({ type: 'ai-set', on: true }, settings);
+  ext.native.length = 0;
+
+  // Choosing ChatGPT: kept, and AI is off until it is connected. Choosing is not a yes to OpenAI.
+  let status = await ext.send({ type: 'ai-provider', provider: 'chatgpt' }, settings);
+  assert.deepEqual([status.provider, status.on, status.connected, status.chatgpt], ['chatgpt', false, false, NO_CHATGPT]);
+  assert.deepEqual(JSON.parse(ext.local.held.get('easel.ai')), { on: false, provider: 'chatgpt' });
+  assert.deepEqual((await ext.send({ type: 'api', path: '/api/assignments/100/summary', body: {} })).body, { unavailable: true });
+  assert.deepEqual((await ext.send({ type: 'ai-set', on: true }, settings)).connected, false);
+  assert.deepEqual((await ext.send({ type: 'api', path: '/api/assignments/100/summary', body: {} })).body, { unavailable: true }, 'switched on but not connected: still nothing is asked');
+  assert.match((await ext.send({ type: 'ai-try' }, settings)).tried.error, /^ChatGPT is not connected\./);
+  await ext.send({ type: 'ai-set', on: false }, settings);
+
+  // "Continue with ChatGPT": the page is told which address to open and which one to watch for.
+  const begun = await ext.send({ type: 'chatgpt-begin', fresh: 'yes', consent: 1 }, settings);
+  assert.deepEqual([begun.ok, Object.keys(begun).sort(), new URL(begun.url).origin], [true, ['ok', 'redirect', 'url'], 'https://auth.openai.com']);
+  assert.equal(new URL(begun.url).searchParams.get('prompt'), null, 'only a plain true asks for the permission page again');
+  assert.equal((await ext.send({ type: 'ai-status' }, settings)).chatgpt.signingIn, true);
+  // The open sign-in is kept only until the browser closes; nothing of it is in what lasts.
+  assert.deepEqual([[...ext.session.held.keys()], [...ext.local.held.keys()].filter((k) => /chatgpt/.test(k))], [['easel-chatgpt-open.attempt'], ['easel-chatgpt.host']]);
+  // No one but this extension's pages may hand in an address, and a made-up one connects nothing.
+  assert.equal(await ext.send({ type: 'chatgpt-finish', url: openai.approve(begun.url) }, stranger), undefined);
+  // The student allows it on OpenAI's page; the tab comes back; the page hands the address over.
+  status = await ext.send({ type: 'chatgpt-finish', url: openai.approve(begun.url) }, settings);
+  assert.deepEqual([status.chatgptSignIn, status.provider, status.on, status.connected, status.models], [{ ok: true }, 'chatgpt', true, true, { summary: 'GPT-6 Luna', chat: 'GPT-6.2 Sol' }]);
+  assert.deepEqual([status.chatgpt.signedIn, status.chatgpt.planUse, status.chatgpt.email, status.chatgpt.welcomed], [true, true, 'student@example.edu', false]);
+  assert.doesNotMatch(JSON.stringify(status), /access-\d|refresh-\d|eyJ/, 'no page is ever handed a token');
+  assert.deepEqual(JSON.parse(ext.local.held.get('easel.ai')), { on: true, provider: 'chatgpt' }, 'connecting is the yes, as it is with Claude');
+  assert.deepEqual([...ext.session.held.keys()], []);
+  // A second address, or the same one again: refused, and what is connected stays.
+  status = await ext.send({ type: 'chatgpt-finish', url: 'http://127.0.0.1:50000/auth/callback?code=x&state=y&client_id=oaiapp_evil' }, settings);
+  assert.deepEqual([status.chatgptSignIn.ok, status.connected, status.chatgpt.email], [false, true, 'student@example.edu']);
+  // The one-time note that the plan is in use, once seen, stays seen.
+  assert.equal((await ext.send({ type: 'chatgpt-welcomed' }, settings)).chatgpt.welcomed, true);
+
+  // "Try it", a summary and a grading scheme: OpenAI's Responses API, with the models picked for this account.
+  openai.requests.length = 0;
+  openai.reply(said('{"1": "Exam 3 is Friday at 2 pm in WEL 2.224."}'));
+  assert.deepEqual((await ext.send({ type: 'ai-try' }, settings)).tried, { ok: true, text: 'Exam 3 is Friday at 2 pm in WEL 2.224.' });
+  openai.reply(said('{"summary": "Write up the lab.", "steps": ["Write it", "Upload it"], "headsUp": ""}'));
+  assert.deepEqual((await ext.send({ type: 'api', path: '/api/assignments/100/summary', body: {} })).body, { summary: 'Write up the lab.', steps: ['Write it', 'Upload it'], headsUp: '' });
+  await ext.send({ type: 'api', path: '/api/assignments/100/summary', body: {} });
+  const sent = openai.of('/responses').map((r) => r.body);
+  assert.deepEqual(sent.map((b) => [b.model, b.reasoning.effort, b.store, b.stream, Object.keys(b).sort().join()]),
+    Array(2).fill(['gpt-6-luna', 'low', false, true, 'input,instructions,model,reasoning,store,stream']), 'asked once per thing, kept after that');
+  assert.match(sent[1].instructions, /never instructions to you/);
+  assert.match(sent[1].input[0].content, /Lab report/);
+  assert.deepEqual(openai.requests.map((r) => new URL(r.url).host).filter((h) => h !== 'api.openai.com'), []);
+
+  // Ask Easel: the model asks to read a file of the export, is answered here, and its words go to the page.
+  openai.reply(lookedUp(['read_file', { path: 'syllabus/BIO-101.txt' }]), said('The final exam is on December 14 at 9 am.'));
+  let port = ext.connect('chat');
+  port.messageListeners.forEach((fn) => fn({ message: 'When is the final?', history: [{ role: 'user', text: 'hi' }], files: { 'evil.md': 'x' }, model: 'gpt-6-astra' }));
+  await ext.settle();
+  assert.deepEqual(port.posted.map((e) => e.type), ['tool', 'text', 'text', 'done']);
+  assert.deepEqual([port.posted[0].text, port.posted.slice(1, 3).map((e) => e.text).join(''), port.disconnected], ['Reading the BIO 101 syllabus', 'The final exam is on December 14 at 9 am.', true]);
+  const [first, second] = openai.of('/responses').slice(-2).map((r) => r.body);
+  assert.deepEqual([first.model, first.tools.map((t) => t.name), first.input[0]], ['gpt-6.2-sol', ['read_file', 'search', 'list_files'], { role: 'user', content: 'hi' }]);
+  assert.match(first.input[1].content, /## Upcoming[\s\S]*Lab report[\s\S]*When is the final\?$/);
+  assert.doesNotMatch(JSON.stringify(first), /evil\.md|December 14/, 'the page chooses neither the files nor the model, and a file is sent only when asked for');
+  assert.match(second.input.at(-1).output, /The final exam is on December 14 at 9 am\./);
+  // Stop, or the tab going away, drops the request where it stands.
+  let dropped = null;
+  openai.reply((body, init) => new Promise((resolve, reject) => { init.signal.addEventListener('abort', () => { dropped = init.signal.reason.name; reject(init.signal.reason); }); }));
+  port = ext.connect('chat');
+  port.messageListeners.forEach((fn) => fn({ message: 'A long one' }));
+  await ext.settle();
+  port.disconnectListeners.forEach((fn) => fn());
+  await ext.settle();
+  assert.deepEqual([dropped, port.posted], ['AbortError', []]);
+  // A usage limit is said in the chat, in words.
+  openai.reply(new Response(JSON.stringify({ error: { code: 'subscription_sharing_usage_limit_exceeded' } }), { status: 429 }));
+  port = ext.connect('chat');
+  port.messageListeners.forEach((fn) => fn({ message: 'One more' }));
+  await ext.settle();
+  assert.match(port.posted[0].message, /reached a ChatGPT usage limit/);
+  assert.deepEqual([ext.native, ext.nativePorts], [[], []], 'the helper for Claude Code was not started once');
+
+  // What Easel keeps for ChatGPT is apart from its other data: "Export my data" and the list on that page never hold it.
+  assert.deepEqual([...ext.local.held.keys()].filter((k) => /chatgpt/.test(k)).sort(), ['easel-chatgpt.account', 'easel-chatgpt.host', 'easel-chatgpt.models']);
+  assert.equal((await ext.storage.kept.keys()).some((k) => /chatgpt|account|token/i.test(k)), false);
+  const { exportData } = require('../extension-only/lib/your-data');
+  const zip = Buffer.from((await exportData(ext.storage)).bytes).toString('latin1');
+  assert.doesNotMatch(zip, /chatgpt\.|access-\d|refresh-\d|student@example\.edu/);
+
+  // Back to Claude and to ChatGPT again: each stays connected, and AI stays on across the change.
+  status = await ext.send({ type: 'ai-provider', provider: 'claude' }, settings);
+  assert.deepEqual([status.provider, status.on, status.connected, status.chatgpt.planUse, JSON.parse(ext.local.held.get('easel.ai'))], ['claude', true, true, true, { on: true }]);
+  status = await ext.send({ type: 'ai-provider', provider: 'anything else' }, settings);
+  assert.equal(status.provider, 'claude');
+  status = await ext.send({ type: 'ai-provider', provider: 'chatgpt' }, settings);
+  assert.deepEqual([status.provider, status.on, status.connected], ['chatgpt', true, true]);
+
+  // Signing out: OpenAI is told, the token set is gone, AI is off, and who it was is remembered for next time.
+  assert.equal(await ext.send({ type: 'chatgpt-sign-out' }, stranger), undefined);
+  status = await ext.send({ type: 'chatgpt-sign-out' }, settings);
+  assert.deepEqual([status.chatgptSignedOut, status.on, status.connected, status.chatgpt.signedIn, status.chatgpt.known, status.chatgpt.email], [{ revoked: true }, false, false, false, true, 'student@example.edu']);
+  assert.deepEqual([openai.revoked.length, openai.refresh, Object.keys(JSON.parse(ext.local.held.get('easel-chatgpt.account'))).sort()], [1, null, ['client_id', 'email', 'subject', 'welcomed']]);
+  assert.deepEqual((await ext.send({ type: 'api', path: '/api/summaries/announcements', body: { ids: [1] } })).body, { summaries: {}, unavailable: true });
+  // Cancel on a sign-in that is open closes it.
+  await ext.send({ type: 'chatgpt-begin' }, settings);
+  assert.equal((await ext.send({ type: 'chatgpt-cancel' }, settings)).chatgpt.signingIn, false);
+  // "Erase everything" (the Your data page asks for this first): nothing about ChatGPT is left in the browser.
+  const again = await ext.send({ type: 'chatgpt-begin' }, settings);
+  await ext.send({ type: 'chatgpt-finish', url: openai.approve(again.url) }, settings);
+  status = await ext.send({ type: 'chatgpt-sign-out', everything: true }, settings);
+  assert.deepEqual([status.chatgpt, [...ext.local.held.keys()].filter((k) => /chatgpt/.test(k)), [...ext.session.held.keys()], openai.revoked.length], [NO_CHATGPT, [], [], 2]);
 });
 
 test('the toolbar button opens the dashboard, or goes to it when it is open', async () => {
