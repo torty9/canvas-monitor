@@ -62,22 +62,28 @@ class EaselApi {
   }
 
   // What AI wrote earlier is kept and shown whether or not AI can be asked now.
+  // Made once, however many questions arrive while storage is still being read: two questions that
+  // each made their own would each hold their own copy of what is kept, and the second to save
+  // would write over what the first had just saved.
   async tools() {
-    if (!this.grades) {
-      const files = await keptFiles(this.storage.kept, ['grade-schemes', 'summaries']);
-      const ask = (prompt, opts) => {
-        if (!this.aiReady() || !this.options.ai.ask) throw new Error('AI is not set up on this computer.');
-        return this.options.ai.ask(prompt, opts);
-      };
-      this.grades = new Grades({ file: 'grade-schemes', load: files.load, save: files.save, model: 'sonnet', ask });
-      this.summaries = new Summaries({ file: 'summaries', load: files.load, save: files.save, model: 'haiku', ask, available: () => this.aiReady() });
+    if (!this.making) {
+      this.making = (async () => {
+        const files = await keptFiles(this.storage.kept, ['grade-schemes', 'summaries']);
+        const ask = (prompt, opts) => {
+          if (!this.aiReady() || !this.options.ai.ask) throw new Error('AI is not set up on this computer.');
+          return this.options.ai.ask(prompt, opts);
+        };
+        this.grades = new Grades({ file: 'grade-schemes', load: files.load, save: files.save, model: 'sonnet', ask });
+        this.summaries = new Summaries({ file: 'summaries', load: files.load, save: files.save, model: 'haiku', ask, available: () => this.aiReady() });
+      })();
     }
+    await this.making;
     return this;
   }
 
   // Everything as it is in storage right now.
   async refresh() {
-    if (this.options.reloadKept) this.grades = null;
+    if (this.options.reloadKept) this.making = null; // read again what the background script has written since
     await Promise.all([this.state.load(), this.syllabi.load(), this.tools()]);
     return this;
   }

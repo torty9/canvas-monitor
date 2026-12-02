@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Easel (extension-only)",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Easel without the local server, in progress: reads your Canvas with your normal login and keeps what it read in this browser. Read-only. Separate from Easel Sync and its dashboard; both can be installed at once.",
   "minimum_chrome_version": "120",
   "icons": {

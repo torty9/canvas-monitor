@@ -27,8 +27,10 @@ assistant's included, read or click on Web Store pages. Everything below is read
   `listing.json`. Naming what an extension works with is common in the store, but
   "Canvas" is Instructure's trademark; if that is ever objected to, "Easel: Coursework
   Dashboard" is the fallback, and the summary and description still say what it works with.
-- **The version.** Decided: the first upload is `1.0.0`. The store only needs each later
-  upload to be higher; change it in `extension-only/manifest.json`.
+- **The version.** The first upload was `1.0.0`, and the store only takes a later upload
+  with a higher number: `1.0.1` is the second (the welcome and tour, Mark done on each row,
+  and a fix for a calculated grade lost on a fresh install). Change it in
+  `extension-only/manifest.json` before each new upload.
 - **Contact.** The privacy policy names the repository's issue page. The dashboard also
   requires a support email on your account, which is shown publicly on the listing. Use
   one you are content to publish.

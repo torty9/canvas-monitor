@@ -159,6 +159,43 @@ test('api: with Claude Code to ask, a scheme and a summary are written once and 
   assert.deepEqual([stale.calculated.state, stale.calculated.percent, stale.error], ['stale', 90, 'The Claude CLI is not signed in.']);
 });
 
+test('api: two schemes read at the same moment on a fresh start are both kept', async () => {
+  // What the Classes tab does on a new install: it asks for two classes at once, and the background
+  // script answers both with an api it has only just made.
+  const two = collected();
+  two.snapshot.push({
+    c: { id: 20, name: 'World History', course_code: 'HIS 110', apply_assignment_group_weights: true, score: 80, grade: 'B-' },
+    groups: [{ id: 3, name: 'Homework', group_weight: 40 }, { id: 4, name: 'Final', group_weight: 60 }],
+    as: [{ id: 200, name: 'Essay', due_at: earlier, points_possible: 10, submission_types: ['online_upload'], assignment_group_id: 3, description: '',
+      submission: { submitted_at: earlier, workflow_state: 'graded', score: 8 } }],
+  });
+  const storage = memoryStorage();
+  const first = new EaselApi(storage);
+  await first.request('/api/canvas', { method: 'POST', body: { canvas: 'canvas.example.edu' } });
+  await first.state.accept(two);
+  const syllabus = { bodyText: 'Homework is 40% of the grade and the final exam is 60%. '.repeat(10), pages: [], files: [] };
+  await first.syllabi.save({ id: 10, code: 'BIO 101', name: 'Intro Biology' }, syllabus);
+  await first.syllabi.save({ id: 20, code: 'HIS 110', name: 'World History' }, syllabus);
+
+  const scheme = { found: true, basis: 'percent', categories: [{ name: 'Homework', weight: 40, groups: ['Homework'] }, { name: 'Final exam', weight: 60, groups: ['Final'] }], scale: [] };
+  // Real storage answers when it answers: here the second reading of what is kept comes back a little
+  // later than the first, and Claude takes longer than either.
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  let readings = 0;
+  const kept = Object.create(storage.kept);
+  kept.get = async (name) => {
+    const value = await storage.kept.get(name);
+    if (name === 'grade-schemes' && readings++ > 0) await sleep(5);
+    return value;
+  };
+  const background = new EaselApi({ ...storage, kept }, { ai: { ask: async () => { await sleep(20); return scheme; } } });
+  const answers = await Promise.all([10, 20].map((id) => background.request('/api/grades', { method: 'POST', body: { id } })));
+  assert.deepEqual(answers.map((a) => a.body.calculated.percent), [90, 80]);
+  // The page, which reads what the background script wrote from storage, shows both.
+  const page = new EaselApi(storage, { reloadKept: true });
+  assert.deepEqual((await page.request('/api/data')).body.courses.map((c) => [c.code, c.calculated.state, c.calculated.percent]), [['BIO 101', 'ready', 90], ['HIS 110', 'ready', 80]]);
+});
+
 test('api: an assignment\'s prompt from the snapshot, then from what the background script collected, and the package', async () => {
   const { api, storage, get, post } = await synced();
   assert.equal((await get('/api/assignments/424242/prompt')).status, 404);
