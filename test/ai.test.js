@@ -34,11 +34,10 @@ test('settings: Claude Code is reached through the helper, and nothing else is o
   };
   // The settings never ask the network for anything: an answer only ever comes from the helper.
   const fetch = (url) => assert.fail(`the AI settings asked for ${url}`);
-  const context = vm.createContext({ chrome, fetch, importScripts() {}, URL, Response, console, setTimeout, AbortSignal, btoa, Uint8Array });
-  // Every background file in one scope, the way Chrome runs them: also proves no two declare the same name.
-  for (const file of ['assignment.js', 'background.js', 'lib/raw.js', 'standalone/worker.js', 'standalone/ai-worker.js']) {
-    vm.runInContext(fs.readFileSync(path.join(EXT, file), 'utf8'), context, { filename: file });
-  }
+  // The background script and everything it brings in with importScripts, the way Chrome runs them.
+  const run = (file) => vm.runInContext(fs.readFileSync(path.join(EXT, file), 'utf8'), context, { filename: file });
+  const context = vm.createContext({ chrome, fetch, importScripts: (...files) => files.forEach(run), URL, Response, console, setTimeout, AbortSignal, btoa, Uint8Array });
+  run('background.js');
   const send = (msg, sender) => new Promise((resolve) => {
     const taken = onMessage.map((fn) => fn(msg, sender, (answer) => resolve(plain(answer)))).some((r) => r === true);
     if (!taken) resolve(undefined);

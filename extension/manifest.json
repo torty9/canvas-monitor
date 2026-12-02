@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Easel Sync",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "Reads your Canvas assignments with your normal login and hands them to the Easel dashboard on this computer. Read-only; nothing is sent anywhere else. Its toolbar button starts the dashboard.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAo1tge32bNU5QTjkqtoGYA0qtGOKF0WcR2ONHGsjNXLUQdY4TPdE397nDqMWBzQBl1zTiZZqfY5539JonqTAPN9CxyFgpozyESgCXBleGdudYLcussdWk9JUyt+EQ2mOCWWaYjdubv7TuAG0sgtyx5oLymQmnboXBWkN8HBegFWhzYc7AUoW3mu8hnXmm6TbP8v6d4i+0EkY6/pqIoRVovCFoDHbK3xeKd86sMz2TC2+uuK4FjG/zc3mpKclvIw4CpWTrpHWHkMHDdsP38dsE29UwllRw3wTG18qI0yK5UX9EP4bN8iAxMK9qlz1RPFD+s+SA6voHeDZyamyBZBrd4QIDAQAB",
   "icons": {

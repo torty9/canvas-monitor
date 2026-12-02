@@ -107,8 +107,8 @@ edges of the decision:
 
 Not tried: a real Canvas login in the preview page (your Chrome runs the extension from
 the main checkout, and loading a second copy with the same id would have replaced it).
-The read itself is the same `collectSnapshot` in the same background script as today, so
-the risk is low. Also not tried: Windows, Linux, ChromeOS, and a school on its own domain.
+The read itself is the same `collectSnapshot` the background script uses today (since
+step 2 in `extension/lib/canvas.js`), so the risk is low. Also not tried: Windows, Linux, ChromeOS, and a school on its own domain.
 
 Not tried, on purpose: a real run of Claude Code. Every check used a stand-in for the
 CLI, so nothing was spent on the owner's Claude plan. What the stand-in cannot show is a
@@ -595,7 +595,7 @@ leaves `npm test` green and the server path working until step 10.
 |---|---|---|---|
 | 0 | Land this branch | S | `classify` moved, `todo`, `raw`, `docx-text` added, the preview page. Touches two existing files: one block appended to `background.js`, one section appended to the README |
 | 1 | Move the remaining pure modules into `extension/lib/` behind re-exports: `grades` (new hash), `zip` (no `Buffer`), `assignment-prompt`, `buildContext`, `highlights`, the summaries' prompts and cache, `usage` | M | **Done.** About 1,100 lines moved and about 200 changed, most of them the summaries' split and the one unzip. Existing tests run through the re-exports; two lines of one changed, because reading a PowerPoint file is now asynchronous. Also moved: the pure rules of the course materials, and one unzip for Word and PowerPoint files. The daily re-read of grading schemes is fixed here |
-| 2 | Lift the Canvas readers (`htmlToText`, `collectSnapshot`, `collectSyllabus`) out of `background.js` into `extension/lib/canvas.js` | S | Wait until the pending edits to `background.js` in the main checkout are committed |
+| 2 | Lift the Canvas readers (`htmlToText`, `collectSnapshot`, `collectSyllabus`) out of `background.js` into `extension/lib/canvas.js` | S | **Done.** The three functions moved as they were; `background.js` loads the file with `importScripts`. The extension's version went to 1.8.1 so that a running copy reloads itself onto the new files. Checked in Chromium 153 with a copy that has no `key`: the background script starts and has the readers |
 | 3 | The storage layer: `chrome.storage.local` and a small IndexedDB wrapper behind one interface, with an in-memory version for tests. Port `trackClasses`, the activity log, hand-added items, manual marks and `payload()` onto it | M | The logic exists in `server.js`; `test/server.test.js` shows what must still hold |
 | 4 | Syllabus in the extension: switch the service worker to a module so it can load `pdf-text.mjs`, one reader that picks pdf.js, the Word reader, `htmlToText` or plain text by file type, the store on IndexedDB, the daily re-check | M | pdf.js setup and `docx-text.js` are proven; the store is a rewrite of 120 lines |
 | 5 | The dashboard as an extension page: split the inline script into `dashboard.js`, put the nine routes behind `api`, replace `/go`, the bridge, the ZIP download and the syllabus text page | L | The largest step. Doing it with the two-sided `api` object keeps one UI for both paths. `lib/todo.js` replaces the page's own `bucket()` here |

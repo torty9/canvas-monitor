@@ -135,9 +135,20 @@ function background(routes) {
     if (!route) return new Response('not found', { status: 404 });
     return typeof routes[route] === 'function' ? routes[route]() : new Response(JSON.stringify(routes[route]), { headers: { 'Content-Type': 'application/json' } });
   };
-  const context = vm.createContext({ chrome, fetch, importScripts() {}, URL, Response, console, setTimeout, AbortSignal, btoa, Uint8Array });
-  // Loading them into one scope also proves no two of them declare the same name.
-  for (const file of ['assignment.js', 'background.js', 'lib/raw.js', 'standalone/worker.js']) vm.runInContext(read(file), context, { filename: file });
+  // The background script brings in the others itself with importScripts, as it does in Chrome.
+  // Loading them into one scope also proves no two of them define the same name.
+  const defined = new Map(); // a name -> the function or value a file gave it
+  const run = (file) => {
+    vm.runInContext(read(file), context, { filename: file });
+    for (const name of Object.getOwnPropertyNames(context)) {
+      if (given.has(name)) continue;
+      if (defined.has(name)) assert.equal(context[name], defined.get(name), `${name} is defined a second time by ${file}`);
+      else defined.set(name, context[name]);
+    }
+  };
+  const context = vm.createContext({ chrome, fetch, importScripts: (...files) => files.forEach(run), URL, Response, console, setTimeout, AbortSignal, btoa, Uint8Array });
+  const given = new Set(Object.getOwnPropertyNames(context));
+  run('background.js');
   // Resolves with the answer, or with undefined when no listener took the message.
   const send = (msg, sender) => new Promise((resolve) => {
     const taken = onMessage.map((fn) => fn(msg, sender, (answer) => resolve(plain(answer)))).some((r) => r === true);

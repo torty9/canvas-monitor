@@ -1,4 +1,5 @@
-// Loads the extension's background script outside Chrome and runs its Canvas readers against a fake Canvas.
+// Loads the extension's background script outside Chrome, the way Chrome does (importScripts
+// brings in the readers), and runs its Canvas readers against a fake Canvas.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -6,7 +7,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const base = 'https://canvas.example.edu';
-const source = fs.readFileSync(path.join(__dirname, '..', 'extension', 'background.js'), 'utf8');
+const EXT = path.join(__dirname, '..', 'extension');
+const read = (file) => fs.readFileSync(path.join(EXT, file), 'utf8');
 
 // routes: path (with query) -> body, or a function returning a Response.
 function load(routes) {
@@ -25,12 +27,15 @@ function load(routes) {
     const answer = routes[route];
     return typeof answer === 'function' ? answer() : new Response(JSON.stringify(answer), { headers: { 'Content-Type': 'application/json' } });
   };
-  const context = vm.createContext({ chrome, fetch, importScripts() {}, URL, Response, console, setTimeout, AbortSignal, btoa, Uint8Array });
-  vm.runInContext(source, context);
+  // Paths given to importScripts are taken from the extension's own folder, as for a service worker.
+  const loaded = [];
+  const run = (file) => { loaded.push(file); vm.runInContext(read(file), context, { filename: file }); };
+  const context = vm.createContext({ chrome, fetch, importScripts: (...files) => files.forEach(run), URL, Response, console, setTimeout, AbortSignal, btoa, Uint8Array });
+  run('background.js');
   // Values made inside the sandbox have their own Object and Array; copy them out as plain data.
   const plain = (promise) => promise.then((value) => JSON.parse(JSON.stringify(value)));
   return { calls, collectSnapshot: (...a) => plain(context.collectSnapshot(...a)), collectSyllabus: (...a) => plain(context.collectSyllabus(...a)), htmlToText: context.htmlToText,
-    canvasAddress: context.canvasAddress, notReadable: (...a) => plain(context.notReadable(...a)), chrome };
+    canvasAddress: context.canvasAddress, notReadable: (...a) => plain(context.notReadable(...a)), chrome, loaded };
 }
 
 const coursesPath = '/api/v1/courses?enrollment_state=active&include[]=term&include[]=total_scores&per_page=100';
@@ -131,6 +136,48 @@ test('syllabus files are only downloaded from Canvas or its file servers', async
   const out = await ext.collectSyllabus(base, { courseId: 10 });
   assert.deepEqual(out.files.map((f) => [f.name, f.error || 'downloaded']), [['a.txt', 'Could not download the file.'], ['b.txt', 'Could not download the file.'], ['c.txt', 'downloaded']]);
   assert.ok(!ext.calls.some((url) => url.includes('evil.example') || url.startsWith('http://')));
+});
+
+test('the readers are one file: the background script, a page and Node all load lib/canvas.js', async () => {
+  // What Chrome loads for the background script, in this order. The readers come first.
+  assert.deepEqual(load({}).loaded, ['background.js', 'lib/canvas.js', 'assignment.js', 'materials.js', 'standalone/worker.js', 'lib/raw.js', 'standalone/ai-worker.js']);
+  assert.doesNotMatch(read('background.js'), /function (htmlToText|collectSnapshot|collectSyllabus)\b/);
+  // They need nothing of the extension or the dashboard: only fetch.
+  assert.doesNotMatch(read('lib/canvas.js'), /\bchrome\.|\bDASHBOARD\b|localhost|\brequire\(|\bimportScripts\b/);
+
+  const routes = {
+    [coursesPath]: [{ id: 10, name: 'Intro Biology', course_code: 'BIO 101', enrollments: [student] }],
+    [groupsPath(10)]: [{ id: 1, name: 'Homework', group_weight: 40 }],
+    [assignmentsPath(10)]: [{ id: 100, name: 'Lab report', points_possible: 50, description: '<p>Use the <a href="/courses/10/files/3">template</a>.</p>' }],
+    '/api/v1/courses/10?include[]=syllabus_body': { syllabus_body: '<p>Final exam: Dec 14.</p>' },
+  };
+  const fakeFetch = async (url, options = {}) => {
+    assert.equal(options.method, undefined, 'Canvas is only ever read with GET');
+    const route = Object.keys(routes).find((r) => url === base + r);
+    return route ? new Response(JSON.stringify(routes[route]), { headers: { 'Content-Type': 'application/json' } }) : new Response('not found', { status: 404 });
+  };
+  const viaBackground = load(routes);
+  const expected = { snapshot: await viaBackground.collectSnapshot(base), syllabus: await viaBackground.collectSyllabus(base, { courseId: 10 }) };
+  assert.equal(expected.snapshot.snapshot[0].as[0].description, `Use the template (${base}/courses/10/files/3).`);
+  assert.equal(expected.syllabus.bodyText, 'Final exam: Dec 14.');
+
+  // A page of the extension: the file by itself, as a plain script, with no chrome at all.
+  const page = vm.createContext({ fetch: fakeFetch, URL, Response, console, btoa, Uint8Array });
+  vm.runInContext(read('lib/canvas.js'), page, { filename: 'lib/canvas.js' });
+  const plain = (value) => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(plain({ snapshot: await page.collectSnapshot(base), syllabus: await page.collectSyllabus(base, { courseId: 10 }) }), expected);
+
+  // Node: the same file through require, with fetch stood in for.
+  const canvas = require('../extension/lib/canvas');
+  assert.deepEqual(Object.keys(canvas).sort(), ['collectSnapshot', 'collectSyllabus', 'htmlToText']);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = fakeFetch;
+  try {
+    assert.deepEqual(plain({ snapshot: await canvas.collectSnapshot(base), syllabus: await canvas.collectSyllabus(base, { courseId: 10 }) }), expected);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(canvas.htmlToText('<p>3 &lt; 5</p>'), '3 < 5');
 });
 
 test('cut-off markup does not stall the text converter', () => {
