@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Easel: privacy policy</title>
+<style>
+  body { margin: 0 auto; max-width: 68ch; padding: 32px 20px 64px; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 32px 0 8px; }
+  p, li { margin: 8px 0; }
+  .date { opacity: .7; margin: 0 0 24px; }
+</style>
+</head>
+<body>
+<h1>Easel: privacy policy</h1>
+<p class="date">Last changed on December 1, 2026.</p>
+
+<p>Easel is a browser extension that shows a student what is due in their Canvas courses and how their grade is built. It is an independent project, not affiliated with or endorsed by Instructure, the maker of Canvas.</p>
+<p>The short version: Easel reads your own Canvas with the login your browser already has, keeps what it reads on your computer, and sends it to no one. The people who make Easel never receive any of it.</p>
+
+<h2>What Easel reads</h2>
+<p>From the Canvas site you name on its first page, for the classes you are enrolled in as a student:</p>
+<ul>
+  <li>your courses, and your current grade in each;</li>
+  <li>assignments, with their instructions, rubrics, due dates, whether you have submitted them, and your scores;</li>
+  <li>announcements from the last three weeks, and calendar events;</li>
+  <li>each course’s syllabus page, and files that page links to;</li>
+  <li>when you open an assignment and ask for its materials: that assignment’s full instructions and the pages and files they link to.</li>
+</ul>
+
+<h2>How it reads</h2>
+<p>With the login your browser already has for Canvas. Easel never sees, asks for or stores your password, and it uses no access token. It only ever reads: it cannot submit work, change a grade, post, or change anything else in Canvas. It reads when you open its dashboard and when you press Refresh, and at no other time.</p>
+
+<h2>Where it is kept</h2>
+<p>In your browser, on your computer, in the storage Chrome gives this extension. There are no accounts, no analytics, no advertising and no tracking. The makers of Easel run no server that receives your data, and receive nothing.</p>
+
+<h2>What can leave your computer, and when</h2>
+<p>By default, nothing. Easel itself sends your data to no one.</p>
+<p>Easel has optional AI features: short summaries of announcements and assignments, a grade calculated from the syllabus, and a box for questions about your classes. They are off until you turn them on, and they run on <b>Claude Code</b>, a program from Anthropic that you install yourself and sign in to with your own Claude account. If you turn them on, Easel hands these to Claude Code on your own computer:</p>
+<ul>
+  <li>the text of an announcement, or of an assignment’s instructions and rubric, when it is summarized;</li>
+  <li>a syllabus’s text and the names and point values of the gradebook columns (not your scores) when Easel reads how the grade is built;</li>
+  <li>for a question you ask: the question and a copy of your course data, which includes your scores and grades.</li>
+</ul>
+<p>Claude Code then sends what it was given to Anthropic, under your own account, the same way it does with anything else you ask it. How Anthropic handles that is described in <a href="https://www.anthropic.com/legal/privacy">Anthropic’s privacy policy</a>. Easel holds no API key, no password and no account of any kind. Turning AI off stops this at once.</p>
+
+<h2>What Easel does not do</h2>
+<ul>
+  <li>It does not sell your data or share it with anyone.</li>
+  <li>It does not use your data for anything except showing you your own coursework.</li>
+  <li>It does not use your data to determine creditworthiness or for lending.</li>
+  <li>It does not load or run code from the network.</li>
+</ul>
+
+<h2>Seeing and removing what is kept</h2>
+<p>The “Your data” page of the extension lists what is kept, lets you export all of it as a ZIP file, and has an “Erase everything” button. Removing the extension from Chrome also removes everything it kept.</p>
+
+<h2>Changes</h2>
+<p>If this policy changes, the date at the top changes with it, and the new text is published at the same address and inside the extension.</p>
+
+<h2>Contact</h2>
+<p>Questions about this policy or about Easel: open an issue at <a href="https://github.com/torty9/canvas-monitor/issues">github.com/torty9/canvas-monitor</a>.</p>
+</body>
+</html>
