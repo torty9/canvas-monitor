@@ -670,9 +670,9 @@ leaves `npm test` green and the server path working until step 10.
 | 2 | Lift the Canvas readers (`htmlToText`, `collectSnapshot`, `collectSyllabus`) out of `background.js` into `extension/lib/canvas.js` | S | **Done.** The three functions moved as they were; `background.js` loads the file with `importScripts`. The extension's version went to 1.8.1 so that a running copy reloads itself onto the new files. Checked in Chromium 153 with a copy that has no `key`: the background script starts and has the readers |
 | 3 | The storage layer: `chrome.storage.local` and a small IndexedDB wrapper behind one interface, with an in-memory version for tests. Port `trackClasses`, the activity log, hand-added items, manual marks and `payload()` onto it | M | **Done**: `extension/lib/storage.js` and `state.js`, with `test/storage.test.js` holding them to what `test/server.test.js` asks of the server. `server.js` is untouched and keeps its own copy of these rules until step 10. Checked in Chromium 153 against the real `chrome.storage.local` and IndexedDB, in a page and (IndexedDB) in the background script. See "State" for what the plan had not foreseen |
 | 4 | Syllabus in the extension: switch the service worker to a module so it can load `pdf-text.mjs`, one reader that picks pdf.js, the Word reader, `htmlToText` or plain text by file type, the store on IndexedDB, the daily re-check | M | **Done, except the switch to a module service worker**, which moves to step 7: until the background script stops posting to the server, nothing in it reads a syllabus, and the switch would change how the running extension loads its files for no gain. See "Syllabus text" for what was built and checked |
-| 5 | The dashboard as an extension page: split the inline script into `dashboard.js`, put the nine routes behind `api`, replace `/go`, the bridge, the ZIP download and the syllabus text page | L | The largest step. Doing it with the two-sided `api` object keeps one UI for both paths. `lib/todo.js` replaces the page's own `bucket()` here |
-| 6 | First run inside the extension: ask for the Canvas address (from `connect.html` and `setup.js`), check it looks like Canvas, request the permission | S | Replaces `.env` and `npm run setup` |
-| 7 | Sync without the server: when the dashboard is opened and when Refresh is pressed; the toolbar button opens or focuses the dashboard; the alarm goes. The service worker becomes a module here (from step 4), and after a sync that worked it calls `readSyllabi()` | S, now M | The preview page already syncs this way. The module switch is the part to check in a real browser |
+| 5 | The dashboard as an extension page: split the inline script into `dashboard.js`, put the nine routes behind `api`, replace `/go`, the bridge, the ZIP download and the syllabus text page | L | **Done, in `extension-only/`.** With the two versions side by side there is no two-sided `api`: the page is a copy of the current one whose requests go to `pages/bridge.js`, and `lib/api.js` answers them from storage under the server's route names, so the page's own code is nearly untouched (about 150 of 1,220 lines). Not done here: `lib/todo.js` in place of the page's own `bucket()` |
+| 6 | First run inside the extension: ask for the Canvas address (from `connect.html` and `setup.js`), check it looks like Canvas, request the permission | S | **Done, in `extension-only/`**: the dashboard's first page. The address is checked for shape, Chrome is asked for that one site when it is not at instructure.com, and the site must answer like Canvas before the address is kept |
+| 7 | Sync without the server: when the dashboard is opened and when Refresh is pressed; the toolbar button opens or focuses the dashboard; the alarm goes. The service worker becomes a module here (from step 4), and after a sync that worked it calls `readSyllabi()` | S, now M | **Done, in `extension-only/`.** The background script is a module with the PDF reader handed over, and has no timer. Checked in Chromium 153 against a stand-in Canvas over HTTPS: first run, sync, a PDF syllabus read in the background script, the three tabs, marks, the assignment sheet and its ZIP |
 | 9a | AI through Claude Code, the only AI step: the dashboard's summaries, grades and chat asking the helper; the settings page; the usage each run reports passed back to the page; a download for the helper that registers it; Windows and Linux tried | M | The helper, the registration and the settings page are proven on macOS with a stand-in CLI. Steps 8 and 9 of an earlier version of this table were the API-key path and are gone with it |
 | 10 | Remove the server: `server.js`, the launcher, `.env`, the localhost permissions and content script, and the re-exports the helper does not need. `lib/chat.js`, `lib/chat-context.js` (`writeContext`) and the CLI half of `lib/summaries.js` stay as the helper's code. Rewrite `test/server.test.js` against the storage layer. One-time import of your `data/` | M | The point of no return; everything before it can ship behind the current setup |
 | 11 | Store preparation: manifest changes, `npm run package`, "Export" and "Erase" buttons, the privacy policy page, screenshots, the listing | M | Needs the developer account, a support email and an address for the privacy policy |
@@ -690,7 +690,22 @@ required, `npm` commands to install, the launcher, `data/` as a folder of files,
 Easel would run in Chrome and other Chromium browsers on any desktop system. Firefox and
 Safari would each need separate work; Chrome on phones does not run extensions.
 
+## How to try it, next to the current Easel
+
+`extension-only/README.md` has the steps. In short: `chrome://extensions`, "Load unpacked",
+choose the `extension-only` folder. It appears as "Easel (extension-only)" beside "Easel
+Sync", with an id of its own and storage of its own, and its toolbar button opens its
+dashboard. The current Easel is not touched by it and keeps running.
+
+What it does not do yet is anything written by AI (step 9a), and reading a class's
+modules and files; both say so on the page.
+
 ## The proof of concept
+
+The preview described here is still in `extension/standalone/` of the current version,
+as it is on `main`, API-key half included. The extension-only folder has superseded it;
+removing it from the current extension is the owner's call.
+
 
 On this branch, loaded by nothing the current setup uses:
 

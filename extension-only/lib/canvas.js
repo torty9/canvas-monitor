@@ -293,3 +293,4 @@ async function collectSyllabus(base, want, options = {}) {
 }
 
 if (typeof module !== 'undefined') module.exports = { htmlToText, collectSnapshot, collectSyllabus };
+else Object.assign(globalThis, { htmlToText, collectSnapshot, collectSyllabus }); // for the background script, which is a module

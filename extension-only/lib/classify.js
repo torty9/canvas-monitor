@@ -242,3 +242,4 @@ function buildItems(snapshot, baseUrl, extras = {}) {
 }
 
 if (typeof module !== 'undefined') module.exports = { buildItems };
+else Object.assign(globalThis, { buildItems }); // for the background script, which is a module

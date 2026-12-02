@@ -202,6 +202,13 @@ class EaselState {
     return this.load();
   }
 
+  // Back to the first page, to type another address. What was read stays where it is, and is
+  // shown again if the same address comes back.
+  async forgetCanvas() {
+    await this.kept.remove('canvas');
+    return this.load();
+  }
+
   // The log shown on the dashboard: classes appearing or leaving, syllabi read or changed.
   async log(events) {
     const list = [].concat(events).filter(Boolean);

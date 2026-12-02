@@ -154,3 +154,4 @@ async function fetchCourseFile(base, courseId, fileId) {
 }
 
 if (typeof module !== 'undefined') module.exports = { collectMaterials, fetchCourseFile, materialFileLinks };
+else Object.assign(globalThis, { collectMaterials, fetchCourseFile, materialFileLinks });

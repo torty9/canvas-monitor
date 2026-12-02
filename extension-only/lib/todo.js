@@ -78,3 +78,4 @@ function todoView(data, options = {}) {
 }
 
 if (typeof module !== 'undefined') module.exports = { todoBucket, todoView };
+else Object.assign(globalThis, { todoBucket, todoView });

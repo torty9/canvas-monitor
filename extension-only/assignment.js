@@ -170,3 +170,4 @@ async function collectAssignment(base, courseId, assignmentId) {
 }
 
 if (typeof module !== 'undefined') module.exports = { collectAssignment, assignmentText, assignmentLinks };
+else Object.assign(globalThis, { collectAssignment, assignmentText, assignmentLinks }); // for the background script, which is a module

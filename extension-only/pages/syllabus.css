@@ -1,0 +1,3 @@
+/* The logged syllabus as plain text, the way the current Easel serves /syllabus/<id>. */
+body { margin: 0; padding: 20px; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

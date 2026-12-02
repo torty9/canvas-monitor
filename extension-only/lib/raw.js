@@ -42,3 +42,4 @@ function acceptSnapshot(previous, canvas, collected, now) {
 }
 
 if (typeof module !== 'undefined') module.exports = { canvasFromInput, acceptSnapshot };
+else Object.assign(globalThis, { canvasFromInput, acceptSnapshot }); // for the background script, which is a module

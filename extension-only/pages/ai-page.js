@@ -50,7 +50,7 @@
       kids.push(
         h('p', { id: 'cc-state' }, 'The helper is set up and found Claude Code.'),
         h('p', {}, 'It is started with no tools for summaries, and for questions it may only read the copy of your Canvas data that Easel hands it. It cannot change Canvas or anything on this computer.'),
-        h('form', { onsubmit: (e) => { e.preventDefault(); ask({ type: 'standalone-ai-try-claude-code' }, 'try'); } },
+        h('form', { onsubmit: (e) => { e.preventDefault(); ask({ type: 'ai-try' }, 'try'); } },
           h('button', { class: 'btn primary', type: 'submit', id: 'try', disabled: Boolean(busy) }, busy === 'try' ? 'Asking Claude Code…' : 'Try it on a made-up announcement')),
         tried && tried.ok && h('p', { id: 'tried' }, 'Claude Code answered: ', h('b', {}, tried.text)),
         tried && !tried.ok && h('p', { class: 'why', role: 'alert' }, tried.error));
@@ -71,9 +71,9 @@
       claudeCodeCard(),
       h('footer', {},
         `Summaries use the small model (${models.summary}); the grading scheme and questions the middle one (${models.chat}). `,
-        'This is a preview of the settings only. It checks the helper, and can try Claude Code once when you ask. The dashboard’s own summaries, calculated grade and chat are not connected to it yet.'));
+        'This page checks the helper, and can try Claude Code once when you ask. The dashboard’s own summaries, calculated grade and Ask Easel are not connected to it yet.'));
   }
 
   render();
-  ask({ type: 'standalone-ai-status' });
+  ask({ type: 'ai-status' });
 })();

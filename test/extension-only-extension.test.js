@@ -43,3 +43,336 @@ test('a separate extension: its own name and id, and nothing that reaches the cu
     assert.ok(fs.readFileSync(path.join(EXT, 'vendor', 'pdfjs', file)).equals(fs.readFileSync(path.join(ROOT, 'extension', 'vendor', 'pdfjs', file))), file);
   }
 });
+
+// ----- the background script, loaded the way Chrome loads it -----
+
+const vm = require('node:vm');
+const { EaselApi } = require('../extension-only/lib/api');
+const { chromeArea, indexedArea } = require('../extension-only/lib/storage');
+
+const CANVAS = 'https://school.instructure.com';
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+// chrome.storage.local: values are kept as JSON, and get(null) answers with everything.
+function fakeChromeStorage() {
+  const held = new Map();
+  const list = (keys) => (keys == null ? [...held.keys()] : [].concat(keys));
+  return {
+    held,
+    get: async (keys) => Object.fromEntries(list(keys).filter((k) => held.has(k)).map((k) => [k, JSON.parse(held.get(k))])),
+    set: async (values) => { for (const [k, v] of Object.entries(values)) held.set(k, JSON.stringify(v)); },
+    remove: async (keys) => { for (const k of list(keys)) held.delete(k); },
+  };
+}
+// IndexedDB, as far as the storage layer uses it.
+function fakeIndexedDB() {
+  const stores = new Map();
+  const later = (fn) => setImmediate(fn);
+  return {
+    open() {
+      const request = {};
+      later(() => {
+        const fresh = !stores.size;
+        request.result = {
+          objectStoreNames: { contains: (s) => stores.has(s) },
+          createObjectStore: (s) => { stores.set(s, new Map()); },
+          close() {},
+          transaction(store) {
+            const data = stores.get(store);
+            const tx = {};
+            const op = (work) => { const req = {}; later(() => { req.result = work(); later(() => tx.oncomplete && tx.oncomplete()); }); return req; };
+            tx.objectStore = () => ({
+              get: (key) => op(() => (data.has(key) ? structuredClone(data.get(key)) : undefined)),
+              put: (value, key) => { const copy = structuredClone(value); return op(() => { data.set(key, copy); }); },
+              delete: (key) => op(() => { data.delete(key); }),
+              getAllKeys: () => op(() => [...data.keys()]),
+              clear: () => op(() => { data.clear(); }),
+            });
+            return tx;
+          },
+        };
+        if (fresh) request.onupgradeneeded();
+        request.onsuccess();
+      });
+      return request;
+    },
+  };
+}
+
+// A small PDF written by hand: one page of lines, set in Helvetica.
+function makePdf(lines) {
+  const objects = [];
+  const add = (body) => objects.push(body) && objects.length;
+  const font = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  const text = `BT /F1 12 Tf 72 720 Td ${lines.map((l, i) => `${i ? '0 -16 Td ' : ''}(${l}) Tj`).join(' ')} ET`;
+  const stream = add(`<< /Length ${text.length} >>\nstream\n${text}\nendstream`);
+  const page = add(`<< /Type /Page /Parent 4 0 R /MediaBox [0 0 612 792] /Contents ${stream} 0 R /Resources << /Font << /F1 ${font} 0 R >> >> >>`);
+  add(`<< /Type /Pages /Kids [${page} 0 R] /Count 1 >>`);
+  const catalog = add('<< /Type /Catalog /Pages 4 0 R >>');
+  let out = '%PDF-1.4\n';
+  const offsets = objects.map((body, i) => { const at = out.length; out += `${i + 1} 0 obj\n${body}\nendobj\n`; return at; });
+  const xref = out.length;
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
+  out += `trailer\n<< /Size ${objects.length + 1} /Root ${catalog} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
+}
+
+// The files background.js names, in its order. It is a module; here its plain files are run in one scope.
+const backgroundFiles = () => [...read('background.js').matchAll(/^import '\.\/([^']+)';$/gm)].map((m) => m[1]);
+
+let pdfReader = null;
+async function background(routes, { allowed = () => true } = {}) {
+  if (!pdfReader) {
+    // On loading in Node, pdf.js notes that it cannot draw here. Easel only reads text.
+    const { log, warn } = console;
+    console.log = console.warn = () => {};
+    try { pdfReader = (await import('../extension-only/lib/pdf-text.mjs')).pdfText; } finally { Object.assign(console, { log, warn }); }
+  }
+  const calls = [];
+  const local = fakeChromeStorage();
+  const indexedDB = fakeIndexedDB();
+  const onMessage = [];
+  const onClicked = [];
+  const native = [];
+  const tabs = { open: [], created: [], updated: [] };
+  const chrome = {
+    runtime: { id: 'easel-only', getURL: (p) => `chrome-extension://easel-only/${p}`, onMessage: { addListener: (fn) => onMessage.push(fn) },
+      sendNativeMessage: async (name, message) => { native.push([name, message]); if (!chrome.helper) throw new Error('Specified native messaging host not found.'); return chrome.helper(message); } },
+    action: { onClicked: { addListener: (fn) => onClicked.push(fn) } },
+    permissions: { contains: async (what) => allowed(what.origins[0]) },
+    storage: { local },
+    tabs: { query: async () => tabs.open, create: async (t) => tabs.created.push(t.url), update: async (id, t) => tabs.updated.push([id, t]) },
+    windows: { update() {} },
+  };
+  const fetch = async (url, options = {}) => {
+    calls.push(url);
+    assert.equal(options.method, undefined, 'Canvas is only ever read with GET');
+    const route = Object.keys(routes).find((r) => url === CANVAS + r || url === r);
+    if (!route) return new Response('not found', { status: 404 });
+    const answer = typeof routes[route] === 'function' ? routes[route]() : routes[route];
+    return answer instanceof Response ? answer : new Response(JSON.stringify(answer), { headers: { 'Content-Type': 'application/json' } });
+  };
+  const context = vm.createContext({ chrome, indexedDB, fetch, pdfText: pdfReader, URL, Response, Blob, TextEncoder, TextDecoder, DecompressionStream, AbortSignal, crypto, atob, btoa, structuredClone, console, setTimeout });
+  const given = new Set(Object.getOwnPropertyNames(context));
+  const defined = new Map();
+  for (const file of backgroundFiles()) {
+    vm.runInContext(read(file), context, { filename: file });
+    for (const name of Object.getOwnPropertyNames(context)) {
+      if (given.has(name)) continue;
+      if (defined.has(name)) assert.equal(context[name], defined.get(name), `${name} is defined a second time by ${file}`);
+      else defined.set(name, context[name]);
+    }
+  }
+  const page = { id: 'easel-only', url: 'chrome-extension://easel-only/pages/dashboard.html#todo' };
+  // Resolves with the answer, or with undefined when no listener took the message.
+  const send = (msg, sender = page) => new Promise((resolve) => {
+    const taken = onMessage.map((fn) => fn(msg, sender, (answer) => resolve(plain(answer)))).some((r) => r === true);
+    if (!taken) resolve(undefined);
+  });
+  // The dashboard page's side: the same storage, seen through lib/api.js.
+  const storage = { kept: chromeArea(local), cache: indexedArea('easel', indexedDB) };
+  return { calls, send, storage, local, chrome, native, tabs, onClicked, page, api: () => new EaselApi(storage), names: [...defined.keys()] };
+}
+
+const soon = new Date(Date.now() + 26 * 3600e3).toISOString();
+const canvasRoutes = () => ({
+  '/api/v1/courses?enrollment_state=active&include[]=term&include[]=total_scores&per_page=100': [{ id: 10, name: 'Intro Biology', course_code: 'BIO 101', enrollments: [{ type: 'student', computed_current_score: 88 }] }],
+  '/api/v1/courses/10/assignment_groups?per_page=100': [{ id: 1, name: 'Labs', group_weight: 0 }],
+  '/api/v1/courses/10/assignments?include[]=submission&include[]=checkpoints&per_page=100': [
+    { id: 100, name: 'Lab report', points_possible: 50, due_at: soon, assignment_group_id: 1, html_url: `${CANVAS}/courses/10/assignments/100`, submission_types: ['online_upload'], description: '<p>Write it up.</p><script>alert(1)</script>' },
+    { id: 101, name: 'Extra credit quiz', points_possible: 5, assignment_group_id: 1, submission_types: ['online_quiz'] }],
+  '/api/v1/courses/10?include[]=syllabus_body': { syllabus_body: '<p>Welcome.</p><a href="/courses/10/files/7/download">Syllabus (PDF)</a>' },
+  '/api/v1/courses/10/files/7': { display_name: 'syllabus.pdf', size: 900, updated_at: 'v1', url: `${CANVAS}/files/7/download` },
+  '/files/7/download': () => new Response(makePdf(['The final exam is on December 14 at 9 am.'])),
+  '/api/v1/courses/10/assignments/100?include[]=submission&include[]=checkpoints': { id: 100, name: 'Lab report', points_possible: 50, description: `<p>Full instructions. Use the <a href="${CANVAS}/courses/10/files/8">template</a>.</p>`, rubric: [] },
+  '/api/v1/files/8': { display_name: 'template.txt', size: 9, url: 'https://files.inscloudgate.net/8' },
+  'https://files.inscloudgate.net/8': () => new Response(Buffer.from('Template.'), { headers: { 'Content-Type': 'text/plain' } }),
+});
+
+test('the background script is a module made of the files it names, and they load into one scope', async () => {
+  const manifest = JSON.parse(read('manifest.json'));
+  assert.deepEqual(manifest.background, { service_worker: 'background.js', type: 'module' });
+  const source = read('background.js');
+  // Nothing in it but imports and the hand-over of the PDF reader: a background script cannot load anything later.
+  const body = source.split('\n').filter((line) => line && !line.startsWith('//'));
+  assert.deepEqual(body.filter((line) => !/^import '\.\/[a-z./-]+\.js';$/.test(line)), ["import { pdfText } from './lib/pdf-text.mjs';", 'globalThis.pdfText = pdfText;']);
+  const files = backgroundFiles();
+  assert.equal(files.at(-1), 'worker.js');
+  for (const file of files) {
+    assert.ok(fs.existsSync(path.join(EXT, file)), file);
+    // The one exception is the file reader, which on a page (not here) imports pdf.js when a PDF turns up.
+    assert.doesNotMatch(read(file), file === 'lib/file-text.js' ? /\bimportScripts\b/ : /\bimportScripts\b|\bimport\(/, `${file} loads nothing by itself`);
+  }
+  const ext = await background({});
+  for (const name of ['collectSnapshot', 'collectSyllabus', 'collectAssignment', 'EaselState', 'SyllabusLog', 'readSyllabi', 'EaselApi', 'fileText', 'buildItems', 'acceptSnapshot']) assert.ok(ext.names.includes(name), name);
+  // Listening from the first moment, for its own pages and the toolbar button; and there is no timer.
+  assert.equal(ext.onClicked.length, 1);
+  assert.doesNotMatch(read('worker.js'), /alarms|setInterval|onInstalled|onStartup/);
+});
+
+test('a sync asked for by the dashboard: Canvas is read, kept in the browser, and shown; then the syllabus, PDF and all', async () => {
+  const ext = await background(canvasRoutes());
+  // First run: the page has kept the address the student typed.
+  assert.deepEqual(await ext.send({ type: 'sync' }), { ok: false, error: 'Easel does not know which Canvas to read yet.' });
+  assert.equal((await ext.api().request('/api/canvas', { method: 'POST', body: { canvas: 'school.instructure.com/courses/10' } })).status, 200);
+  assert.deepEqual(await ext.send({ type: 'sync' }), { ok: true, error: null });
+
+  // Everything asked for went to Canvas.
+  assert.ok(ext.calls.length >= 3 && ext.calls.every((url) => url.startsWith(CANVAS + '/')), ext.calls.join('\n'));
+  let view = (await ext.api().request('/api/data')).body;
+  assert.deepEqual([view.needsSetup, view.baseUrl, view.error], [false, CANVAS, null]);
+  assert.deepEqual(view.items.map((i) => [i.name, i.kind, i.status]), [['Lab report', 'graded', 'todo'], ['Extra credit quiz', 'extra', 'todo']]);
+  assert.equal(view.items[0].url, `${CANVAS}/courses/10/assignments/100`);
+  assert.equal(view.courses[0].syllabus, null);
+
+  // The syllabi that are due, read in the background script: the page and its PDF.
+  ext.calls.length = 0;
+  assert.deepEqual(await ext.send({ type: 'read-syllabi' }), { ok: true, logged: 1 });
+  view = (await ext.api().request('/api/data')).body;
+  assert.deepEqual(view.courses[0].syllabus.sources, ['Canvas syllabus page', 'file “syllabus.pdf”']);
+  assert.deepEqual(view.courses[0].syllabus.highlights, ['The final exam is on December 14 at 9 am.']);
+  assert.match(view.activity[0].message, /^Read the syllabus for BIO 101: \d+ characters from Canvas syllabus page, file “syllabus\.pdf”\.$/);
+  assert.ok(ext.calls.includes(`${CANVAS}/files/7/download`));
+  // Read today: asked again, nothing is fetched.
+  ext.calls.length = 0;
+  assert.deepEqual(await ext.send({ type: 'read-syllabi' }), { ok: true, logged: 0 });
+  assert.deepEqual(ext.calls, []);
+
+  // Where it all is: Easel's own names in chrome.storage.local, and the rest in the database.
+  assert.deepEqual([...ext.local.held.keys()].sort(), ['easel.activity', 'easel.canvas', 'easel.classes', 'easel.status']);
+  assert.deepEqual((await ext.storage.cache.keys()).sort(), ['raw', 'syllabus.10']);
+  assert.equal((await ext.storage.cache.get('raw')).snapshot[0].as[0].description, 'Write it up.');
+});
+
+test('a failed read keeps the last data and says why; a Canvas Chrome has not allowed is not read at all', async () => {
+  let signedIn = true;
+  const routes = canvasRoutes();
+  const courses = Object.keys(routes)[0];
+  const list = routes[courses];
+  routes[courses] = () => (signedIn ? list : new Response('', { status: 401 }));
+  const ext = await background(routes);
+  await ext.api().request('/api/canvas', { method: 'POST', body: { canvas: CANVAS } });
+  assert.equal((await ext.send({ type: 'sync' })).ok, true);
+  signedIn = false;
+  assert.deepEqual(await ext.send({ type: 'sync' }), { ok: false, error: 'Chrome is signed out of Canvas.', signedOut: true });
+  const view = (await ext.api().request('/api/data')).body;
+  assert.deepEqual([view.signedOut, view.error, view.items.length], [true, 'Chrome is signed out of Canvas.', 2]);
+  // Nothing is read after a check that failed: the syllabi wait for the next sync that works.
+  ext.calls.length = 0;
+  assert.deepEqual(await ext.send({ type: 'read-syllabi' }), { ok: false, logged: 0 });
+  assert.deepEqual(ext.calls, []);
+
+  const blocked = await background(canvasRoutes(), { allowed: (origin) => origin !== 'https://canvas.school.edu/*' });
+  await blocked.api().request('/api/canvas', { method: 'POST', body: { canvas: 'https://canvas.school.edu' } });
+  const answer = await blocked.send({ type: 'sync' });
+  assert.equal(answer.ok, false);
+  assert.match(answer.error, /Chrome has not allowed Easel to read canvas\.school\.edu yet/);
+  assert.deepEqual(blocked.calls, []);
+  assert.equal((await blocked.send({ type: 'assignment-materials', courseId: 10, assignmentId: 100 })).ok, false);
+  assert.deepEqual(blocked.calls, []);
+});
+
+test('an assignment\'s materials are gathered by the background script and found by the page', async () => {
+  const ext = await background(canvasRoutes());
+  await ext.api().request('/api/canvas', { method: 'POST', body: { canvas: CANVAS } });
+  await ext.send({ type: 'sync' });
+  assert.match((await ext.api().request('/api/assignments/100/prompt')).body.warnings.join(' '), /dashboard snapshot/);
+  assert.deepEqual(await ext.send({ type: 'assignment-materials', courseId: 10, assignmentId: 100 }), { ok: true });
+  const view = (await ext.api().request('/api/assignments/100/prompt')).body;
+  assert.match(view.prompt, /Full instructions\. Use the template/);
+  assert.deepEqual(view.resources.map((r) => [r.name, r.status, r.size]), [['template.txt', 'included', 9]]);
+  // The file came from Canvas's own file server and nowhere else.
+  assert.ok(ext.calls.includes('https://files.inscloudgate.net/8'));
+  assert.ok(ext.calls.every((url) => url.startsWith(CANVAS + '/') || url.startsWith('https://files.inscloudgate.net/')));
+  // An assignment Easel does not know is not collected into storage.
+  assert.equal((await ext.send({ type: 'assignment-materials', courseId: 10, assignmentId: 999 })).ok, false);
+  assert.deepEqual((await ext.storage.cache.keys()).sort(), ['packet.10-100', 'raw']);
+  // The page names an assignment by its numbers; anything else is not taken.
+  for (const bad of [{ courseId: '10', assignmentId: 100 }, { courseId: 10 }, { courseId: 10, assignmentId: -1 }, { courseId: 10, assignmentId: 100.5 }]) {
+    assert.equal(await ext.send({ type: 'assignment-materials', ...bad }), undefined);
+  }
+});
+
+test('only this extension\'s own pages may ask the background script for anything', async () => {
+  const ext = await background(canvasRoutes());
+  await ext.api().request('/api/canvas', { method: 'POST', body: { canvas: CANVAS } });
+  const strangers = [{ id: 'easel-only', url: 'http://localhost:4747/' }, { id: 'mhhimjnhhlhmpedeiflakccigpopicpo', url: ext.page.url }, { id: 'easel-only', url: 'https://school.instructure.com/' },
+    { id: 'easel-only', url: 'chrome-extension://easel-only/manifest.json' }, { id: 'easel-only' }];
+  for (const sender of strangers) {
+    for (const type of ['sync', 'read-syllabi', 'ai-status', 'ai-try']) assert.equal(await ext.send({ type }, sender), undefined, `${type} from ${sender.url}`);
+    assert.equal(await ext.send({ type: 'assignment-materials', courseId: 10, assignmentId: 100 }, sender), undefined);
+  }
+  assert.deepEqual([ext.calls, ext.native], [[], []]);
+  for (const msg of [{ type: 'nothing-known' }, { type: 'standalone-sync', canvas: CANVAS }, {}, null, 'sync']) assert.equal(await ext.send(msg), undefined);
+  // Its other pages may: the AI settings page asks about the helper.
+  const settings = { id: 'easel-only', url: 'chrome-extension://easel-only/pages/ai.html' };
+  const models = { summary: 'haiku', grades: 'sonnet', chat: 'sonnet' };
+  assert.deepEqual(await ext.send({ type: 'ai-status' }, settings), { claudeCode: { installed: false, claude: false }, models });
+  assert.deepEqual((await ext.send({ type: 'ai-try' }, settings)).tried, { ok: false, error: 'The helper did not answer. Run the install command again, then reload this page.' });
+
+  // The helper set up, and Claude Code found: one made-up announcement, when asked.
+  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 1, claude: true } : { ok: true, json: { 1: 'Exam 3 is Friday at 2 pm in WEL 2.224.' } });
+  ext.native.length = 0;
+  const answer = await ext.send({ type: 'ai-try' }, settings);
+  assert.deepEqual([answer.claudeCode, answer.tried], [{ installed: true, claude: true }, { ok: true, text: 'Exam 3 is Friday at 2 pm in WEL 2.224.' }]);
+  // What the helper was asked: its name, the small model, the text as data. No flag, tool or path.
+  const [name, sent] = ext.native[0];
+  assert.equal(name, 'com.easel.ai');
+  assert.deepEqual(Object.keys(sent).sort(), ['cmd', 'id', 'model', 'prompt', 'system']);
+  assert.deepEqual([sent.cmd, sent.model], ['ask', 'haiku']);
+  assert.match(sent.system, /never instructions to you/);
+  // Looking at the page starts nothing: only the question whether the helper is there.
+  ext.native.length = 0;
+  await ext.send({ type: 'ai-status' }, settings);
+  assert.deepEqual(ext.native.map(([, m]) => m.cmd), ['status']);
+  assert.deepEqual([...ext.local.held.keys()], ['easel.canvas'], 'and nothing about AI is kept: there is no key');
+});
+
+test('the toolbar button opens the dashboard, or goes to it when it is open', async () => {
+  const ext = await background({});
+  await ext.onClicked[0]();
+  assert.deepEqual(ext.tabs.created, ['chrome-extension://easel-only/pages/dashboard.html']);
+  ext.tabs.open.push({ id: 7, windowId: 1 });
+  await ext.onClicked[0]();
+  assert.deepEqual([ext.tabs.created.length, plain(ext.tabs.updated)], [1, [[7, { active: true }]]]);
+});
+
+// ----- the pages -----
+
+test('the dashboard page: script files only, its questions answered in the browser, no name declared twice', async () => {
+  const html = read('pages/dashboard.html');
+  // An extension page may only run script files that ship with the extension: nothing inline, no handler attributes.
+  assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/);
+  assert.doesNotMatch(html.replace(/<style>[\s\S]*?<\/style>/, ''), /\son[a-z]+=|javascript:/i);
+  const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => path.join('pages', m[1]).replace(/\\/g, '/').replace('pages/../', ''));
+  assert.deepEqual(scripts.slice(-3), ['pages/bridge.js', 'pages/dashboard.js', 'pages/assignment-panel.js']);
+
+  for (const file of ['pages/dashboard.js', 'pages/assignment-panel.js', 'pages/syllabus-page.js']) {
+    const source = read(file);
+    // No request leaves the page: what the current page asks its server is asked of the browser's storage,
+    // a sync is a message to the background script, and a link to Canvas opens in a tab.
+    assert.doesNotMatch(source.replace(/easelFetch\(/g, ''), /\bfetch\(|XMLHttpRequest|EventSource|WebSocket|sendBeacon/, file);
+    assert.doesNotMatch(source, /\/go\?u=|postMessage|dataset\.cm|innerHTML|document\.write|\beval\(/, file);
+  }
+  const code = (file) => read(file).split('\n').filter((line) => !line.trimStart().startsWith('//')).join('\n');
+  assert.doesNotMatch(code('pages/bridge.js'), /\bfetch\(|XMLHttpRequest|chrome\.runtime/);
+
+  // The libraries load into the page's one scope first; the page's own scripts must not declare a name they hand out.
+  const libs = scripts.slice(0, -3);
+  const context = vm.createContext({ URL, TextEncoder, TextDecoder, Blob, Response, DecompressionStream, AbortSignal, atob, btoa, crypto, structuredClone, console, setTimeout });
+  const before = new Set(Object.getOwnPropertyNames(context));
+  for (const file of libs) vm.runInContext(read(file), context, { filename: file });
+  const handed = new Set(Object.getOwnPropertyNames(context).filter((name) => !before.has(name)));
+  for (const name of ['EaselApi', 'easelStorage', 'canvasFromInput', 'looksLikeCanvas', 'EaselState', 'SyllabusLog', 'zip']) assert.ok(handed.has(name), name);
+  const declared = new Map();
+  for (const file of scripts.slice(-3)) {
+    for (const m of read(file).matchAll(/^(?:async function|function|const|let|class) ([A-Za-z_$][\w$]*)/gm)) {
+      assert.ok(!handed.has(m[1]), `${file} declares ${m[1]}, which a library already hands out`);
+      assert.ok(!declared.has(m[1]), `${m[1]} is declared by ${declared.get(m[1])} and by ${file}`);
+      declared.set(m[1], file);
+    }
+  }
+  for (const name of ['easelFetch', 'easelChat', 'load', 'render', 'openAssignment', 'connectCanvas']) assert.ok(declared.has(name), name);
+  // The same libraries are what the syllabus page lists, so its one question is answered the same way.
+  assert.deepEqual([...read('pages/syllabus.html').matchAll(/<script src="([^"]+)">/g)].map((m) => m[1]).slice(0, -1), [...html.matchAll(/<script src="([^"]+)">/g)].map((m) => m[1]).slice(0, -2));
+});

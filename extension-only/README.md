@@ -1,0 +1,54 @@
+# Easel (extension-only)
+
+Easel as one Chrome extension with no local server, in progress. It is a separate
+extension from **Easel Sync** in `../extension` and from the dashboard on localhost, and
+is meant to be installed next to them, to compare the two.
+
+- It has no `key` in its manifest, so Chrome gives it an id of its own. It cannot stand in
+  for Easel Sync and cannot write to the current Easel's data.
+- Nothing in this folder knows the address of the dashboard on localhost or the launcher.
+- What it reads is kept in this browser, under this extension: the small things in
+  `chrome.storage.local`, the last sync and the syllabi in IndexedDB. The `data/` folder
+  of the current Easel is not read and not written.
+
+## Load it next to the current one
+
+1. Open `chrome://extensions` and turn on "Developer mode" (top right).
+2. Click "Load unpacked" and choose this folder, `extension-only`. In the file picker,
+   press ⌘⇧G to paste a path.
+3. A second card appears, "Easel (extension-only)", beside "Easel Sync". Pin it if you
+   like; its toolbar button opens its own dashboard.
+4. On the first page, paste the link to your Canvas dashboard and press "Read my Canvas".
+   Stay signed in to Canvas in the same Chrome.
+
+Your current Easel keeps running as before: its toolbar button, its dashboard at
+`http://localhost:4747`, its data. The two dashboards can be open in two tabs at once.
+This one's tab is titled "Easel (extension-only)" and its address starts with
+`chrome-extension://`.
+
+To take it out again, click "Remove" on its card. Everything it kept goes with it.
+
+## What works, and what does not yet
+
+Works: the first-run page, reading Canvas when the dashboard is opened and on Refresh, the
+To Do, Classes and Updates tabs, marking done by hand, hand-added items, the syllabus log
+(PDF, `.docx`, web pages and text, re-checked daily), the assignment sheet with its
+prompt, collected materials and ZIP package.
+
+Not yet: anything written by AI. Summaries, the calculated grade and Ask Easel run on
+Claude Code through a helper, and the dashboard is not connected to it yet (step 9a in
+`../docs/extension-only-plan.md`). The page says so where they would be. Also not yet:
+reading a class's modules and files for Ask Easel.
+
+Old Word files (`.doc`) and `.rtf` syllabi are not read; the class card says so.
+
+## For whoever works on it
+
+- `background.js` lists what the background script is made of (it is a module, for
+  pdf.js); `worker.js` is what it does.
+- `lib/` holds its own copies of the current Easel's rules, free of Node, plus the storage
+  layer (`storage.js`, `state.js`), the syllabus reader and log, and `api.js`, which
+  answers the dashboard page from storage under the names of the current server's routes.
+- `pages/dashboard.html`, `dashboard.js` and `assignment-panel.js` are the current page
+  and sheet with their requests pointed at `pages/bridge.js`.
+- The tests are in `../test/extension-only-*.test.js` and run with `npm test`.
