@@ -1,12 +1,16 @@
-// Draws the Easel mark and writes it as extension/icons/easel.svg plus the PNG
-// sizes Chrome asks for. No dependencies: the shapes are a rounded square and
-// four round-capped lines, rasterised here and packed with Node's own zlib.
-// Run with `npm run icons` after changing the geometry below.
+// Draws the Easel mark and writes it as icons/easel.svg plus the PNG sizes Chrome
+// asks for, into both extensions. No dependencies: the shapes are a rounded square
+// and four round-capped lines, rasterised here and packed with Node's own zlib.
+// The icons in the repository are the files of the final logo package (2 December
+// 2026); this script draws the same logo, so run `npm run icons` only after changing
+// the geometry below. `node scripts/make-icons.js <folder>` writes somewhere else.
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const OUT = path.join(__dirname, '..', 'extension', 'icons');
+const OUTS = process.argv[2]
+  ? [path.resolve(process.argv[2])]
+  : ['extension', 'extension-only'].map((dir) => path.join(__dirname, '..', dir, 'icons'));
 
 // Geometry on a 64-unit grid.
 // Graphite, not blue: a white A-shape on a blue tile reads as the App Store icon.
@@ -14,6 +18,8 @@ const TILE = [0x2c, 0x2c, 0x2e];
 const PALE = [0x8e, 0x8e, 0x93];
 const WHITE = [0xff, 0xff, 0xff];
 const RADIUS = 14;
+// The tile sits inside a clear margin of 1/16 of the picture at every size, as in the final logo.
+const MARGIN = 1 / 16;
 const BACK_LEG = { from: [32, 37], to: [32, 51], width: 5, color: PALE };
 const FRONT = [
   { from: [32, 13], to: [18, 52], width: 5.5, color: WHITE },
@@ -21,20 +27,21 @@ const FRONT = [
   { from: [14, 37], to: [50, 37], width: 5.5, color: WHITE },
 ];
 
-// `bold` thickens the lines and drops the back leg so the mark survives at toolbar size.
-function strokes(bold) {
-  if (!bold) return [BACK_LEG, ...FRONT];
-  return FRONT.map((s) => ({ ...s, width: 7 }));
-}
+// The final logo is the same drawing at every size: no bolder version for the toolbar.
+const STROKES = [BACK_LEG, ...FRONT];
 
 function svg() {
   const hex = (c) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
   const line = (s) =>
     `  <path d="M${s.from.join(' ')} L${s.to.join(' ')}" stroke="${hex(s.color)}" stroke-width="${s.width}" stroke-linecap="round" fill="none"/>`;
+  // A 1024 artboard: the 64-unit drawing at 14x, inside the 64-pixel margin.
   return [
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">',
+    '  <title>Easel logo</title>',
+    '  <g transform="translate(64 64) scale(14)">',
     `  <rect width="64" height="64" rx="${RADIUS}" fill="${hex(TILE)}"/>`,
-    ...strokes(false).map(line),
+    ...STROKES.map(line),
+    '  </g>',
     '</svg>',
     '',
   ].join('\n');
@@ -54,9 +61,9 @@ function onStroke(x, y, s) {
 }
 
 // `pad` is transparent margin in pixels around the tile.
-function raster(size, { bold = false, pad = 0 } = {}) {
+function raster(size, { pad = size * MARGIN } = {}) {
   const SUB = 8;
-  const list = strokes(bold);
+  const list = STROKES;
   const scale = 64 / (size - 2 * pad);
   const rgba = Buffer.alloc(size * size * 4);
   for (let py = 0; py < size; py++) {
@@ -115,18 +122,13 @@ function png(size, rgba) {
 }
 
 if (require.main === module) {
-  fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(path.join(OUT, 'easel.svg'), svg());
-  const sizes = [
-    [16, { bold: true }],
-    [32, {}],
-    [48, {}],
-    [128, { pad: 8 }], // Chrome's store and extensions page expect some margin at this size
-  ];
-  for (const [size, options] of sizes) {
-    fs.writeFileSync(path.join(OUT, `icon-${size}.png`), png(size, raster(size, options)));
+  const sizes = [16, 32, 48, 128];
+  for (const out of OUTS) {
+    fs.mkdirSync(out, { recursive: true });
+    fs.writeFileSync(path.join(out, 'easel.svg'), svg());
+    for (const size of sizes) fs.writeFileSync(path.join(out, `icon-${size}.png`), png(size, raster(size)));
+    console.log(`Wrote easel.svg and ${sizes.map((s) => `icon-${s}.png`).join(', ')} to ${out}`);
   }
-  console.log(`Wrote easel.svg and ${sizes.map(([s]) => `icon-${s}.png`).join(', ')} to ${OUT}`);
 }
 
 module.exports = { svg, raster, png };

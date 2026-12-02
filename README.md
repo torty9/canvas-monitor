@@ -406,8 +406,9 @@ Restart Easel after changing `.env`. Changing the port also means changing it in
 
 ## Icon
 
-The mark is drawn by `scripts/make-icons.js`, which writes `extension/icons/easel.svg` and the
-PNG sizes Chrome needs. Change the geometry there and run `npm run icons`.
+The icons in `extension/icons/` and `extension-only/icons/` are the files of the final logo
+package: `easel.svg` plus the PNG sizes Chrome needs. `scripts/make-icons.js` draws the same
+logo; to change it, change the geometry there and run `npm run icons`, which writes both folders.
 
 ## Tests
 
