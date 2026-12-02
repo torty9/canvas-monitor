@@ -16,6 +16,7 @@ const { Grades } = typeof module !== 'undefined' ? require('./grades') : root;
 const { Summaries } = typeof module !== 'undefined' ? require('./summaries') : root;
 const { buildAssignmentPrompt, validatePacket } = typeof module !== 'undefined' ? require('./assignment-prompt') : root;
 const { zip } = typeof module !== 'undefined' ? require('./zip') : root;
+const { courseSources, connect, termOf, schemeAliases, allAnnouncements, withFoundDate } = typeof module !== 'undefined' ? require('./connections') : root;
 // Only the background script builds the chat's export, so only it loads chat-context.js.
 const chatContext = typeof module !== 'undefined' ? require('./chat-context') : root;
 
@@ -84,6 +85,7 @@ class EaselApi {
   // Everything as it is in storage right now.
   async refresh() {
     if (this.options.reloadKept) this.making = null; // read again what the background script has written since
+    this.known = null; // what each class says about its assignments is worked out from what is read now
     await Promise.all([this.state.load(), this.syllabi.load(), this.tools()]);
     return this;
   }
@@ -117,6 +119,7 @@ class EaselApi {
       manualDone: state.manualDone,
       syllabi: this.syllabi,
       materials: null, // a class's modules and files are not read in this version yet
+      connections: (item) => this.connectionsOf(item),
       activity: state.activity,
       fetchedAt: state.raw ? state.raw.fetchedAt : null,
       error: state.status.error,
@@ -128,13 +131,56 @@ class EaselApi {
     return this.grades.view(courseId, this.state.gradebookEntry(courseId), this.syllabi.text(courseId), this.syllabi.version(courseId));
   }
 
+  // What the rest of a class says about one of its assignments (connections.js):
+  // { passages, dates, due, links }, or null. An assignment in Canvas is often an empty gradebook
+  // column while the syllabus says what to do and an announcement gives the deadline. No AI in it.
+  // This version keeps a class's syllabus, its calendar and the announcements of the last three
+  // weeks, so that is what is searched; the current Easel also has the whole term's announcements,
+  // the pages and the files.
+  connectionsOf(item) {
+    const { state } = this;
+    if (!item || item.custom || !state.data) return null;
+    if (!this.known) this.known = { classes: new Map(), items: new Map() };
+    const { classes, items } = this.known;
+    if (!items.has(item.id)) {
+      let found = null;
+      try {
+        const course = state.data.courses.find((c) => c.id === item.courseId);
+        if (course && !classes.has(course.id)) {
+          const announcements = allAnnouncements([], ((state.raw && state.raw.announcements) || []).filter((a) => a && a.context_code === `course_${course.id}`));
+          const mine = state.data.items.filter((i) => i.courseId === course.id);
+          const kept = this.grades && this.grades.schemes[String(course.id)];
+          classes.set(course.id, {
+            items: mine,
+            sources: courseSources({
+              syllabus: { text: this.syllabi.text(course.id) || '', url: `${course.url}/assignments/syllabus` },
+              announcements,
+              events: (state.data.events || []).filter((e) => e.courseId === course.id),
+            }),
+            options: { aliases: schemeAliases(kept && kept.scheme), term: termOf(mine, announcements), now: this.options.now ? this.options.now() : Date.now() },
+          });
+        }
+        const k = course && classes.get(course.id);
+        if (k) found = connect(item, k.items, k.sources, k.options);
+      } catch {
+        // The dashboard works without it.
+      }
+      items.set(item.id, found);
+    }
+    return items.get(item.id);
+  }
+
   payload() {
-    return this.state.payload({
+    const out = this.state.payload({
       syllabus: (id) => this.syllabi.summary(id),
       calculated: (id) => this.calculated(id),
       summary: (announcement) => this.summaries.announcement(announcement),
       chatReady: this.aiReady(),
     });
+    // What is still to do and has no date in Canvas gets the deadline its class states elsewhere.
+    const now = this.options.now ? this.options.now() : Date.now();
+    if (Array.isArray(out.items)) out.items = out.items.map((i) => (i.due || i.status !== 'todo' ? i : withFoundDate(i, this.connectionsOf(i), now)));
+    return out;
   }
 
   // Everything one assignment's prompt is built from, or null when there is no such assignment.
@@ -150,7 +196,7 @@ class EaselApi {
     const packet = item.custom ? null : await this.storage.cache.get(packetKey(item.courseId, item.id));
     return { item, course, raw, packet, syllabus: this.syllabi.text(course.id), syllabusInfo: this.syllabi.summary(course.id),
       announcements: ((state.raw && state.raw.announcements) || []).filter((a) => a && a.context_code === `course_${course.id}`),
-      fetchedAt: state.raw ? state.raw.fetchedAt : null, syncError: state.status.error };
+      fetchedAt: state.raw ? state.raw.fetchedAt : null, syncError: state.status.error, found: this.connectionsOf(item) };
   }
 
   // What collectAssignment() gathered for one assignment: checked, bounded and kept. For the background script.

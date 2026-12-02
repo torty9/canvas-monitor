@@ -16,7 +16,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 
 // In the order a page would list them: a file comes after the ones it uses.
 const MOVED = ['lib/hash.js', 'lib/grades.js', 'lib/zip.js', 'lib/unzip.js', 'lib/pptx-text.js', 'lib/docx-text.js', 'lib/assignment-prompt.js',
-  'lib/syllabus-text.js', 'lib/material-rules.js', 'lib/chat-context.js', 'lib/summaries.js', 'lib/usage.js'];
+  'lib/syllabus-text.js', 'lib/material-rules.js', 'lib/connections.js', 'lib/chat-context.js', 'lib/summaries.js', 'lib/usage.js'];
 
 // What a page of the extension has, and none of what only Node has: no require, module, Buffer or process.
 function page() {
@@ -46,6 +46,7 @@ test('every module loads in a page as a plain script, next to the others', () =>
   assert.deepEqual(added('lib/assignment-prompt.js'), ['buildAssignmentPrompt', 'validatePacket']);
   assert.deepEqual(added('lib/syllabus-text.js'), ['syllabusEvents', 'syllabusHighlights', 'syllabusJoined', 'syllabusLogged', 'syllabusSummary', 'syllabusWanted', 'tidyText']);
   assert.deepEqual(added('lib/material-rules.js'), ['MATERIAL_MAX_BYTES', 'MATERIAL_READABLE', 'materialNeed', 'materialOutline', 'materialSkipReason', 'materialSummary']);
+  assert.deepEqual(added('lib/connections.js'), ['allAnnouncements', 'connect', 'courseSources', 'datesIn', 'matchPassage', 'passagesOf', 'profileOf', 'schemeAliases', 'sourceLabel', 'tells', 'termOf', 'withFoundDate']);
   assert.deepEqual(added('lib/chat-context.js'), ['buildContext']);
   assert.deepEqual(added('lib/summaries.js'), ['SUMMARY_SYSTEM_PROMPT', 'Summaries', 'readSummaryJson']);
   assert.deepEqual(added('lib/usage.js'), ['Usage']);

@@ -25,6 +25,7 @@ import './lib/state.js';
 import './lib/file-text.js';
 import './lib/syllabus-store.js';
 import './lib/material-rules.js';
+import './lib/connections.js';
 import './lib/chat-context.js';
 import './lib/api.js';
 import './lib/chatgpt.js';

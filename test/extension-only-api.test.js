@@ -246,3 +246,35 @@ test('api: the logged syllabus as a page of text', async () => {
   assert.deepEqual((await get('/api/data')).body.courses[0].syllabus.highlights, ['The final exam is on December 14 at 9 am.']);
   assert.equal((await get('/syllabus/x')).status, 404);
 });
+
+test('api: an empty assignment gets what its class says about it elsewhere, with no AI', async () => {
+  const { api, get, post } = await synced();
+  const inAWeek = new Date(Date.now() + 7 * 24 * 3600 * 1000);
+  const said = inAWeek.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+  const now = collected();
+  now.snapshot[0].as.push({ id: 102, name: 'Arboretum (Extra credit)', points_possible: 15, submission_types: ['online_text_entry'], assignment_group_id: 1, description: '', submission: {} });
+  now.announcements.push({ id: 2, context_code: 'course_10', title: 'Arboretum trip', posted_at: earlier, html_url: `${CANVAS}/courses/10/discussion_topics/2`,
+    text: `The arboretum extra credit is due ${said} at 5pm. Sign up: https://forms.example.org/trees` });
+  await api.state.accept(now);
+  await api.syllabi.save({ id: 10, code: 'BIO 101', name: 'Intro Biology' }, { bodyText: 'Extra credit: walk the arboretum trail and write three sentences about one tree. Arboretum extra credit is worth 15 points.', pages: [], files: [] });
+
+  // Canvas has no date on it; the announcement does, so it is listed on that day and says where the date is from.
+  const item = (await get('/api/data')).body.items.find((i) => i.id === 102);
+  const due = new Date(inAWeek.getFullYear(), inAWeek.getMonth(), inAWeek.getDate(), 17, 0).toISOString();
+  assert.deepEqual([item.due, item.allDay, item.found.at], [due, false, due]);
+  assert.match(item.found.where, /^the announcement “Arboretum trip”/);
+  assert.equal((await get('/api/data')).body.items.find((i) => i.id === 100).found, undefined); // Canvas's own date stands
+
+  const sheet = (await get('/api/assignments/102/prompt')).body;
+  assert.deepEqual(sheet.connections.passages.map((p) => p.kind).sort(), ['announcement', 'syllabus']);
+  assert.deepEqual(sheet.connections.links.map((l) => l.url), ['https://forms.example.org/trees']);
+  assert.deepEqual([sheet.connections.used, sheet.connections.own], [true, false]);
+  assert.match(sheet.prompt, /## What the rest of the class says about this assignment[\s\S]*walk the arboretum trail/);
+  // There is something to summarise now; with AI off nothing is asked of anyone.
+  assert.deepEqual((await post('/api/assignments/102/summary', {})).body, { unavailable: true });
+  // The chat's export carries it too.
+  const { files, overview } = api.chatExport();
+  const file = [...files.keys()].find((f) => /^instructions\/.*arboretum/.test(f));
+  assert.match(files.get(file), /## What the rest of the class says about this assignment[\s\S]*### From the announcement “Arboretum trip”/);
+  assert.match(overview, /Arboretum \(Extra credit\).*Canvas has no date on it; the announcement “Arboretum trip”/);
+});

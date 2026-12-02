@@ -141,12 +141,13 @@ class Summaries {
     if (have) return Promise.resolve(have);
     return this.once(`s:${id}:${hashOf(source)}`, async () => {
       const json = await this.turn(
-        `Today is ${new Date().toDateString()}. Below is one assignment from the student's Canvas: its details, the instructor's instructions, the rubric, and any pages it links to. Tell the student what it is and what they have to do.\n\n` +
+        `Today is ${new Date().toDateString()}. Below is one assignment from the student's Canvas: its details, the instructor's instructions, the rubric, any pages it links to, and what the rest of the class says about it. Tell the student what it is and what they have to do.\n\n` +
         'Reply with one JSON object with exactly these keys:\n' +
         '- "summary": one or two sentences, 45 words at most: what this assignment is and what gets handed in or done.\n' +
         '- "steps": 2 to 6 short steps in the order to do them, each starting with a verb and 20 words at most. Use the specifics from the instructions: lengths, counts, formats, what to include, where to submit. One step per real piece of work; do not pad.\n' +
         '- "headsUp": one sentence, 30 words at most, on the single thing most likely to cost points or be missed (what the rubric weighs most, a second deadline, required replies, a file format, a limit on attempts). An empty string if nothing stands out.\n\n' +
-        'If the instructions are missing or only point somewhere else (an outside tool, a file, "see the module"), say that plainly in the summary and make the steps about where to look. Do not guess what the task is from its title.\n\n' +
+        'Under "Found elsewhere in the class" there may be passages from the syllabus, announcements, pages or files of the class that name this assignment, each under where it is from. Instructors often leave the assignment itself empty and say what to do, by when, and which form or link to use in one of those. Use them for whatever the assignment itself does not say, and name where it comes from in a few words ("per the Sep 14 announcement", "per the syllabus"). A deadline given there counts when the assignment has none; if it has already passed, say so. If two of them disagree, or one disagrees with the assignment, put that in "headsUp". Leave out a passage that is plainly about something else.\n\n' +
+        'If the instructions are missing or only point somewhere else (an outside tool, a file, "see the module") and nothing was found elsewhere, say that plainly in the summary and make the steps about where to look. Do not guess what the task is from its title.\n\n' +
         `<assignment>\n${source}\n</assignment>`, { kind: 'assignment' });
       const entry = {
         summary: line(json.summary, 600),

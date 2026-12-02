@@ -14,6 +14,7 @@ const { Summaries } = require('./lib/summaries');
 const { Grades } = require('./lib/grades');
 const { Usage } = require('./lib/usage');
 const { buildAssignmentPrompt, validatePacket } = require('./lib/assignment-prompt');
+const { courseSources, connect, termOf, schemeAliases, allAnnouncements, withFoundDate } = require('./lib/connections');
 const { zip } = require('./lib/zip');
 const { EXTENSION_DIR, extensionId, extensionVersion } = require('./lib/extension');
 
@@ -159,6 +160,7 @@ async function ingestSyllabus(body) {
   const course = state.data && state.data.courses.find((c) => c.id === Number(body && body.courseId));
   if (!course) throw new Error('unknown class');
   const outcome = await syllabi.save(course, body);
+  if (outcome !== 'same') forgetConnections();
   const info = syllabi.summary(course.id);
   const from = info.sources.join(', ');
   if (outcome === 'new' && !info.sources.length) {
@@ -194,6 +196,7 @@ function ingestMaterials(body) {
   const course = courseById(body && body.courseId);
   if (!course) throw new Error('unknown class');
   const { first, need, rec } = materials.saveOutline(course, body);
+  forgetConnections();
   if (first) {
     const readable = rec.files.filter((f) => !MaterialsStore.skipReason(f)).length;
     logActivity('materials-read', course.id, `Read the course materials for ${course.code}: ${rec.modules.length} modules, ${rec.pages.length} pages, ${rec.announcements.length} announcements. ${readable ? `Reading ${readable} files now.` : 'No files to read.'}`);
@@ -205,6 +208,7 @@ async function ingestMaterialFile(body) {
   const course = courseById(body && body.courseId);
   if (!course) throw new Error('unknown class');
   const { done, rec } = await materials.saveFile(course, body);
+  forgetConnections();
   if (done) {
     const read = rec.files.filter((f) => f.heldVersion && f.chars > 0).length;
     const failed = rec.files.filter((f) => !MaterialsStore.skipReason(f) && !(f.chars > 0)).length;
@@ -276,6 +280,7 @@ function accept(snapshot, warnings, extras = {}) {
     extensionVersion: extras.extensionVersion || null,
   };
   state.data = buildItems(snapshot, config.baseUrl, state.raw);
+  forgetConnections();
   trackClasses(state.data.courses);
   // Once Canvas itself shows an item as done, the manual mark has served its purpose.
   let pruned = false;
@@ -416,6 +421,7 @@ const chat = new Chat({
       manualDone,
       syllabi,
       materials,
+      connections: connectionsOf,
       activity,
       fetchedAt: state.fetchedAt,
       error: state.error,
@@ -449,6 +455,59 @@ const grades = new Grades({
 const gradebookEntry = (courseId) => ((state.raw && state.raw.snapshot) || []).find((s) => s && s.c && s.c.id === courseId) || null;
 const calculatedGrade = (courseId) => grades.view(courseId, gradebookEntry(courseId), syllabi.text(courseId));
 
+// ----- what the rest of each class says about an assignment (lib/connections.js) -----
+// An assignment in Canvas is often an empty gradebook column, while the syllabus says what to do
+// and an announcement from weeks ago gives the deadline and the form to fill in. Nothing is
+// asked of an AI for this: it is worked out here when first needed, and again after a sync or
+// when a syllabus, a class's materials or a grade scheme changes.
+let known = { classes: new Map(), items: new Map() };
+function forgetConnections() {
+  known = { classes: new Map(), items: new Map() };
+}
+
+// Everything one class holds, cut into passages: its syllabus, every announcement of the term
+// (once its materials were read; the last three weeks until then), pages, files, modules, events.
+function classKnowledge(course) {
+  if (!known.classes.has(course.id)) {
+    const rec = materials.record(course.id);
+    const recent = ((state.raw && state.raw.announcements) || []).filter((a) => a && a.context_code === `course_${course.id}`);
+    const announcements = allAnnouncements(rec && rec.announcements, recent);
+    const items = state.data.items.filter((i) => i.courseId === course.id);
+    const sources = courseSources({
+      syllabus: { text: syllabi.text(course.id) || '', url: `${course.url}/assignments/syllabus` },
+      announcements,
+      pages: (rec && rec.pages) || [],
+      files: ((rec && rec.files) || []).map((f) => ({ id: f.id, name: f.name, from: f.from, updatedAt: f.updatedAt,
+        url: `${course.url}/files/${f.id}`, text: f.chars > 0 ? materials.text(course.id, f.id) || '' : '' })),
+      modules: (rec && rec.modules) || [],
+      events: (state.data.events || []).filter((e) => e.courseId === course.id),
+    });
+    const kept = grades.schemes[String(course.id)];
+    known.classes.set(course.id, { items, sources, options: { aliases: schemeAliases(kept && kept.scheme), term: termOf(items, announcements) } });
+  }
+  return known.classes.get(course.id);
+}
+
+// What the class says about one assignment: { passages, dates, due, links }, or null.
+// Null for an item added by hand: it is not Canvas's, so nothing in Canvas is about it by name.
+function connectionsOf(item) {
+  if (!item || item.custom || !state.data) return null;
+  if (!known.items.has(item.id)) {
+    const course = state.data.courses.find((c) => c.id === item.courseId);
+    let found = null;
+    try {
+      if (course) {
+        const k = classKnowledge(course);
+        found = connect(item, k.items, k.sources, k.options);
+      }
+    } catch (err) {
+      console.error(`Could not connect “${item.name}” to its class: ${err.message}`); // the dashboard works without it
+    }
+    known.items.set(item.id, found);
+  }
+  return known.items.get(item.id);
+}
+
 // Announcements as Canvas delivered them (with their full text), by id.
 function rawAnnouncements() {
   return new Map(((state.raw && state.raw.announcements) || []).filter(Boolean).map((a) => [String(a.id), a]));
@@ -456,6 +515,7 @@ function rawAnnouncements() {
 
 function payload() {
   const raw = rawAnnouncements();
+  const now = Date.now();
   return {
     baseUrl: config.baseUrl,
     mode: 'extension',
@@ -487,7 +547,7 @@ function payload() {
         })
       : [],
     activity: activity.slice(0, 40),
-    items: state.data ? [...state.data.items, ...customItems()] : [],
+    items: state.data ? [...state.data.items.map((i) => (i.due || i.status !== 'todo' ? i : withFoundDate(i, connectionsOf(i), now))), ...customItems()] : [],
     // Each with its summary, once one has been written for the text it has now.
     announcements: ((state.data && state.data.announcements) || []).map((a) => {
       const full = raw.get(String(a.id));
@@ -525,7 +585,7 @@ function assignmentInput(id) {
   }
   return { item, course, raw, packet, syllabus: syllabi.text(course.id), syllabusInfo: syllabi.summary(course.id),
     announcements: (state.raw?.announcements || []).filter((a) => a.context_code === `course_${course.id}`),
-    fetchedAt: state.fetchedAt, syncError: state.error };
+    fetchedAt: state.fetchedAt, syncError: state.error, found: connectionsOf(item) };
 }
 
 function readBody(req, limit) {
@@ -639,7 +699,9 @@ const server = http.createServer(async (req, res) => {
       if (!course) return send(res, 404, { error: 'Class not found. Refresh the dashboard.' });
       if (!summaries.available()) return send(res, 200, { calculated: calculatedGrade(course.id), unavailable: true });
       try {
-        return send(res, 200, { calculated: await grades.read(course.id, course.code, gradebookEntry(course.id), syllabi.text(course.id)) });
+        const calculated = await grades.read(course.id, course.code, gradebookEntry(course.id), syllabi.text(course.id));
+        forgetConnections(); // a scheme just read may name an assignment the way the syllabus does
+        return send(res, 200, { calculated });
       } catch (err) {
         return send(res, 200, { calculated: calculatedGrade(course.id), error: err.message });
       }

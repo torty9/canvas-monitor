@@ -38,7 +38,9 @@ async function openAssignment(item, course) {
     const types = (f.submission || []).map((t) => SUBMISSION_LABELS[t] || t.replace(/_/g, ' ')).join(', ');
     const tile = (label, value, sub, cls) => h('div', { class: 'fact' }, h('div', { class: 'k' }, label), h('div', { class: 'v ' + (cls || '') }, value), sub ? h('div', { class: 's' }, sub) : null);
     facts.replaceChildren(
-      tile('Due', due ? fmtShortTime.format(due) : 'No date', due ? relative(due, now) : 'Check the syllabus', due && due < now && !isDone(item) ? 'late' : ''),
+      // With no date in Canvas, a deadline the class stated elsewhere that has already passed.
+      tile('Due', due ? fmtShortTime.format(due) : item.found ? (item.found.timed ? fmtShortTime : fmtShort).format(new Date(item.found.at)) : 'No date',
+        due ? relative(due, now) : item.found ? 'Has passed · not a Canvas date' : 'Check the syllabus', due && due < now && !isDone(item) ? 'late' : ''),
       tile('Points', points != null && points !== '' && Number(points) !== 0 ? String(points) : item.kind === 'extra' ? 'Bonus' : '0',
         item.kind === 'extra' ? 'Extra credit' : item.group ? `${item.group}${item.groupWeight ? ` · ${item.groupWeight}% of grade` : ''}` : ''),
       tile('Submit as', packet ? types || (item.custom ? 'Not in Canvas' : 'Not stated') : '…', (f.extensions || []).length ? f.extensions.map((e) => '.' + e).join(' ') : ''),
@@ -54,6 +56,7 @@ async function openAssignment(item, course) {
     if (item.lockAt && due && Date.parse(item.lockAt) - due > 3600e3 && Date.parse(item.lockAt) > now) bits.push(`Still accepted until ${fmtShortTime.format(new Date(item.lockAt))}`);
     if (bits.length) lines.push(bits.join(' · '));
     if (item.dueFrom) lines.push(`No date on this item in Canvas. Date taken from “${item.dueFrom}”.`);
+    if (item.found) lines.push(foundNote(item, now));
     if (item.note) lines.push(item.note);
     more.replaceChildren(...lines.map((line) => h('div', {}, line)));
   }
@@ -63,13 +66,45 @@ async function openAssignment(item, course) {
   const waiting = (label) => todo.replaceChildren(
     h('div', { class: 'sr' }, label), h('div', { class: 'sk-line', style: 'width:92%' }), h('div', { class: 'sk-line', style: 'width:78%' }),
     h('div', { class: 'sk-line', style: 'width:60%;margin-top:18px' }), h('div', { class: 'sk-line', style: 'width:70%' }), h('div', { class: 'sk-line', style: 'width:52%' }));
+  // ----- Found elsewhere in Canvas -----
+  // What the syllabus, the announcements, the pages and the files of the class say about this
+  // assignment: often the only place that says what to do, by when, and where to hand it in.
+  const elsewhere = h('div', {});
+  function showElsewhere() {
+    const c = packet?.connections;
+    const passages = c?.passages || [];
+    if (!passages.length) return elsewhere.replaceChildren();
+    // replaceChildren() would write the word "null" for a part that is not there.
+    elsewhere.replaceChildren(...[
+      h('h3', {}, 'Found elsewhere in Canvas'),
+      h('p', { class: 'hint' }, c.own ? 'Other places in this class that mention this assignment.'
+        : 'The assignment itself is empty in Canvas. This is what the class says about it in other places.'),
+      h('div', { class: 'found-list' }, passages.map((p) => {
+        const long = p.quote.length > 420;
+        const quote = h('p', { class: 'found-quote' }, long ? p.quote.slice(0, 420).replace(/\s+\S*$/, '') + ' …' : p.quote);
+        const from = capital(p.where) + (p.level === 'family' ? ' · about all of its kind' : '');
+        return h('div', { class: 'found' },
+          h('div', { class: 'found-src' }, p.url ? h('a', { href: p.url, target: '_blank', rel: 'noopener noreferrer' }, from, icon('out')) : from),
+          quote,
+          long ? h('button', { class: 'linkish', type: 'button', onclick: (e) => { quote.textContent = p.quote; e.currentTarget.remove(); } }, 'Show all of it') : null);
+      })),
+      c.links?.length ? h('div', { class: 'found-links' },
+        h('div', { class: 'k' }, 'Links those passages point to'),
+        h('ul', {}, c.links.map((l) => h('li', {}, h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, l.url), h('span', { class: 'meta' }, ` · ${l.where}`))))) : null,
+    ].filter(Boolean));
+  }
+
   // Without a summary, the instructions themselves are the next best thing.
   function showPlain(why, retry) {
     const text = packet?.facts?.instructions;
-    todo.replaceChildren(
+    const told = packet?.connections?.passages.length;
+    // replaceChildren() would write the word "null" for a part that is not there.
+    todo.replaceChildren(...[
       text ? h('p', { class: 'plain-text' }, text.length >= 1500 ? text + ' …' : text)
-        : h('p', { class: 'hint' }, item.custom ? 'You added this by hand, so there are no Canvas instructions for it.' : 'Canvas has no instructions for this one. Open it in Canvas to check for an outside tool or locked content.'),
-      why ? h('div', { class: 'ai-note' }, icon('info'), h('span', {}, why, retry ? ' ' : null, retry ? h('button', { class: 'linkish', type: 'button', onclick: () => loadSummary() }, 'Try again') : null)) : null);
+        : h('p', { class: 'hint' }, item.custom ? 'You added this by hand, so there are no Canvas instructions for it.'
+          : told ? 'The assignment itself has no instructions in Canvas. What the class says about it elsewhere is below.'
+            : 'Canvas has no instructions for this one. Open it in Canvas to check for an outside tool or locked content.'),
+      why ? h('div', { class: 'ai-note' }, icon('info'), h('span', {}, why, retry ? ' ' : null, retry ? h('button', { class: 'linkish', type: 'button', onclick: () => loadSummary() }, 'Try again') : null)) : null].filter(Boolean));
   }
   async function loadSummary() {
     if (!dialog.open) return;
@@ -84,11 +119,15 @@ async function openAssignment(item, course) {
     if (!dialog.open) return;
     if (s.summary) {
       summaryShown = true;
-      todo.replaceChildren(
+      todo.replaceChildren(...[
         h('p', { class: 'todo-summary' }, s.summary),
         s.steps?.length ? h('ol', { class: 'steps' }, s.steps.map((step) => h('li', {}, step))) : null,
         s.headsUp ? h('div', { class: 'callout' }, icon('alert'), h('div', {}, s.headsUp)) : null,
-        h('div', { class: 'ai-note' }, icon('sparkle'), 'Summary written by Claude from the Canvas instructions. Open Canvas for the full wording.'));
+        h('div', { class: 'ai-note' }, icon('sparkle'), packet?.connections?.used
+          ? (packet.connections.own ? 'Summary written by Claude from the Canvas instructions and from what the class says elsewhere, listed below. Open Canvas for the full wording.'
+            : 'Summary written by Claude from what the class says about this assignment elsewhere, listed below. The assignment itself is empty in Canvas.')
+          : 'Summary written by Claude from the Canvas instructions. Open Canvas for the full wording.'),
+      ].filter(Boolean));
     } else if (summaryShown) {
       // Keep the summary that is already up rather than replacing it with an error.
     } else if (s.empty) showPlain();
@@ -150,6 +189,7 @@ async function openAssignment(item, course) {
     h('div', { class: 'sheet-body' },
       facts, more,
       h('h3', {}, 'What you need to do'), todo,
+      elsewhere,
       h('div', { class: 'sheet-actions' }, h('a', { class: 'btn primary', href: item.url, target: '_blank', rel: 'noopener' }, 'Open in Canvas', icon('out')), markBtn),
       promptBox));
   dialog.addEventListener('close', () => {
@@ -167,6 +207,7 @@ async function openAssignment(item, course) {
   function showPacket() {
     prompt.value = packet.prompt;
     showFacts();
+    showElsewhere();
     warnings.replaceChildren(...(packet.warnings.length ? [h('details', { class: 'checks' },
       h('summary', {}, icon('alert'), `${packet.warnings.length} context check${packet.warnings.length === 1 ? '' : 's'} to review before using`),
       h('ul', {}, packet.warnings.map((w) => h('li', {}, w))))] : []));

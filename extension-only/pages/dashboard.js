@@ -175,6 +175,19 @@ function syncCounts(m) {
   if (view === 'updates') store.set('cm.updatesSeen', new Date(m.now).toISOString());
 }
 
+// For an item with no date in Canvas: the deadline its class states somewhere else (i.found, from
+// connections.js), said in a sentence with where it is from.
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+function foundNote(i, now) {
+  const f = i.found;
+  if (!f) return null;
+  const say = (d) => (d.timed ? fmtShortTime : fmtShort).format(new Date(d.at));
+  const others = (f.others || []).map((o) => ` ${capital(o.where)} says ${say(o)}.`).join('');
+  return Date.parse(f.at) >= now
+    ? `No date on this item in Canvas. ${capital(f.where)} says ${say(f)}.${others}`
+    : `No date on this item in Canvas. ${capital(f.where)} gave ${say(f)} as the deadline, which has passed.${others}`;
+}
+
 // Decide where an item belongs right now.
 function bucket(i, now) {
   const due = i.due ? Date.parse(i.due) : null;
@@ -213,13 +226,17 @@ function row(i, course, now, opts = {}) {
     notes.push(`${st.label}: ${st.due ? fmtShortTime.format(new Date(st.due)) : 'no date'} · ${plural(st.points, 'pt')}${st.done ? ' · done' : ''}`);
   }
   if (i.dueFrom) notes.push(`No date on this item in Canvas. Date taken from “${i.dueFrom}”.`);
+  if (i.found) notes.push(foundNote(i, now));
   if (i.unlockAt && Date.parse(i.unlockAt) > now) notes.push(`Opens ${fmtShortTime.format(new Date(i.unlockAt))}`);
   if (i.lockAt && due && Date.parse(i.lockAt) - due > HOUR && Date.parse(i.lockAt) > now) {
     notes.push(`Still accepted until ${fmtShortTime.format(new Date(i.lockAt))}`);
   }
 
   let when;
-  if (!due) {
+  if (!due && i.found) {
+    // A deadline the class stated elsewhere, already behind us: shown, but not as a date of Canvas.
+    when = h('div', { class: 'when' }, h('div', { class: 't' }, fmtShort.format(new Date(i.found.at))), h('div', { class: 'r' }, 'has passed'));
+  } else if (!due) {
     when = h('div', { class: 'when' }, h('div', { class: 'r' }, 'No date'));
   } else {
     const ms = due - now;
@@ -499,7 +516,7 @@ function viewTodo(m) {
   if (nodateShown.length) {
     out.push(h('section', {},
       h('h2', {}, 'No due date', h('span', { class: 'count' }, `${nodateShown.length} not submitted`)),
-      h('p', { class: 'hint' }, 'Graded or extra credit, not submitted yet, and the instructor never set a date in Canvas. Check the syllabus for these.'),
+      h('p', { class: 'hint' }, 'Graded or extra credit, not submitted yet, and the instructor never set a date in Canvas. Where the class states a deadline somewhere else, it is shown on the item. Check the syllabus for the rest.'),
       h('div', { class: 'list' }, nodateShown.map((i) => row(i, courseById.get(i.courseId), now)))));
   }
 

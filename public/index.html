@@ -516,6 +516,18 @@
   .todo { min-height: 96px; }
   .todo-summary { font-size: 16px; line-height: 1.5; max-width: 62ch; }
   .plain-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 68ch; }
+  /* What the rest of the class says about an assignment: each passage under where it is from. */
+  .found-list { display: grid; gap: 8px; margin-top: 10px; }
+  .found { background: var(--fill); border-radius: var(--r-m); padding: 10px 14px; }
+  .found-src { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+  .found-src a { display: inline-flex; align-items: center; gap: 4px; }
+  .found-src .ic { width: 12px; height: 12px; }
+  .found-quote { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; margin-top: 4px; max-width: 68ch; }
+  .found .linkish { font-size: 13px; margin-top: 4px; }
+  .found-links { margin-top: 12px; font-size: 14px; overflow-wrap: anywhere; }
+  .found-links .k { color: var(--text-2); font-size: 13px; }
+  .found-links ul { margin: 4px 0 0; padding-left: 18px; }
+  .found-links .meta { color: var(--text-2); font-size: 13px; }
   ol.steps { list-style: none; counter-reset: step; padding: 0; margin: 16px 0 0; display: grid; gap: 10px; max-width: 62ch; }
   ol.steps li { counter-increment: step; position: relative; padding-left: 36px; min-height: 24px; }
   ol.steps li::before {
@@ -837,6 +849,19 @@ function syncCounts(m) {
   if (view === 'updates') store.set('cm.updatesSeen', new Date(m.now).toISOString());
 }
 
+// For an item with no date in Canvas: the deadline its class states somewhere else (i.found, from
+// lib/connections.js), said in a sentence with where it is from.
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+function foundNote(i, now) {
+  const f = i.found;
+  if (!f) return null;
+  const say = (d) => (d.timed ? fmtShortTime : fmtShort).format(new Date(d.at));
+  const others = (f.others || []).map((o) => ` ${capital(o.where)} says ${say(o)}.`).join('');
+  return Date.parse(f.at) >= now
+    ? `No date on this item in Canvas. ${capital(f.where)} says ${say(f)}.${others}`
+    : `No date on this item in Canvas. ${capital(f.where)} gave ${say(f)} as the deadline, which has passed.${others}`;
+}
+
 // Decide where an item belongs right now.
 function bucket(i, now) {
   const due = i.due ? Date.parse(i.due) : null;
@@ -875,13 +900,17 @@ function row(i, course, now, opts = {}) {
     notes.push(`${st.label}: ${st.due ? fmtShortTime.format(new Date(st.due)) : 'no date'} · ${plural(st.points, 'pt')}${st.done ? ' · done' : ''}`);
   }
   if (i.dueFrom) notes.push(`No date on this item in Canvas. Date taken from “${i.dueFrom}”.`);
+  if (i.found) notes.push(foundNote(i, now));
   if (i.unlockAt && Date.parse(i.unlockAt) > now) notes.push(`Opens ${fmtShortTime.format(new Date(i.unlockAt))}`);
   if (i.lockAt && due && Date.parse(i.lockAt) - due > HOUR && Date.parse(i.lockAt) > now) {
     notes.push(`Still accepted until ${fmtShortTime.format(new Date(i.lockAt))}`);
   }
 
   let when;
-  if (!due) {
+  if (!due && i.found) {
+    // A deadline the class stated elsewhere, already behind us: shown, but not as a date of Canvas.
+    when = h('div', { class: 'when' }, h('div', { class: 't' }, fmtShort.format(new Date(i.found.at))), h('div', { class: 'r' }, 'has passed'));
+  } else if (!due) {
     when = h('div', { class: 'when' }, h('div', { class: 'r' }, 'No date'));
   } else {
     const ms = due - now;
@@ -1165,7 +1194,7 @@ function viewTodo(m) {
   if (nodateShown.length) {
     out.push(h('section', {},
       h('h2', {}, 'No due date', h('span', { class: 'count' }, `${nodateShown.length} not submitted`)),
-      h('p', { class: 'hint' }, 'Graded or extra credit, not submitted yet, and the instructor never set a date in Canvas. Check the syllabus for these.'),
+      h('p', { class: 'hint' }, 'Graded or extra credit, not submitted yet, and the instructor never set a date in Canvas. Where the class states a deadline somewhere else, it is shown on the item. Check the syllabus for the rest.'),
       h('div', { class: 'list' }, nodateShown.map((i) => row(i, courseById.get(i.courseId), now)))));
   }
 

@@ -151,6 +151,31 @@ The dashboard quotes the syllabus; it does not turn those lines into timeline it
 itself. An exam that exists only in the syllabus can be added with the **Add item** button
 in the top bar.
 
+## Details that live somewhere else in Canvas
+
+An assignment in Canvas is often an empty gradebook column, while the syllabus says what to
+do and an announcement from weeks ago gives the deadline and the form to fill in. Easel brings
+those together. For every assignment it looks through the class's syllabus, every announcement
+of the term, its pages, the text of its files, its modules and its calendar for passages that
+name the assignment, and takes from them the deadline they state and the links they point to.
+
+- **To Do:** an item with no date in Canvas gets the deadline the class states elsewhere. If it
+  is still ahead, the item is listed on that day; if it has passed, the item stays under "No due
+  date" and says so. Either way the row says where the date is from, and names any other place
+  that gives a different one (the syllabus says 8 pm, the announcement 5 pm).
+- **The assignment's panel:** "Found elsewhere in Canvas" quotes each passage under the place it
+  is from, with a link to it, and lists the links those passages point to. The summary of what
+  you need to do is written from these too, so an assignment that is empty in Canvas still gets one.
+- **The AI prompt and Ask Easel** get the same passages.
+
+This is name matching in plain code (`lib/connections.js`), not AI, and nothing is sent anywhere.
+"Exam 3" needs its 3; a name of several words needs the ones that tell it apart from the other
+assignments of the class; a date counts only when its own sentence names the assignment or
+nothing else is talked about around it. A date found this way is only used where Canvas has
+none, never in place of Canvas's own. Where two places disagree, the newest one is shown
+first and the other next to it. It can still pick up a passage that is about something else,
+or miss one worded very differently, which is why every passage is shown with its source.
+
 ## Assignment prompts and files
 
 Click an assignment row to open it. The panel first shows the assignment at a glance (due date,
@@ -163,9 +188,8 @@ for the current, full assignment and rubric. Use **Copy prompt** or **Download .
 The prompt includes instructions, all returned rubric criteria and ratings, due dates and
 discussion checkpoints, submission methods, allowed upload formats, attempts, peer review,
 and group-work settings, plus the text of linked Canvas pages. It does not repeat the whole
-syllabus: only the syllabus lines that name the assignment or its grade category and the course
-rules on late work, AI use and citation are included, along with announcements that mention
-the assignment. The full syllabus and every recent announcement stay in `course-context.md`
+syllabus: only what the class says about this assignment elsewhere (see above) and the course
+rules on late work, AI use and citation are included. The full syllabus and every recent announcement stay in `course-context.md`
 in the ZIP. It instructs the AI to inspect attachments, complete supplied
 templates in their original format, check each rubric criterion, and ask for missing personal
 facts or required materials instead of inventing them. Building the prompt makes no AI request;
@@ -207,8 +231,8 @@ Two places show a short summary written by Claude: each announcement on the Upda
 text in Canvas.
 
 They are written by the same Claude CLI as the chat below (Haiku by default), started with no
-tools at all in an empty folder: it is handed the announcement or the assignment's instructions
-and rubric, and can only answer. A summary is written the first time it is needed (a few seconds) and kept in
+tools at all in an empty folder: it is handed the announcement, or the assignment's instructions and
+rubric with what the class says about it elsewhere, and can only answer. A summary is written the first time it is needed (a few seconds) and kept in
 `data/summaries.json`, so it is only written again when the text in Canvas changes. Without
 the CLI, announcements show their date lines and assignments show the instructions as they are.
 Summaries can miss or misstate a detail; the Canvas page is the source.
