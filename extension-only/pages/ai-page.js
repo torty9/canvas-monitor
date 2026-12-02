@@ -6,10 +6,13 @@
 // If Claude Code is signed out, the student signs in from here: the helper has Claude Code
 // open Claude's own sign-in page. Without it Easel works as it does when AI is off; nothing
 // here asks for a key or a password.
+// On a computer where all of it is already there (the helper, Claude Code, signed in) there is
+// nothing to connect, and the page is one switch: AI on or off. Off until the student moves it.
 (() => {
   const app = document.getElementById('app');
   let status = null;
   let busy = null; // which button is working
+  let wanted = false; // where the switch was just moved to, shown until the background script has answered
 
   function h(tag, attrs, ...kids) {
     const el = document.createElement(tag);
@@ -37,6 +40,8 @@
     }
     busy = null;
     render();
+    // The page was drawn again, so the switch that was just moved is a new one: the keyboard stays on it.
+    if (button === 'switch' && document.getElementById('switch')) document.getElementById('switch').focus();
     watchFor(10);
   }
 
@@ -129,7 +134,9 @@
   function claudeCodeCard() {
     const cc = status.claudeCode || { installed: false, claude: false };
     const tried = status.tried;
-    const kids = [h('h1', {}, 'Connect Claude')];
+    // Nothing left to set up: the card is the switch.
+    const ready = cc.installed && cc.claude && !status.signingIn && cc.signedIn !== false;
+    const kids = [h('h1', {}, ready ? 'Easel’s AI' : 'Connect Claude')];
     const again = () => h('button', { class: 'btn', type: 'submit', id: 'again', disabled: Boolean(busy) }, busy === 'again' ? 'Checking…' : 'Check again');
     const checkAgain = (...more) => h('form', { onsubmit: (e) => { e.preventDefault(); ask({ type: 'ai-status' }, 'again'); } }, again(), more);
     if (!cc.installed && !status.on) {
@@ -140,7 +147,7 @@
           h('form', { onsubmit: (e) => {
             e.preventDefault();
             copy(); // in answer to the click, which is when a browser allows copying
-            // Connecting is the yes to AI: it is on from here, and "Turn AI off" takes it back.
+            // Connecting is the yes to AI: it is on from here, and "Not now" or the switch takes it back.
             ask({ type: 'ai-set', on: true }, 'connect');
           } },
             h('button', { class: 'btn primary big', type: 'submit', id: 'connect', disabled: Boolean(busy) }, 'Connect Claude')),
@@ -180,14 +187,19 @@
           h('button', { class: 'btn primary', type: 'submit', id: 'sign-in', disabled: Boolean(busy) }, busy === 'sign-in' ? 'Opening Claude…' : 'Sign in with Claude')),
         status.signIn && !status.signIn.ok && h('p', { class: 'why', role: 'alert', id: 'sign-in-why' }, status.signIn.error));
     } else {
+      // Everything is there, so there is nothing to connect: one switch, off until the student moves it.
+      const on = busy === 'switch' ? wanted : Boolean(status.on);
+      const plan = cc.plan ? ` (${cc.plan.charAt(0).toUpperCase()}${cc.plan.slice(1)} plan, no API key needed)` : '';
       kids.push(
-        checks(cc),
-        h('p', { id: 'cc-state' }, cc.signedIn ? 'Connected. Claude Code is signed in to your Claude account.' : 'Connected. Easel found Claude Code on this computer.'),
-        h('p', { id: 'ai-switch' }, status.on
-          ? 'AI is on: Easel asks Claude Code for summaries, for how a syllabus builds the grade, and for answers in Ask Easel. Each of these counts against your Claude plan, like anything else you ask Claude Code.'
-          : 'AI is off: Easel asks Claude Code for nothing. Turn it on and the dashboard writes summaries, reads how each syllabus builds the grade, and switches Ask Easel on. Each of these counts against your Claude plan.'),
-        h('form', { onsubmit: (e) => { e.preventDefault(); ask({ type: 'ai-set', on: !status.on }, 'switch'); } },
-          h('button', { class: status.on ? 'btn' : 'btn primary', type: 'submit', id: 'switch', disabled: Boolean(busy) }, status.on ? 'Turn AI off' : 'Turn AI on')),
+        h('label', { class: 'switch', id: 'ai-switch' },
+          h('input', { type: 'checkbox', role: 'switch', id: 'switch', checked: on, disabled: Boolean(busy),
+            onchange: (e) => { wanted = e.target.checked; ask({ type: 'ai-set', on: wanted }, 'switch'); } }),
+          h('span', { class: 'track', 'aria-hidden': 'true' }),
+          h('span', { id: 'switch-text' }, on ? 'AI is on' : 'AI is off')),
+        h('p', { id: 'ai-what' }, on
+          ? 'Easel asks Claude Code for summaries, for how a syllabus builds the grade, and for answers in Ask Easel. Each of these counts against your Claude plan, like anything else you ask Claude Code.'
+          : 'Easel asks Claude Code for nothing. Switch it on and the dashboard writes summaries, reads how each syllabus builds the grade, and switches Ask Easel on. Each of these counts against your Claude plan.'),
+        h('p', { id: 'cc-state' }, cc.signedIn ? `Claude Code is on this computer and signed in to your Claude account${plan}.` : 'Easel found Claude Code on this computer.'),
         h('p', {}, 'It is started with no tools for summaries, and for questions it may only read the copy of your Canvas data that Easel hands it. It cannot change Canvas or anything on this computer.'),
         h('form', { onsubmit: (e) => { e.preventDefault(); ask({ type: 'ai-try' }, 'try'); } },
           h('button', { class: 'btn', type: 'submit', id: 'try', disabled: Boolean(busy) }, busy === 'try' ? 'Asking Claude Code…' : 'Try it on a made-up announcement')),
@@ -205,7 +217,7 @@
     const on = found && Boolean(status.on);
     app.replaceChildren(
       h('div', { class: 'hero' },
-        h('p', { class: 'hero-title', id: 'state' }, on ? 'AI is on' : found ? 'AI is off, and ready to be turned on' : 'AI is off'),
+        h('p', { class: 'hero-title', id: 'state' }, on ? 'AI is on' : found ? 'AI is off, and ready to be switched on' : 'AI is off'),
         h('p', { class: 'hero-sub' }, 'Easel works without it. With it, Easel can also write short summaries of announcements and assignments, read how a syllabus says the grade is built, and answer questions about your classes. ',
           'It runs on Claude Code on this computer and nothing else: the text being summarized or asked about (announcements, assignment instructions, syllabus text, and for questions your grades and due dates) is handed to Claude Code, which sends it to Anthropic under your own Claude account, as it does with anything you ask it. Easel itself sends nothing anywhere, and nothing is handed over while AI is off.')),
       claudeCodeCard(),

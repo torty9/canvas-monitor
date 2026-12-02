@@ -466,7 +466,9 @@ to. `host/ai-host.js` on this branch is that program for Easel.
   a Copy button, lists the four things AI needs with a mark by each one that is there, and
   checks by itself every few seconds while the student is in Terminal, so there is nothing
   to reload. Pressing "Connect Claude" is the yes to AI: it is on from then, and "Not
-  now" or "Turn AI off" takes it back.
+  now" or the switch takes it back. Where the helper, Claude Code and the sign-in are all
+  there already, the page is one switch, AI on or off (2026-12-02); it is off until the
+  student moves it, since finding the helper is not a yes.
   Tried: the script in a made-up home folder, with stand-ins for nodejs.org, Anthropic's
   installer and Claude Code (`test/extension-only-connect.test.js`), and the page with the
   real script in Chrome for Testing. Not tried: the real downloads, a browser other than

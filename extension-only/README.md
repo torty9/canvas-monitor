@@ -57,8 +57,12 @@ finds nothing to download.** Mac and Linux; on Windows the page still shows the 
 command, `node scripts/install-ai-helper.js --id <id>`, run in the Easel folder.
 
 From then on the dashboard asks Claude Code, on your own Claude plan, for the same things
-the current Easel asks it for. "Turn AI off" stops that at once. The page's "Try it"
-button is one small real run.
+the current Easel asks it for. The switch on that page stops that at once. The page's
+"Try it" button is one small real run.
+
+On a computer where the helper and Claude Code are already there and signed in, there is
+nothing to connect: "AI settings" shows one switch, AI on or off. It is off until the
+student moves it; finding the helper does not turn AI on.
 
 Not yet: reading a class's modules and files for Ask Easel (it answers from assignments,
 grades, announcements and syllabi), and the log of what AI has used.
