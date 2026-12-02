@@ -496,7 +496,8 @@
   @keyframes sheet-in { from { opacity: 0; transform: translateY(14px) scale(.98); } }
   @keyframes fade-in { from { opacity: 0; } }
   .sheet-head { display: flex; align-items: flex-start; gap: 16px; padding: 20px 20px 16px 24px; border-bottom: 1px solid var(--sep); flex: none; }
-  .sheet-head .spacer { min-width: 0; }
+  .sheet-head .spacer { min-width: 0; flex: 1; }
+  .sheet-head .open { flex: none; min-height: 36px; padding: 0 16px; font-size: 14px; }
   .sheet-head h2 { font-size: 22px; overflow-wrap: anywhere; }
   .sheet-head h2:focus { outline: none; }
   .sheet-body { padding: 20px 24px 24px; overflow-y: auto; overscroll-behavior: contain; }
@@ -700,11 +701,13 @@
     .title .badge { display: flex; width: fit-content; max-width: 100%; margin: 3px 0 0; }
     .wi-rows li { grid-template-columns: minmax(0, 1fr) auto; }
     .wi-rows .k { grid-column: 1 / -1; }
+    .sheet-head { flex-wrap: wrap; row-gap: 12px; }
+    .sheet-head .open { order: 3; flex: 1 1 100%; }
     .sheet-foot { flex-wrap: nowrap; padding: 12px 16px; }
     .sheet-foot .btn { flex: 1 1 0; min-width: 0; padding: 0 10px; white-space: nowrap; }
   }
   @media (pointer: coarse) {
-    .seg button, .btn, .btn.small, .chip, .tabs button, .pick, .sheet-actions .btn, .sheet-foot .btn, .form-actions .btn, .tour-foot .btn { min-height: 44px; }
+    .seg button, .btn, .btn.small, .chip, .tabs button, .pick, .sheet-actions .btn, .sheet-head .open, .sheet-foot .btn, .form-actions .btn, .tour-foot .btn { min-height: 44px; }
     .need .other input { height: 44px; }
     .btn.icon, .chat-form .send { width: 44px; }
   }

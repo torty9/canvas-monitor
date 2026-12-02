@@ -294,13 +294,15 @@ async function openAssignment(item, course) {
   const dialog = h('dialog', { class: 'sheet', 'aria-labelledby': titleId },
     h('div', { class: 'sheet-head' },
       h('div', { class: 'spacer' }, h('div', { class: 'meta' }, meta), title),
+      // The way to Canvas is at the top, in view the moment the sheet opens.
+      item.url ? h('a', { class: 'btn primary open', href: item.url, target: '_blank', rel: 'noopener' }, 'Open in Canvas', icon('out')) : null,
       h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Close', title: 'Close', onclick: () => dialog.close() }, icon('x'))),
     h('div', { class: 'sheet-body' },
       facts,
       h('h3', {}, 'What you need to do'), todo,
       elsewhere,
       h('div', { class: 'more-parts' }, moreBox, whatIfBox, promptBox)),
-    h('div', { class: 'sheet-foot' }, markBtn, item.url ? h('a', { class: 'btn primary', href: item.url, target: '_blank', rel: 'noopener' }, 'Open in Canvas', icon('out')) : null));
+    markBtn ? h('div', { class: 'sheet-foot' }, markBtn) : null);
   dialog.addEventListener('close', () => {
     dialog.remove();
     // Back to the row this came from. The page may have drawn itself again meanwhile, so the row is found by the item's id.

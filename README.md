@@ -62,7 +62,7 @@ to undo. Optional and 0-point items wait under "Not shown above", each with the 
 
 **The assignment sheet** opens when you click a row. It says what you need to do, shows
 details that live elsewhere in Canvas, and works out what a score would do to your grade.
-**Open in Canvas** and **Mark done** sit in its footer.
+**Open in Canvas** is at the top of the sheet and **Mark done** in its footer.
 
 **Classes** has a card per class. It shows the grade Canvas reports and, with AI on, the one
 Easel calculates from the syllabus. A sentence under them says what you need to average on
