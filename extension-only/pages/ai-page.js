@@ -1,6 +1,11 @@
-// The settings screen for AI. Off until the student sets up the one thing it runs on:
+// The settings screen for AI. Off until the student connects the one thing it runs on:
 // Claude Code on this computer, on their own Claude account, reached through the helper.
-// Without it Easel works as it does when AI is off; nothing here asks for a key.
+// Connecting is one button, "Connect Claude": it copies one line and turns AI on. The student
+// pastes the line into Terminal (it installs the helper, and Claude Code if it is missing,
+// and opens Claude's sign-in if needed); the page watches for the rest itself.
+// If Claude Code is signed out, the student signs in from here: the helper has Claude Code
+// open Claude's own sign-in page. Without it Easel works as it does when AI is off; nothing
+// here asks for a key or a password.
 (() => {
   const app = document.getElementById('app');
   let status = null;
@@ -14,7 +19,7 @@
       else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
       else el.setAttribute(k, v === true ? '' : v);
     }
-    for (const kid of kids.flat()) {
+    for (const kid of kids.flat(Infinity)) {
       if (kid == null || kid === false) continue;
       el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
     }
@@ -32,42 +37,152 @@
     }
     busy = null;
     render();
+    watchFor(10);
+  }
+
+  // While the student is busy somewhere else (pasting the line into Terminal, or on Claude's
+  // sign-in page), ask the background script now and then how far things are, so this page
+  // carries on without a button. It gives up after a while: a tab left open should not keep
+  // asking for ever, and "Check again" is still there.
+  let watching = null;
+  let watchUntil = 0;
+  const waiting = () => {
+    const cc = status && status.claudeCode;
+    if (!cc) return false;
+    // Before "Connect Claude" has been pressed there is nothing to wait for.
+    return Boolean(status.signingIn) || (status.on && !cc.installed) || (cc.installed && (!cc.claude || cc.signedIn === false));
+  };
+  function watchFor(minutes) {
+    watchUntil = Date.now() + minutes * 60000;
+    watch();
+  }
+  function watch() {
+    clearTimeout(watching);
+    watching = null;
+    if (!waiting() || Date.now() > watchUntil) return;
+    watching = setTimeout(async () => {
+      const before = JSON.stringify(status);
+      try {
+        status = (await chrome.runtime.sendMessage({ type: 'ai-status' })) || status;
+      } catch {
+        /* the next round asks again */
+      }
+      // Drawn again only when something changed, so a line being selected stays selected.
+      if (!busy && JSON.stringify(status) !== before) render();
+      watch();
+    }, status.signingIn ? 1500 : 3000);
+  }
+
+  // The three things AI needs, each with whether it is there: the same list a student would
+  // otherwise have to work out from an error.
+  function checks(cc) {
+    const known = typeof cc.signedIn === 'boolean';
+    const rows = [
+      ['Easel’s helper is on this computer', cc.installed],
+      ['Claude Code is installed', cc.claude],
+      ['Signed in to Claude', cc.claude && (known ? cc.signedIn : null), cc.plan ? `${cc.plan.charAt(0).toUpperCase()}${cc.plan.slice(1)} plan, no API key needed` : ''],
+    ];
+    return h('ul', { class: 'checks', id: 'checks' }, rows.map(([label, ok, note]) =>
+      h('li', { class: ok ? 'ok' : ok === null ? 'unknown' : 'todo' },
+        h('span', { class: 'mark', 'aria-hidden': 'true' }, ok ? '✓' : ok === null ? '?' : '○'),
+        h('span', {}, label, h('span', { class: 'sr' }, ok ? ': yes' : ok === null ? ': not checked' : ': not yet'), note ? h('span', { class: 'note' }, ` (${note})`) : null))));
+  }
+
+  const INTRO = 'Easel uses Claude Code on this computer, signed in to your own Claude account. There is no API key, and Easel never sees your password: you sign in on Claude’s own page. Many universities give students a Claude account. Nothing extra is billed by Easel.';
+
+  // The one line that sets everything up (helper/connect.sh in Easel's repository, served from
+  // the project's web pages). It ends with this extension's id, so the helper answers Easel only.
+  // A browser lets no extension install or start a program, so this one step is the student's.
+  const CONNECT = 'https://torty9.github.io/canvas-monitor/connect.sh';
+  const LINE = `curl -fsSL ${CONNECT} | bash -s -- ${chrome.runtime.id}`;
+  const SYSTEM = /CrOS/.test(navigator.userAgent) ? 'chromebook' : /Win/i.test(navigator.platform) ? 'windows' : /Mac/i.test(navigator.platform) ? 'mac' : 'linux';
+  const HAS_LINE = SYSTEM === 'mac' || SYSTEM === 'linux';
+  let copied = null; // true just after the line was copied, false when the browser would not copy it
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(LINE);
+      copied = true;
+    } catch {
+      copied = false;
+    }
+    if (!busy) render();
+    // Not allowed to copy: select the line, so one keystroke copies it.
+    if (copied === false && document.getElementById('connect-line')) getSelection().selectAllChildren(document.getElementById('connect-line'));
+  }
+  const lineBox = () => h('div', { class: 'cmd' },
+    h('code', { id: 'connect-line' }, LINE),
+    h('button', { class: 'btn', type: 'button', id: 'copy', onclick: copy }, copied ? 'Copied' : 'Copy'));
+  // What is left to do, in Terminal.
+  function inTerminal() {
+    return h('ol', { class: 'steps' },
+      h('li', {}, SYSTEM === 'mac' ? 'Open Terminal: press ⌘ and Space, type Terminal, press Return.' : 'Open a terminal.'),
+      h('li', {}, h('p', {}, SYSTEM === 'mac' ? 'Paste with ⌘V and press Return.' : 'Paste with Ctrl+Shift+V and press Return.'), lineBox()));
+  }
+  // A computer the line is not for.
+  function noLine() {
+    if (SYSTEM === 'chromebook') return [h('p', { id: 'no-system' }, 'A Chromebook cannot run Claude Code, so Easel’s AI is not available on it. Everything else in Easel works here.')];
+    return [
+      h('p', { id: 'no-system' }, 'The one-step setup is for Mac and Linux so far. On Windows, with Node and Claude Code installed, run this in the Easel folder, then press the button:'),
+      h('p', {}, h('code', {}, `node scripts/install-ai-helper.js --id ${chrome.runtime.id}`))];
   }
 
   function claudeCodeCard() {
-    const cc = status.claudeCode || { allowed: false, installed: false, claude: false };
+    const cc = status.claudeCode || { installed: false, claude: false };
     const tried = status.tried;
-    const kids = [h('h1', {}, 'Claude Code on this computer')];
-    if (!cc.allowed) {
-      kids.push(
-        h('p', {}, 'If you have Claude Code, Easel can use it for summaries and questions, on the Claude account you are already signed in to there. Many universities give students one. Nothing extra is billed by Easel.'),
-        h('p', {}, 'Easel reaches Claude Code through a small helper program on this computer. Chrome asks you first whether Easel may talk to such a program; until you say yes, Easel cannot even look for it.'),
-        h('form', { onsubmit: async (e) => {
-          e.preventDefault();
-          // Chrome only asks in answer to a click, which this is.
-          const granted = await chrome.permissions.request({ permissions: ['nativeMessaging'] }).catch(() => false);
-          if (granted) ask({ type: 'ai-status' }, 'allow');
-          else { status = { ...status, ok: false, error: 'Chrome did not allow it, so nothing was looked for. Press the button again to allow it.' }; render(); }
-        } },
-          h('button', { class: 'btn primary', type: 'submit', id: 'allow', disabled: Boolean(busy) }, 'Look for Claude Code')),
-        h('p', { id: 'cc-state' }, 'Easel has not looked for Claude Code on this computer.'));
-    } else if (cc.restart) {
-      kids.push(
-        h('p', { id: 'cc-state' }, 'Chrome has allowed it. Easel has to start again once before it can use it.'),
-        h('form', { onsubmit: (e) => { e.preventDefault(); chrome.runtime.reload(); } },
-          h('button', { class: 'btn primary', type: 'submit', id: 'restart' }, 'Restart Easel')),
-        h('p', {}, 'This closes Easel’s tabs. Open it again from the toolbar button; nothing you have is lost.'));
+    const kids = [h('h1', {}, 'Connect Claude')];
+    const again = () => h('button', { class: 'btn', type: 'submit', id: 'again', disabled: Boolean(busy) }, busy === 'again' ? 'Checking…' : 'Check again');
+    const checkAgain = (...more) => h('form', { onsubmit: (e) => { e.preventDefault(); ask({ type: 'ai-status' }, 'again'); } }, again(), more);
+    if (!cc.installed && !status.on) {
+      // The start: one button. It copies the line and is the yes to AI.
+      kids.push(h('p', {}, INTRO));
+      if (HAS_LINE) {
+        kids.push(
+          h('form', { onsubmit: (e) => {
+            e.preventDefault();
+            copy(); // in answer to the click, which is when a browser allows copying
+            // Connecting is the yes to AI: it is on from here, and "Turn AI off" takes it back.
+            ask({ type: 'ai-set', on: true }, 'connect');
+          } },
+            h('button', { class: 'btn primary big', type: 'submit', id: 'connect', disabled: Boolean(busy) }, 'Connect Claude')),
+          h('p', { class: 'fine' }, 'This copies one line for you to paste into Terminal, and turns Easel’s AI on. The line sets up Easel’s small helper on this computer and, if it is missing, Claude Code. Nothing needs the computer’s password.'));
+      } else {
+        kids.push(noLine(), SYSTEM === 'windows' ? checkAgain() : null);
+      }
+      kids.push(h('p', { id: 'cc-state' }, 'Not connected.'));
     } else if (!cc.installed) {
       kids.push(
-        h('p', {}, 'If you have Claude Code, Easel can use it for summaries and questions, on the Claude account you are already signed in to there. Many universities give students one. Nothing extra is billed by Easel.'),
-        h('p', {}, 'A Chrome extension cannot start a program by itself, so this needs a small helper, set up once. The helper only answers the extensions it was set up for, so the command names this one. In the Easel folder, run:'),
-        h('p', {}, h('code', {}, `node scripts/install-ai-helper.js --id ${chrome.runtime.id}`)),
-        h('p', { id: 'cc-state' }, 'The helper is not set up on this computer.'));
+        checks(cc),
+        h('p', { id: 'cc-state' }, !HAS_LINE ? 'Easel’s helper is not on this computer yet.' : copied ? 'The line is copied. Two things left, both in Terminal:' : 'Two things left, both in Terminal:'),
+        HAS_LINE ? [inTerminal(), h('p', { id: 'waiting' }, 'This page finishes by itself. If Claude Code is not signed in, Claude’s sign-in page opens in your browser on the way.')] : noLine(),
+        h('form', { onsubmit: (e) => { e.preventDefault(); ask({ type: 'ai-status' }, 'again'); } },
+          again(),
+          h('button', { class: 'btn', type: 'button', id: 'not-now', disabled: Boolean(busy), onclick: () => ask({ type: 'ai-set', on: false }, 'not-now') }, 'Not now')));
     } else if (!cc.claude) {
-      kids.push(h('p', { id: 'cc-state' }, 'The helper is set up, but it did not find Claude Code. Install Claude Code, run “claude” once in a terminal to sign in, then reload this page.'));
+      kids.push(
+        checks(cc),
+        h('p', { id: 'cc-state' }, 'Claude Code is not on this computer yet.'),
+        HAS_LINE
+          ? [h('p', {}, 'The line installs it. Run it once more:'), lineBox(), h('p', { id: 'waiting' }, 'This page finishes by itself.')]
+          : h('p', {}, h('a', { href: 'https://claude.com/claude-code', target: '_blank', rel: 'noopener' }, 'Install Claude Code'), ', then press the button.'),
+        checkAgain());
+    } else if (status.signingIn) {
+      kids.push(
+        checks(cc),
+        h('p', { id: 'cc-state' }, 'Claude’s sign-in page has opened in your browser. Sign in there with your Claude account; this page carries on by itself when you are done.'),
+        h('form', { onsubmit: (e) => { e.preventDefault(); ask({ type: 'ai-sign-in', stop: true }, 'stop'); } },
+          h('button', { class: 'btn', type: 'submit', id: 'stop-sign-in', disabled: Boolean(busy) }, 'Cancel')));
+    } else if (cc.signedIn === false) {
+      kids.push(
+        checks(cc),
+        h('p', { id: 'cc-state' }, 'Claude Code is on this computer, but it is not signed in.'),
+        h('p', {}, 'Sign in with the Claude account you want Easel to use, your school’s if it gave you one. The page that opens is Claude’s own, and Claude Code keeps the sign-in; Easel is only told that it worked.'),
+        h('form', { onsubmit: (e) => { e.preventDefault(); ask({ type: 'ai-sign-in' }, 'sign-in'); } },
+          h('button', { class: 'btn primary', type: 'submit', id: 'sign-in', disabled: Boolean(busy) }, busy === 'sign-in' ? 'Opening Claude…' : 'Sign in with Claude')),
+        status.signIn && !status.signIn.ok && h('p', { class: 'why', role: 'alert', id: 'sign-in-why' }, status.signIn.error));
     } else {
       kids.push(
-        h('p', { id: 'cc-state' }, 'The helper is set up and found Claude Code.'),
+        checks(cc),
+        h('p', { id: 'cc-state' }, cc.signedIn ? 'Connected. Claude Code is signed in to your Claude account.' : 'Connected. Easel found Claude Code on this computer.'),
         h('p', { id: 'ai-switch' }, status.on
           ? 'AI is on: Easel asks Claude Code for summaries, for how a syllabus builds the grade, and for answers in Ask Easel. Each of these counts against your Claude plan, like anything else you ask Claude Code.'
           : 'AI is off: Easel asks Claude Code for nothing. Turn it on and the dashboard writes summaries, reads how each syllabus builds the grade, and switches Ask Easel on. Each of these counts against your Claude plan.'),
@@ -86,7 +201,7 @@
   function render() {
     if (!status) return app.replaceChildren(h('div', { class: 'card' }, h('p', {}, 'Loading…')));
     const models = status.models || {};
-    const found = Boolean(status.claudeCode && status.claudeCode.claude);
+    const found = Boolean(status.claudeCode && status.claudeCode.claude && status.claudeCode.signedIn !== false);
     const on = found && Boolean(status.on);
     app.replaceChildren(
       h('div', { class: 'hero' },

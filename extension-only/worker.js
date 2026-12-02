@@ -5,7 +5,8 @@
 //   sync                  read the classes now, and keep what was read
 //   read-syllabi          read the syllabi that are due (new classes, and a daily re-check)
 //   assignment-materials  gather one assignment's full instructions and linked files
-//   ai-status, ai-try     is Claude Code there (through the helper), and one trial run
+//   ai-status, ai-try     is Claude Code there and signed in (through the helper), and one trial run
+//   ai-sign-in            have Claude Code open its own sign-in page in the browser, or stop waiting for it
 //   ai-set                turn AI on or off for Easel
 //   api                   a question of the dashboard that Claude Code has to answer:
 //                         a class's grading scheme, announcement summaries, an assignment's summary
@@ -15,7 +16,7 @@
 // time: there is no timer here. Loaded by background.js after the files it uses.
 (function (root) {
 const DASHBOARD_PAGE = 'pages/dashboard.html';
-const AI_HELPER = 'com.easel.ai'; // registered by scripts/install-ai-helper.js --id <this extension's id>
+const AI_HELPER = 'com.easel.ai'; // registered by the line on the AI settings page (helper/connect.sh), or scripts/install-ai-helper.js
 // The names the helper understands. It never runs the largest model, whatever is asked for.
 const AI_HELPER_MODELS = { summary: 'haiku', grades: 'sonnet', chat: 'sonnet' };
 
@@ -103,22 +104,24 @@ async function assignmentMaterials(courseId, assignmentId) {
 // It runs on the student's own Claude account, and the helper decides what the CLI may do,
 // not this script. The extension itself sends nothing to anyone and keeps no key.
 
-// Talking to a helper program is a permission Chrome asks the student for, on the AI settings
-// page, when they want AI; Easel does not have it from the start.
-//   allowed    the student has given it
-//   restart    given, but Chrome has not handed this running script the means yet: Easel has to
-//              be started again once (the settings page offers that)
+// Easel may talk to its helper from the start (the "nativeMessaging" permission), so that
+// connecting Claude is one step for the student and not three. Having the permission starts
+// nothing: there is no helper until the student sets it up, and nothing is asked of Claude
+// Code until they have turned AI on.
 //   installed  the helper is registered with Chrome      claude  and it finds Claude Code
+//   signedIn   Claude Code says it is signed in to a Claude account (absent when the helper or
+//              the CLI is too old to say)                plan    the name of that account's plan
 // Asking costs nothing.
+const signInOf = (answer) => {
+  if (!answer || !answer.claude || typeof answer.signedIn !== 'boolean') return {};
+  return { signedIn: answer.signedIn, ...(answer.signedIn && typeof answer.plan === 'string' && answer.plan ? { plan: answer.plan.slice(0, 30) } : {}) };
+};
 async function helperStatus() {
-  const allowed = await chrome.permissions.contains({ permissions: ['nativeMessaging'] }).catch(() => false);
-  if (!allowed) return { allowed: false, installed: false, claude: false };
-  if (typeof chrome.runtime.sendNativeMessage !== 'function') return { allowed: true, restart: true, installed: false, claude: false };
   try {
     const answer = await chrome.runtime.sendNativeMessage(AI_HELPER, { id: 'status', cmd: 'status' });
-    return { allowed: true, installed: Boolean(answer && answer.ok), claude: Boolean(answer && answer.claude) };
+    return { installed: Boolean(answer && answer.ok), claude: Boolean(answer && answer.claude), ...signInOf(answer) };
   } catch {
-    return { allowed: true, installed: false, claude: false };
+    return { installed: false, claude: false };
   }
 }
 
@@ -144,17 +147,69 @@ async function helperTry() {
 const aiSwitch = async () => Boolean(((await easelStorage().kept.get('ai')) || {}).on);
 
 async function aiStatus(extra = {}) {
-  lastHelper = { at: Date.now(), status: await helperStatus() };
-  return { claudeCode: lastHelper.status, on: await aiSwitch(), models: AI_HELPER_MODELS, ...extra };
+  // While a sign-in is open the helper is busy with it, and what it said just before still holds.
+  if (!signingIn) lastHelper = { at: Date.now(), status: await helperStatus() };
+  return { claudeCode: lastHelper.status, on: await aiSwitch(), models: AI_HELPER_MODELS,
+    ...(signingIn ? { signingIn: true } : {}), ...(signInFailed && !signingIn && lastHelper.status.signedIn === false ? { signIn: { ok: false, error: signInFailed } } : {}), ...extra };
+}
+
+// Signing in to Claude is Claude Code's own doing. Easel asks the helper to start it; Claude
+// Code opens Claude's sign-in page in the browser and keeps the result itself. Easel never
+// sees a password or a token: the helper answers "signed in" or "not", and that is all.
+// The connection stays open while the student is on that page, which also keeps this script
+// running; closing it (the Cancel button) makes the helper stop the sign-in.
+let signingIn = null; // the helper's port, while a sign-in is open
+let signInFailed = ''; // why the last one did not finish, until the next one starts
+function startSignIn() {
+  if (signingIn) return;
+  signInFailed = '';
+  let port;
+  try {
+    port = chrome.runtime.connectNative(AI_HELPER);
+  } catch {
+    signInFailed = 'The helper did not answer. Run the install command again, then reload this page.';
+    return;
+  }
+  signingIn = port;
+  const over = (why) => {
+    if (signingIn !== port) return;
+    signingIn = null;
+    signInFailed = why;
+    lastHelper.at = 0;
+    try { port.disconnect(); } catch { /* already gone */ }
+  };
+  port.onMessage.addListener((answer) => {
+    if (!answer || answer.id !== 'login' || !('ok' in answer)) return;
+    over(answer.ok ? '' : String(answer.error || 'The sign-in was not finished. Press the button to try again.').slice(0, 400));
+  });
+  port.onDisconnect.addListener(() => over('The helper stopped before the sign-in was finished. Press the button to try again.'));
+  port.postMessage({ id: 'login', cmd: 'login' });
+}
+function stopSignIn() {
+  const port = signingIn;
+  if (!port) return;
+  signingIn = null;
+  lastHelper.at = 0;
+  try { port.disconnect(); } catch { /* already gone */ }
+}
+// Asked for by a click on the settings page, and only when Claude Code is there and signed out.
+async function aiSignIn(stop) {
+  if (stop) stopSignIn();
+  else if (!signingIn) {
+    const now = await helperStatus();
+    lastHelper = { at: Date.now(), status: now };
+    if (now.claude && now.signedIn === false) startSignIn();
+  }
+  return aiStatus();
 }
 
 // Whether a question may go to Claude Code right now. Asking the helper starts it, so its
 // answer is trusted for a minute.
-let lastHelper = { at: 0, status: { allowed: false, installed: false, claude: false } };
+let lastHelper = { at: 0, status: { installed: false, claude: false } };
 async function aiReady() {
   if (!(await aiSwitch())) return false;
   if (Date.now() - lastHelper.at > 60000) lastHelper = { at: Date.now(), status: await helperStatus() };
-  return lastHelper.status.claude;
+  return lastHelper.status.claude && lastHelper.status.signedIn !== false;
 }
 
 // One text in, one JSON object out. The helper runs the CLI with no tools at all, in an empty
@@ -245,6 +300,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     answer = assignmentMaterials(msg.courseId, msg.assignmentId);
   } else if (msg.type === 'ai-status') answer = aiStatus();
   else if (msg.type === 'ai-try') answer = helperTry().then((tried) => aiStatus({ tried }));
+  else if (msg.type === 'ai-sign-in') answer = aiSignIn(msg.stop === true);
   else if (msg.type === 'ai-set') answer = easelStorage().kept.set('ai', { on: msg.on === true }).then(() => aiStatus());
   else if (msg.type === 'api') {
     // Only the three questions Claude Code answers; everything else the page answers from storage itself.

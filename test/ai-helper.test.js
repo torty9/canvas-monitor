@@ -24,6 +24,25 @@ fs.writeFileSync(fakeCli, `#!/usr/bin/env node
 const fs = require('fs');
 const args = process.argv.slice(2);
 const flag = (name) => args[args.indexOf(name) + 1];
+// "claude auth ...": the sign-in is a file that says "in" or "out". Without one this is an
+// older CLI that has no such command.
+if (args[0] === 'auth') {
+  const file = process.env.FAKE_AUTH;
+  if (!file) { console.error("error: unknown command 'auth'"); process.exit(1); }
+  const signedIn = () => fs.readFileSync(file, 'utf8').trim() === 'in';
+  if (args[1] === 'status') {
+    console.log(JSON.stringify(signedIn() ? { loggedIn: true, authMethod: 'claude.ai', email: 'student@example.edu', orgName: 'Example University', subscriptionType: 'max' } : { loggedIn: false, authMethod: 'none' }));
+    process.exit(signedIn() ? 0 : 1);
+  }
+  if (args[1] === 'login') {
+    fs.appendFileSync(file + '.log', JSON.stringify({ args, cwd: process.cwd(), folder: fs.readdirSync('.'), session: process.env.CLAUDE_CODE_ENTRYPOINT || null }) + '\\n');
+    console.log('Opening browser to sign in…');
+    // The student finishes in the browser a moment later, or never does.
+    if (process.env.FAKE_LOGIN === 'finish') setTimeout(() => { fs.writeFileSync(file, 'in'); process.exit(0); }, 150);
+    else setTimeout(() => {}, 60000);
+  } else process.exit(1);
+  return;
+}
 let input = '';
 process.stdin.on('data', (d) => (input += d));
 process.stdin.on('end', () => {
@@ -82,9 +101,54 @@ function helper(env = {}) {
 
 test('helper: says whether Claude Code is there, and stops when Chrome lets go', async () => {
   const h = helper();
-  assert.deepEqual(await h.ask({ id: 1, cmd: 'status' }), { id: 1, ok: true, helper: 1, claude: true });
+  // A CLI too old to say whether it is signed in: found, and the rest is not known.
+  assert.deepEqual(await h.ask({ id: 1, cmd: 'status' }), { id: 1, ok: true, helper: 2, claude: true, signedIn: null, plan: null });
   assert.deepEqual(await h.ask({ id: 2, cmd: 'format the disk' }), { id: 2, ok: false, error: 'not understood' });
   assert.equal(await h.close(), 0);
+  const none = helper({ CLAUDE_BIN: path.join(dir, 'no-such-claude'), PATH: '/usr/bin:/bin', HOME: path.join(dir, 'nobody') });
+  assert.deepEqual(await none.ask({ id: 1, cmd: 'status' }), { id: 1, ok: true, helper: 2, claude: false, signedIn: null, plan: null });
+  assert.deepEqual(await none.ask({ id: 2, cmd: 'login' }), { id: 2, ok: false, error: 'Claude Code was not found on this computer.' });
+  await none.close();
+});
+
+test('helper: says whether Claude Code is signed in, and hands on the plan and nothing else about the account', async () => {
+  const auth = path.join(dir, 'auth-status');
+  fs.writeFileSync(auth, 'out');
+  const h = helper({ FAKE_AUTH: auth });
+  assert.deepEqual(await h.ask({ id: 1, cmd: 'status' }), { id: 1, ok: true, helper: 2, claude: true, signedIn: false, plan: null });
+  fs.writeFileSync(auth, 'in');
+  const answer = await h.ask({ id: 2, cmd: 'status' });
+  assert.deepEqual(answer, { id: 2, ok: true, helper: 2, claude: true, signedIn: true, plan: 'max' });
+  assert.doesNotMatch(JSON.stringify(answer), /student@example\.edu|Example University/);
+  await h.close();
+});
+
+test('helper: signing in is Claude Code\'s own sign-in, started with nothing from the extension', async () => {
+  const auth = path.join(dir, 'auth-login');
+  fs.writeFileSync(auth, 'out');
+  // The student finishes on Claude's page: the helper says so once Claude Code does.
+  const h = helper({ FAKE_AUTH: auth, FAKE_LOGIN: 'finish', CLAUDE_CODE_ENTRYPOINT: 'cli' });
+  assert.deepEqual(await h.ask({ id: 'login', cmd: 'login', args: ['--console'], bin: '/bin/sh', email: 'someone@example.com' }), { id: 'login', ok: true, signedIn: true, plan: 'max' });
+  const [run] = fs.readFileSync(auth + '.log', 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  // The command is the helper's, whatever was sent with the request; it runs in the empty folder, outside any Claude Code session.
+  assert.deepEqual(run, { args: ['auth', 'login'], cwd: fs.realpathSync(path.join(dir, 'data', 'empty')), folder: [], session: null });
+  await h.close();
+
+  // Never finished: stopped from the extension, said as that, and Claude Code is still signed out.
+  fs.writeFileSync(auth, 'out');
+  const waiting = helper({ FAKE_AUTH: auth });
+  waiting.send({ id: 'login', cmd: 'login' });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.deepEqual(await waiting.ask({ id: 'stop', cmd: 'cancel', target: 'login' }), { id: 'stop', ok: true });
+  assert.deepEqual((await waiting.until('login', (m) => 'ok' in m))[0], { id: 'login', ok: false, signedIn: false, plan: null, error: 'The sign-in was stopped.' });
+  await waiting.close();
+
+  // Left open too long, or the page closed: the sign-in is ended, not left running.
+  const slow = helper({ FAKE_AUTH: auth, EASEL_AI_LOGIN_WAIT_MS: '300' });
+  assert.deepEqual(await slow.ask({ id: 'login', cmd: 'login' }), { id: 'login', ok: false, signedIn: false, plan: null, error: 'The sign-in was not finished. Press the button to try again.' });
+  slow.send({ id: 'again', cmd: 'login' });
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(await slow.close(), 0);
 });
 
 test('helper: a summary runs with no tools, in an empty folder, and never on the largest model', async () => {

@@ -11,9 +11,7 @@
     "128": "icons/icon-128.png"
   },
   "permissions": [
-    "storage"
-  ],
-  "optional_permissions": [
+    "storage",
     "nativeMessaging"
   ],
   "host_permissions": [

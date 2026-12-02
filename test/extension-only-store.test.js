@@ -62,7 +62,7 @@ test('the listing: within the store\'s limits, and saying what the extension doe
   // The guide names every permission the manifest asks for, with its justification.
   const guide = fs.readFileSync(path.join(ROOT, 'store', 'listing.md'), 'utf8');
   const manifest = store.storeManifest();
-  for (const permission of [...manifest.permissions, ...manifest.optional_permissions, ...manifest.host_permissions, ...manifest.optional_host_permissions]) {
+  for (const permission of [...manifest.permissions, ...(manifest.optional_permissions || []), ...manifest.host_permissions, ...manifest.optional_host_permissions]) {
     assert.ok(guide.includes(`\`${permission}\``), `${permission} has no justification in store/listing.md`);
   }
   assert.ok(guide.includes(`${summary.length} characters`), 'the guide states the summary\'s real length');

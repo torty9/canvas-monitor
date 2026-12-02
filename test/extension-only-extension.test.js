@@ -26,7 +26,8 @@ test('a separate extension: its own name and id, and nothing that reaches the cu
   assert.ok(!hosts.some((h) => /localhost|127\.0\.0\.1|anthropic|claude/i.test(h)), hosts.join(' '));
   assert.equal(manifest.content_scripts, undefined);
   // At install it asks for storage and nothing else. Talking to the helper is asked for when the student wants AI.
-  assert.deepEqual([manifest.permissions, manifest.optional_permissions], [['storage'], ['nativeMessaging']]);
+  // Talking to Easel's helper is allowed from the start, so that connecting Claude takes the student one step.
+  assert.deepEqual([manifest.permissions, manifest.optional_permissions], [['storage', 'nativeMessaging'], undefined]);
   assert.equal(manifest.minimum_chrome_version, '120');
   // Scripts only from the extension itself, nothing to embed or be embedded in; connections only over https
   // (a school's Canvas can be on any domain, which the host permissions decide, not this line).
@@ -323,7 +324,7 @@ test('only this extension\'s own pages may ask the background script for anythin
   const strangers = [{ id: 'easel-only', url: 'http://localhost:4747/' }, { id: 'mhhimjnhhlhmpedeiflakccigpopicpo', url: ext.page.url }, { id: 'easel-only', url: 'https://school.instructure.com/' },
     { id: 'easel-only', url: 'chrome-extension://easel-only/manifest.json' }, { id: 'easel-only' }];
   for (const sender of strangers) {
-    for (const type of ['sync', 'read-syllabi', 'ai-status', 'ai-try']) assert.equal(await ext.send({ type }, sender), undefined, `${type} from ${sender.url}`);
+    for (const type of ['sync', 'read-syllabi', 'ai-status', 'ai-try', 'ai-sign-in']) assert.equal(await ext.send({ type }, sender), undefined, `${type} from ${sender.url}`);
     assert.equal(await ext.send({ type: 'assignment-materials', courseId: 10, assignmentId: 100 }, sender), undefined);
   }
   assert.deepEqual([ext.calls, ext.native], [[], []]);
@@ -331,24 +332,16 @@ test('only this extension\'s own pages may ask the background script for anythin
   // Its other pages may: the AI settings page asks about the helper.
   const settings = { id: 'easel-only', url: 'chrome-extension://easel-only/pages/ai.html' };
   const models = { summary: 'haiku', grades: 'sonnet', chat: 'sonnet' };
-  // Until the student has let Easel talk to a helper program at all, it does not even look for one.
-  ext.chrome.granted = [];
-  assert.deepEqual(await ext.send({ type: 'ai-status' }, settings), { claudeCode: { allowed: false, installed: false, claude: false }, on: false, models });
-  assert.deepEqual(ext.native, []);
-  // Allowed, but this running script has not been handed the means yet: it says so, and the page offers a restart.
-  ext.chrome.granted = ['nativeMessaging'];
-  const { sendNativeMessage } = ext.chrome.runtime;
-  delete ext.chrome.runtime.sendNativeMessage;
-  assert.deepEqual((await ext.send({ type: 'ai-status' }, settings)).claudeCode, { allowed: true, restart: true, installed: false, claude: false });
-  ext.chrome.runtime.sendNativeMessage = sendNativeMessage;
-  assert.deepEqual(await ext.send({ type: 'ai-status' }, settings), { claudeCode: { allowed: true, installed: false, claude: false }, on: false, models });
+  // No helper on this computer: said, and nothing else happens.
+  assert.deepEqual(await ext.send({ type: 'ai-status' }, settings), { claudeCode: { installed: false, claude: false }, on: false, models });
+  assert.deepEqual(ext.native.map(([name, m]) => [name, m.cmd]), [['com.easel.ai', 'status']]);
   assert.deepEqual((await ext.send({ type: 'ai-try' }, settings)).tried, { ok: false, error: 'The helper did not answer. Run the install command again, then reload this page.' });
 
   // The helper set up, and Claude Code found: one made-up announcement, when asked.
   ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 1, claude: true } : { ok: true, json: { 1: 'Exam 3 is Friday at 2 pm in WEL 2.224.' } });
   ext.native.length = 0;
   const answer = await ext.send({ type: 'ai-try' }, settings);
-  assert.deepEqual([answer.claudeCode, answer.tried], [{ allowed: true, installed: true, claude: true }, { ok: true, text: 'Exam 3 is Friday at 2 pm in WEL 2.224.' }]);
+  assert.deepEqual([answer.claudeCode, answer.tried], [{ installed: true, claude: true }, { ok: true, text: 'Exam 3 is Friday at 2 pm in WEL 2.224.' }]);
   // What the helper was asked: its name, the small model, the text as data. No flag, tool or path.
   const [name, sent] = ext.native[0];
   assert.equal(name, 'com.easel.ai');
@@ -360,6 +353,64 @@ test('only this extension\'s own pages may ask the background script for anythin
   await ext.send({ type: 'ai-status' }, settings);
   assert.deepEqual(ext.native.map(([, m]) => m.cmd), ['status']);
   assert.deepEqual([...ext.local.held.keys()], ['easel.canvas'], 'and nothing about AI is kept: there is no key');
+});
+
+test('signing in to Claude: the helper starts Claude Code\'s own sign-in, and Easel only learns whether it worked', async () => {
+  const ext = await background(canvasRoutes());
+  await ext.api().request('/api/canvas', { method: 'POST', body: { canvas: CANVAS } });
+  await ext.send({ type: 'sync' });
+  const settings = { id: 'easel-only', url: 'chrome-extension://easel-only/pages/ai.html' };
+  let account = { signedIn: false, plan: null };
+  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 2, claude: true, ...account, email: 'student@example.edu' } : { ok: false });
+
+  // Claude Code is there, signed out: said, and AI stays unavailable even when switched on.
+  assert.deepEqual((await ext.send({ type: 'ai-status' }, settings)).claudeCode, { installed: true, claude: true, signedIn: false });
+  await ext.send({ type: 'ai-set', on: true }, settings);
+  assert.deepEqual((await ext.send({ type: 'api', path: '/api/assignments/100/summary', body: {} })).body, { unavailable: true });
+  assert.equal(ext.nativePorts.length, 0, 'looking starts no sign-in');
+
+  // Only this extension's pages may start one.
+  assert.equal(await ext.send({ type: 'ai-sign-in' }, { id: 'easel-only', url: 'https://school.instructure.com/' }), undefined);
+  assert.equal(ext.nativePorts.length, 0);
+
+  // The button: one request to the helper, naming nothing but the command.
+  let status = await ext.send({ type: 'ai-sign-in', email: 'x@example.com', args: ['--console'] }, settings);
+  assert.equal(status.signingIn, true);
+  assert.equal(ext.nativePorts.length, 1);
+  const helper = ext.nativePorts[0];
+  assert.deepEqual([helper.name, helper.posted], ['com.easel.ai', [{ id: 'login', cmd: 'login' }]]);
+  // Pressed twice, or asked about while it is open: still the one sign-in, and the helper is left to it.
+  ext.native.length = 0;
+  await ext.send({ type: 'ai-sign-in' }, settings);
+  assert.equal((await ext.send({ type: 'ai-status' }, settings)).signingIn, true);
+  assert.deepEqual([ext.nativePorts.length, ext.native], [1, []]);
+
+  // The student finishes on Claude's page: the helper says so, and Easel sees it signed in.
+  account = { signedIn: true, plan: 'max' };
+  helper.messageListeners.forEach((fn) => fn({ id: 'login', ok: true, signedIn: true, plan: 'max' }));
+  status = await ext.send({ type: 'ai-status' }, settings);
+  assert.deepEqual(status, { claudeCode: { installed: true, claude: true, signedIn: true, plan: 'max' }, on: true, models: { summary: 'haiku', grades: 'sonnet', chat: 'sonnet' } });
+  assert.equal(helper.disconnected, true);
+  assert.doesNotMatch(JSON.stringify([status, [...ext.local.held.entries()]]), /student@example\.edu/, 'nothing about the account is passed on or kept');
+  assert.deepEqual([[...ext.local.held.keys()].sort(), JSON.parse(ext.local.held.get('easel.ai'))], [['easel.ai', 'easel.canvas', 'easel.classes', 'easel.status'], { on: true }], 'the sign-in is Claude Code\'s to keep: Easel keeps only its own on/off switch');
+  // Signed in: nothing is started by asking again.
+  await ext.send({ type: 'ai-sign-in' }, settings);
+  assert.equal(ext.nativePorts.length, 1);
+
+  // Not finished: the reason is shown with the button, until the next try.
+  account = { signedIn: false, plan: null };
+  await ext.send({ type: 'ai-sign-in' }, settings);
+  ext.nativePorts[1].messageListeners.forEach((fn) => fn({ id: 'login', ok: false, signedIn: false, plan: null, error: 'The sign-in was not finished. Press the button to try again.' }));
+  status = await ext.send({ type: 'ai-status' }, settings);
+  assert.deepEqual([status.signingIn, status.signIn], [undefined, { ok: false, error: 'The sign-in was not finished. Press the button to try again.' }]);
+  // Cancel closes the helper's pipe, which is what stops Claude Code's sign-in. That is not an error.
+  await ext.send({ type: 'ai-sign-in' }, settings);
+  status = await ext.send({ type: 'ai-sign-in', stop: true }, settings);
+  assert.deepEqual([ext.nativePorts[2].disconnected, status.signingIn, status.signIn], [true, undefined, undefined]);
+  // The helper going away mid-way is said.
+  await ext.send({ type: 'ai-sign-in' }, settings);
+  ext.nativePorts[3].disconnectListeners.forEach((fn) => fn());
+  assert.match((await ext.send({ type: 'ai-status' }, settings)).signIn.error, /^The helper stopped before the sign-in was finished\./);
 });
 
 test('AI is off until the student turns it on; then Claude Code is asked through the helper, once per thing', async () => {

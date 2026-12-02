@@ -42,7 +42,8 @@ function problems() {
   if (!manifest.name || manifest.name.length > 75) out.push('The name is missing or longer than 75 characters.');
   if (!manifest.description || manifest.description.length > 132) out.push(`The summary is ${manifest.description.length} characters; the store allows 132.`);
   if (/canvas/i.test(manifest.name.split(/[:(]/)[0])) out.push('The name must not use "Canvas" as if it were the brand.');
-  if (JSON.stringify(manifest.permissions) !== '["storage"]') out.push(`Permissions asked at install should be "storage" alone, not ${JSON.stringify(manifest.permissions)}.`);
+  // "nativeMessaging" is asked at install on purpose: asked later it costs the student a second prompt and a restart (see store/listing.md).
+  if (JSON.stringify(manifest.permissions) !== '["storage","nativeMessaging"]') out.push(`Permissions asked at install should be "storage" and "nativeMessaging" and nothing else, not ${JSON.stringify(manifest.permissions)}.`);
   const hosts = [...(manifest.host_permissions || []), ...(manifest.optional_host_permissions || [])];
   if (hosts.some((h) => /localhost|127\.0\.0\.1/.test(h))) out.push('A host permission names this computer.');
   if (manifest.content_scripts) out.push('There is a content script; the extension-only Easel has none.');

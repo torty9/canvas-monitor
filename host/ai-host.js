@@ -9,6 +9,9 @@
 //   - the chat may only read the folder this helper writes the student's export into;
 //   - the models are the small and the middle one, never the largest;
 //   - nothing the extension sends can name a program, a flag or a path outside that folder.
+// Signing in is Claude Code's own: when asked, the helper starts "claude auth login", which
+// opens Claude's sign-in page in the browser and waits. The helper sees no password and no
+// token, and hands the extension only "signed in or not" and the name of the plan.
 // The flags themselves are the ones Easel already uses, in lib/summaries.js and lib/chat.js.
 //
 // Proof of concept (see docs/extension-only-plan.md). The server does not use it.
@@ -16,10 +19,11 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { execFile, spawn } = require('child_process');
 const { Chat, findClaude } = require('../lib/chat');
 const { Summaries } = require('../lib/summaries');
 
-const VERSION = 1;
+const VERSION = 2;
 const DIR = process.env.EASEL_AI_DIR || path.join(os.homedir(), '.easel', 'ai');
 const BIN = process.env.CLAUDE_BIN || null;
 const MODELS = new Set(['haiku', 'sonnet']);
@@ -28,6 +32,8 @@ const model = (asked, fallback) => (MODELS.has(asked) ? asked : fallback);
 const SAFE_PATH = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}(\/[A-Za-z0-9][A-Za-z0-9._-]{0,120}){0,4}$/;
 const MAX_EXPORT = 20 * 1024 * 1024;
 const PIECE = 200000; // characters of answer per message to Chrome
+const LOGIN_WAIT = Number(process.env.EASEL_AI_LOGIN_WAIT_MS) || 5 * 60 * 1000; // how long a sign-in may stay open
+const EMPTY = path.join(DIR, 'empty');
 
 // Chrome's framing: a 4-byte length, then JSON. A message to Chrome may be 1 MB at most.
 function send(message) {
@@ -38,7 +44,61 @@ function send(message) {
 }
 
 const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
-const running = new Map(); // request id -> AbortController, for the chat
+const running = new Map(); // request id -> AbortController, for the chat and for a sign-in
+
+// The same environment lib/chat.js gives the CLI: not tied to a Claude Code session this
+// helper may have been started from, and with node findable for a CLI that is a Node script.
+function cliEnv() {
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (/^(CLAUDECODE$|CLAUDE_CODE_|CLAUDE_AGENT_SDK_|CLAUDE_PID$|CLAUDE_EFFORT$)/.test(k)) continue;
+    env[k] = v;
+  }
+  env.PATH = [path.dirname(process.execPath), env.PATH || '/usr/bin:/bin'].join(path.delimiter);
+  return env;
+}
+
+// Whether Claude Code is signed in, asked of Claude Code itself ("claude auth status"). It
+// asks no model and costs nothing. signedIn is null when this CLI cannot say (an old one).
+function signIn(bin) {
+  return new Promise((resolve) => {
+    fs.mkdirSync(EMPTY, { recursive: true });
+    const child = execFile(bin, ['auth', 'status', '--json'], { cwd: EMPTY, env: cliEnv(), timeout: 15000, maxBuffer: 1024 * 1024 }, (err, stdout) => {
+      try {
+        const said = JSON.parse(stdout);
+        if (typeof said.loggedIn === 'boolean') {
+          const plan = said.loggedIn && typeof said.subscriptionType === 'string' && /^[A-Za-z0-9 _-]{1,30}$/.test(said.subscriptionType) ? said.subscriptionType : null;
+          return resolve({ signedIn: said.loggedIn, plan });
+        }
+      } catch {
+        /* not an answer this helper understands */
+      }
+      resolve({ signedIn: null, plan: null });
+    });
+    child.stdin.end();
+  });
+}
+
+// Claude Code's own sign-in, started for the student: it opens Claude's sign-in page in the
+// browser and ends when the student has finished there. Resolves when it ends, is stopped,
+// or has been open too long.
+function login(bin, signal) {
+  return new Promise((resolve) => {
+    fs.mkdirSync(EMPTY, { recursive: true });
+    // stdin stays open and unused: the CLI also offers to take a pasted code, which nobody gives it here.
+    const child = spawn(bin, ['auth', 'login'], { cwd: EMPTY, env: cliEnv(), stdio: ['pipe', 'ignore', 'ignore'] });
+    const stop = () => child.kill();
+    const timer = setTimeout(stop, LOGIN_WAIT);
+    signal.addEventListener('abort', stop);
+    const over = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', stop);
+      resolve();
+    };
+    child.on('error', over);
+    child.on('exit', over);
+  });
+}
 
 // One text in, one JSON object out, no tools (see Summaries.turn for the flags).
 const summaries = new Summaries({ file: null, dir: path.join(DIR, 'empty'), bin: BIN, model: 'haiku', load: () => null, save() {} });
@@ -61,7 +121,20 @@ async function handle(msg) {
   const id = msg && msg.id;
   if (!msg || typeof msg.cmd !== 'string') return send({ id, ok: false, error: 'not understood' });
   if (msg.cmd === 'status') {
-    return send({ id, ok: true, helper: VERSION, claude: Boolean(findClaude(BIN)) });
+    const bin = findClaude(BIN);
+    return send({ id, ok: true, helper: VERSION, claude: Boolean(bin), ...(bin ? await signIn(bin) : { signedIn: null, plan: null }) });
+  }
+  if (msg.cmd === 'login') {
+    const bin = findClaude(BIN);
+    if (!bin) return send({ id, ok: false, error: 'Claude Code was not found on this computer.' });
+    if (running.size) return send({ id, ok: false, error: 'This helper is busy with something else.' });
+    const stop = new AbortController();
+    running.set(id, stop);
+    await login(bin, stop.signal);
+    running.delete(id);
+    const now = await signIn(bin);
+    if (now.signedIn) return send({ id, ok: true, ...now });
+    return send({ id, ok: false, ...now, error: stop.signal.aborted ? 'The sign-in was stopped.' : 'The sign-in was not finished. Press the button to try again.' });
   }
   if (msg.cmd === 'ask') {
     try {

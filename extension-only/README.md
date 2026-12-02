@@ -39,13 +39,22 @@ AI (summaries, the calculated grade, Ask Easel) runs on Claude Code on this comp
 through the same helper the plan describes, and is **off until you turn it on**:
 
 1. Open "AI settings" (the link is at the foot of the dashboard and in the Ask Easel box).
-2. Press "Look for Claude Code". Chrome asks whether Easel may talk to a helper program
-   on this computer; Easel does not have that permission until you say yes.
-3. The page then shows the one command that sets the helper up for this extension, with
-   its id filled in: `node scripts/install-ai-helper.js --id <id>`, run in the Easel
-   folder. The helper only answers the extensions it was set up for; the command keeps
-   Easel Sync allowed too.
-4. Reload the page. When it says the helper found Claude Code, press "Turn AI on".
+2. Press "Connect Claude". It copies one line and turns AI on.
+3. Open Terminal, paste, press Return. The line installs Easel's helper into
+   `~/.easel/helper`, a private copy of Node if the computer has none, and Claude Code if
+   it is missing; then it opens Claude's own sign-in page if Claude Code is signed out.
+   No administrator password, and no Easel folder or Node needed first.
+
+The page watches by itself and ends on "AI is on". There is no question from Chrome and no
+restart: Easel has the permission to talk to its helper from the start (it does nothing
+until the helper is there). If Claude Code is signed out later, the page has a "Sign in
+with Claude" button that opens the same sign-in.
+
+The line is `helper/connect.sh`, and what it downloads is built by `node helper/build.js`
+into `store/build/pages/`; both files there go on the project's web pages (the `gh-pages`
+branch) next to the privacy policy. **Until they are published there, the line on the page
+finds nothing to download.** Mac and Linux; on Windows the page still shows the developer
+command, `node scripts/install-ai-helper.js --id <id>`, run in the Easel folder.
 
 From then on the dashboard asks Claude Code, on your own Claude plan, for the same things
 the current Easel asks it for. "Turn AI off" stops that at once. The page's "Try it"

@@ -7,6 +7,26 @@
 <title>Easel (extension-only): AI settings</title>
 <link rel="icon" href="../icons/icon-32.png">
 <link rel="stylesheet" href="todo.css">
+<style>
+  /* What AI needs, each with whether it is there. */
+  .checks { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 6px; }
+  .checks li { display: flex; gap: 10px; align-items: baseline; color: var(--text-2); }
+  .checks li.ok { color: var(--text); }
+  .checks .mark { flex: 0 0 1.2em; text-align: center; font-weight: 700; }
+  .checks li.ok .mark { color: var(--green, var(--accent)); }
+  .checks .note { color: var(--text-2); }
+  /* The steps to connect, and the line to paste. */
+  .steps { margin: 0 0 16px; padding-left: 1.4em; color: var(--text-2); }
+  .steps li { margin-bottom: 14px; padding-left: 4px; }
+  .steps li::marker { font-weight: 700; color: var(--text); }
+  .cmd { display: flex; gap: 10px; align-items: center; background: var(--fill); border-radius: 12px; padding: 10px 10px 10px 14px; margin-bottom: 12px; }
+  .cmd code { flex: 1 1 auto; min-width: 0; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); overflow-wrap: anywhere; user-select: all; }
+  .cmd .btn { flex: 0 0 auto; background: var(--surface); }
+  .card p.fine { font-size: 13px; }
+  .btn.big { font-size: 17px; padding: 12px 22px; border-radius: 12px; margin-bottom: 12px; }
+  .steps li > p { margin-bottom: 8px; }
+  .checks .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
 <body>
 <header class="bar">
   <img src="../icons/icon-32.png" width="24" height="24" alt="">

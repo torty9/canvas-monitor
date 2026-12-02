@@ -71,9 +71,9 @@ edges of the decision:
   works, the helper path is free for UT students. ChatGPT accounts are a different
   product with a different command-line tool; the helper is built so another tool could
   be added behind it, but nothing here does that.
-- **How a student gets the helper.** Today it is a file in this repo plus one command.
-  For students who never clone the repo it needs a download of its own (see "Claude Code
-  on this computer").
+- **How a student gets the helper.** One line pasted into Terminal (see "Claude Code on
+  this computer"). It is written and tested, but it downloads from the project's web
+  pages, and the two files it needs are not published there yet: that is yours to say.
 - **The developer account** the extension is published under (the name is shown
   publicly, and the store asks whether you are a trader), a support email, and where the
   privacy policy page lives. Search the store for an existing "Easel" before settling.
@@ -450,29 +450,63 @@ to. `host/ai-host.js` on this branch is that program for Easel.
 - **What travels.** The chat's export goes from the extension to the helper with each
   question: 319,000 characters for your classes, against a limit of 64 MiB. Answers come
   back in pieces well under Chrome's 1 MB limit the other way.
-- **What the student has to do, once:** have Claude Code installed and signed in, have
-  Node (the helper is a Node script), and run one command that registers the helper
-  (`node scripts/install-ai-helper.js`). The settings page says which of these is
-  missing: "the helper is not set up", "it did not find Claude Code", or "set up and
-  found Claude Code", with a button that tries it on a made-up announcement.
+- **What the student has to do, once:** press "Connect Claude", which copies one line and
+  turns AI on, and paste that line into Terminal. A browser lets no extension install or
+  start a program, so that paste is the one step that cannot be taken away without a
+  signed installer to double-click (which needs an Apple developer account). The line (`helper/connect.sh`, served from the project's web pages) needs no
+  Easel folder, no Node and no administrator password. It puts the helper in
+  `~/.easel/helper`; uses the computer's Node if it has version 22 or later and otherwise
+  downloads nodejs.org's own build of one pinned version there, checked against the
+  checksum nodejs.org publishes; runs Anthropic's installer if Claude Code is missing;
+  writes the note that lets this extension's id, and only it, start the helper (for Chrome,
+  and for Edge, Brave, Arc, Vivaldi and Chromium where they are in use); and starts Claude
+  Code's sign-in if it is signed out. `--remove` takes it all away again. The helper is
+  downloaded as one archive whose checksum is written into the line's script when it is
+  built (`node helper/build.js`). The settings page ("Connect Claude") shows the line with
+  a Copy button, lists the four things AI needs with a mark by each one that is there, and
+  checks by itself every few seconds while the student is in Terminal, so there is nothing
+  to reload. Pressing "Connect Claude" is the yes to AI: it is on from then, and "Not
+  now" or "Turn AI off" takes it back.
+  Tried: the script in a made-up home folder, with stand-ins for nodejs.org, Anthropic's
+  installer and Claude Code (`test/extension-only-connect.test.js`), and the page with the
+  real script in Chrome for Testing. Not tried: the real downloads, a browser other than
+  Chrome, Linux, and the line as served from the web pages, which are not published yet.
+  Windows has no line yet; the page shows the developer command there.
+- **Signing in.** Easel has no sign-in of its own, and may not have one: Anthropic's terms
+  do not let another app offer Claude.ai login or use a student's plan directly (checked
+  2026-12-01, https://code.claude.com/docs/en/legal-and-compliance.md). What it can do is
+  what any program on the computer does, use the Claude Code that is signed in there. So
+  when Claude Code is signed out, the settings page has a "Sign in with Claude" button:
+  the helper starts Claude Code's own `claude auth login`, which opens Claude's sign-in
+  page in the browser, and the page carries on by itself when the student is done. The
+  helper asks `claude auth status` whether that worked. Easel gets "signed in or not" and
+  the plan's name, nothing else about the account, and keeps neither. Tried against the
+  real CLI (2.1.273) as far as the browser opening; a real sign-in was not completed in
+  a test, because that would have meant signing this Mac's Claude Code out first.
 - **What is not there yet.**
-  - *Getting the helper to a student who has not cloned the repo.* It needs `host/` and
-    `lib/` from this repo. For the store version it should be one small download (a
-    release archive, or one command that fetches it) that also runs the registration.
+  - *Publishing the line.* `store/build/pages/connect.sh` and `easel-helper.tar.gz` have
+    to be put on the `gh-pages` branch, and put there again whenever the helper changes
+    (the script names the archive's checksum, so the two always go together).
+  - *Windows.* The line is a shell script for Mac and Linux. Windows needs the same thing
+    in PowerShell; until then the page shows the developer command there.
   - *Windows and Linux.* The registration for both is written from Chrome's
     documentation and tested as text, but has only been run on macOS.
-  - *Node.* Claude Code installed the newer way does not bring Node with it. Either the
-    install command checks for Node and says so, or the helper is shipped as one
-    self-contained program per system, which would be the first built artifact in the
-    project.
+  - *Node.* Claude Code installed the newer way does not bring Node with it, so the line
+    brings its own copy when the computer has none (about 60 MB, from nodejs.org).
+    Shipping the helper as one self-contained program per system would make that smaller,
+    and would be the first compiled artifact in the project.
   - *The store's id.* The registration names the extension's id. Today that is the id
     from the `key` in the manifest; once published it is the store's, passed with `--id`.
   - *What a run used.* The server logs every run's tokens (`lib/usage.js`). The helper
     does not pass them back yet, so an extension-only Easel could not show that log.
   - *Chromebooks* cannot run a helper at all, so they have no AI.
-- **The store.** `nativeMessaging` becomes an optional permission, asked for when the
-  student turns AI on, so the install prompt does not mention it. The listing has to
-  say that this optional feature needs a companion program.
+- **The store.** `nativeMessaging` was first an optional permission, asked for when the
+  student turned AI on. The owner then asked, three times, for connecting to be easier
+  ("like one button and it does everything"), and asked late it costs a second prompt and
+  a restart of the extension. So it is a required permission (2026-12-01): the install
+  prompt mentions it for every student, and the listing has to say what it is for and
+  that the feature needs a companion program. If a version with the optional permission
+  was already uploaded, Chrome asks its users to accept the new one on update.
 
 The interface the dashboard talks to is the one the server path has today:
 `ask(prompt, { system, model, think, kind })` for one JSON answer, and a chat that sends
@@ -501,13 +535,16 @@ the server path the CLI answers directly; in the extension a message to the help
 ### The settings screen
 
 One page, reached from the dashboard. It says what AI adds and what is handed to Claude
-Code, and shows one of three states:
+Code, and shows one of these states, under a list of the four things AI needs:
 
 | State | What the page says |
 |---|---|
-| The helper is not registered | "The helper is not set up on this computer", with the one command to run |
-| The helper is there, Claude Code is not | "It did not find Claude Code": install it, run `claude` once in a terminal to sign in, reload |
-| Both are there | "The helper is set up and found Claude Code", with a button that tries it on a made-up announcement |
+| Nothing yet | "Not connected", and one button, "Connect Claude" |
+| The button was pressed, the helper is not there | "The line is copied. Two things left, both in Terminal": open it, paste. The page checks by itself; "Not now" takes the yes back |
+| The helper is there, Claude Code is not | "Claude Code is not on this computer yet": run the line once more, it installs it |
+| Claude Code is there, signed out | "It is not signed in", with a "Sign in with Claude" button that has Claude Code open Claude's sign-in page |
+| The sign-in page is open | That it has opened, and a Cancel button; the page moves on by itself |
+| Signed in | "Connected", the plan's name, and a button that tries it on a made-up announcement |
 
 There is nothing to type and nothing to keep: no key, no account, no address. Still to
 add when the dashboard is connected (step 9a): a switch on this page that makes Easel
@@ -543,7 +580,7 @@ cents per chat question. Two things follow:
 |---|---|
 | No helper | Today's no-AI state: date lines for announcements, the instructions as they are, the Canvas grade only, and where the chat would be, one line that AI is off with a link to Settings |
 | The helper finds no Claude Code | The same, and Settings says what is missing |
-| Claude Code is signed out | "The Claude CLI is not signed in. Open Terminal, run “claude”, sign in, then ask again." (`lib/chat.js` already says this) |
+| Claude Code is signed out | AI counts as off, and Settings has the "Sign in with Claude" button. If it is signed out mid-way, the CLI's own sentence is shown on the one item (`lib/chat.js` already says this) |
 | The plan's limit is reached, or the CLI fails | The CLI's own message, on the one item. Nothing is tried again by itself |
 | A run takes more than four minutes | It is stopped: "That took too long, so I stopped. Try asking again." |
 | The page or the browser goes away mid-answer | Chrome closes the pipe and the helper stops the CLI |
@@ -563,7 +600,7 @@ chat's own tests, with a stand-in for the CLI.
 | `"description"` (mentions "the Easel dashboard on this computer") | One sentence stating the single purpose, at most 132 characters |
 | `host_permissions`: one school, `*.inscloudgate.net`, two localhost addresses | `https://*.instructure.com/*` and `https://*.inscloudgate.net/*`. Both localhost entries go |
 | `optional_host_permissions: ["https://*/*"]` (main checkout) | Kept: a school whose Canvas is not at instructure.com is allowed when the student pastes its link at setup, for that one address. Expect a slower store review |
-| `permissions`: `alarms`, `storage`, `nativeMessaging` | `storage` only. `alarms` goes with the 5-minute sync. `nativeMessaging` moves to `optional_permissions`, asked for when the student chooses Claude Code |
+| `permissions`: `alarms`, `storage`, `nativeMessaging` | `storage` only. `alarms` goes with the 5-minute sync. `nativeMessaging` stays, so that connecting Claude is one step (it was optional for a while; see "The store" under AI) |
 | `content_scripts` on localhost | Removed |
 | | `"minimum_chrome_version": "120"` (the checked-in pdf.js is the build for older browsers, so this is set by Easel's own code), an explicit `content_security_policy`, `"type": "module"` on the service worker |
 
@@ -582,9 +619,9 @@ The developer dashboard asks for a justification per permission. In plain words:
   permissions" notice and a longer review. The code should request exactly one origin, as
   `connect.js` does.
 - `storage`: keeps what was read and the student's own marks on the device.
-- `nativeMessaging` (optional, asked for when the student chooses Claude Code): "Lets a
-  student who has Claude Code installed have it write summaries and answer questions on
-  their own computer, through a helper program they install themselves."
+- `nativeMessaging`: "Lets a student who uses Claude Code have it write summaries and
+  answer questions on their own computer, through a helper program they install
+  themselves." The full text, with why it is not optional, is in `store/listing.md`.
 - The content security policy's `connect-src` cannot list the Canvas hosts, as this plan
   first said: a school may run Canvas on a domain of its own, which is only known once
   the student types it, and the policy is fixed in the manifest. It is `https:`. What
