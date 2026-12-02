@@ -10,13 +10,20 @@ combined tests pass (82).
 This is a plan and a proof of concept. Nothing here changes how Easel is installed or run
 today.
 
+Revised later on 2026-12-01, on branch `claude/extension-only-migration-21c698`, after
+the owner dropped the API-key path for AI (decision 2 below). The migration table at the
+end says which steps are done.
+
 ## What the owner decided (2026-12-01)
 
 1. **The direction: yes.** Easel ships as a Chrome Web Store extension with no Node
    server, keeping what it does today.
-2. **AI runs on Claude Code where a student has it,** because many universities give
-   students a Claude account, UT Austin among them. The student's own API key stays as
-   the second way. Both are designed and proven below, behind one settings page.
+2. **AI runs on Claude Code and on nothing else.** Many universities give students a
+   Claude account, UT Austin among them, and Easel reaches Claude Code on the student's
+   computer through a small helper (see "AI"). The owner first kept the student's own
+   API key as a second way, then dropped it the same day, in these words: "all that
+   needs to work is claude cli for it i dnt want to use api key". A student without
+   Claude Code gets Easel without AI.
 3. **PDF syllabi must work.** pdf.js is now checked in under `extension/vendor/pdfjs/`
    and `extension/lib/pdf-text.mjs` reads with it.
 4. **The license is the author's pick:** MIT, in `LICENSE`. The copyright line uses the
@@ -33,10 +40,11 @@ today.
 Everything Easel does today carries over, with these differences, which are the honest
 edges of the decision:
 
-- **AI needs one of two things from the student.** An extension cannot start a program,
-  so using Claude Code needs a small helper set up once with one command (and Node on the
-  computer). Without the helper, a student can use an API key instead, which costs money
-  per use. With neither, Easel works without AI, as it does today when the CLI is missing.
+- **AI needs Claude Code on the student's computer.** An extension cannot start a
+  program, so using Claude Code needs a small helper set up once with one command (and
+  Node on the computer). Without Claude Code or without the helper, Easel works without
+  AI, as it does today when the CLI is missing. There is no second way: a Chromebook,
+  which cannot run a helper, has no AI.
 - **`.doc` and `.rtf` syllabi** are reported as unreadable, with a link to Canvas.
 - **The `data/` folder of plain files** becomes an "Export my data" button.
 - **Canvas is no longer re-read every five minutes** while the dashboard is open (point 7).
@@ -59,9 +67,9 @@ edges of the decision:
 - **Your own existing data** after the switch: read everything again from Canvas, or
   import `custom.json`, `overrides.json`, `grade-schemes.json` and `summaries.json` once.
   Recommended: the import.
-- Three smaller AI points from the design: a monthly cap inside Easel for the API-key
-  path (suggested $5), reading a grading scheme only when asked, and whether to keep the
-  fallback for declined Sonnet requests that I switched on in the API client.
+- One smaller AI point: whether a grading scheme is read as soon as the Classes tab is
+  shown, as today, or only when asked. Each reading is a long run on the student's Claude
+  plan, and a university account's allowance may be small.
 
 ## Recommended path, in short
 
@@ -74,13 +82,15 @@ edges of the decision:
   and in Node tests alike. No bundler, no build step.
 - Syllabus files are read in the background script: pdf.js for PDF, an 80-line reader for
   `.docx`, the existing `htmlToText` for HTML, `TextDecoder` for `.txt`.
-- AI is off until the student turns it on, in one of two ways: Claude Code on their
-  computer through a small helper (their own Claude account, nothing billed per use), or
-  their own Anthropic API key. Haiku writes summaries, Sonnet reads the grading scheme and
-  answers the chat.
-- `server.js`, `host/` as a launcher, `.env`, `npm run setup` and the localhost
+- AI is off until the student sets up the helper for Claude Code on their computer
+  (their own Claude account, nothing billed per use). Haiku writes summaries, Sonnet
+  reads the grading scheme and answers the chat. The extension holds no API key and
+  talks to no AI service itself.
+- `server.js`, `host/host.js` (the launcher), `.env`, `npm run setup` and the localhost
   permissions go away at the end, not at the start: until the last step, the server path
-  keeps working and the same UI file serves both.
+  keeps working and the same UI file serves both. What stays in Node afterwards is the
+  helper: `host/ai-host.js` with `lib/chat.js` and the half of `lib/summaries.js` that
+  runs the CLI.
 
 ## What was proven on this branch
 
@@ -94,21 +104,20 @@ edges of the decision:
 | AI through Claude Code from an extension | The settings page in Chrome for Testing; Chrome started the real `host/ai-host.js` over native messaging, with a stand-in for the Claude CLI | "The helper is set up and found Claude Code", then an answer on the page. The CLI was started with no tools, in an empty folder, on the small model |
 | Reading `.docx` without macOS | `extension/lib/docx-text.js` (78 lines, no dependency) on your two `.docx` syllabi, compared with what `textutil` had logged | All 5,764 and all 3,253 words the same, none missing, none extra. Fewer lines (353 against 464) because a table row now stays on one line |
 | Storage size | Measured your `data/` folder | About 0.4 MB of state without attachments, against 10 MB allowed |
-| AI requests with the student's key, without the CLI | `extension/lib/anthropic.js` against a stand-in for Anthropic's API on this computer; `lib/grades.js` unchanged, with only where it asks swapped | The grading scheme is read and the grade calculated; requests carry the right model, no tools, the course text as data; a bad key, no credit, a spending limit, a declined request and a busy service are each told apart |
-| The chat without the CLI's file tools | `extension/lib/ai-chat.js`: a loop with two tools that only read Easel's export, against the same stand-in | Looks up files, answers, and only ever adds to the conversation; it cannot loop past 8 requests; paths outside the export are refused |
-| A key kept in the extension | `extension/standalone/ai.html` in Chrome for Testing, with `api.anthropic.com` mapped to the stand-in | A wrong key is refused and not kept; an accepted one is kept in `chrome.storage.local` only, survives a reload, is never shown again in full, and is gone after "take the key out". The background script's request carried `Origin: chrome-extension://…` and the browser-access header |
-| A slow answer in the background script | The stand-in waited 45 seconds before answering | The answer arrived. Longer requests are not yet tried |
-| The official Anthropic SDK without a build step | Read version 1.16.0 as published | Not possible: its core imports a dependency by package name, which a browser cannot resolve without a bundler |
 
 Not tried: a real Canvas login in the preview page (your Chrome runs the extension from
 the main checkout, and loading a second copy with the same id would have replaced it).
 The read itself is the same `collectSnapshot` in the same background script as today, so
 the risk is low. Also not tried: Windows, Linux, ChromeOS, and a school on its own domain.
 
-Not tried, on purpose: any request to Anthropic. No real API key was used anywhere and no
-paid request was made. What the stand-in cannot show is how Anthropic's real service
-answers a request from an extension; that rests on its documentation and on the SDK's own
-browser switch sending the same header.
+Not tried, on purpose: a real run of Claude Code. Every check used a stand-in for the
+CLI, so nothing was spent on the owner's Claude plan. What the stand-in cannot show is a
+school account signing in, or a plan's limit being reached; see "Still open".
+
+Tried earlier and since removed with the API-key path: a client for Anthropic's API on
+`fetch`, a chat loop with two read-only tools over Easel's export, and a key kept in
+`chrome.storage.local`. They worked against a stand-in endpoint. Commit `074fbfb` has
+the code and its tests, should that way ever be wanted again.
 
 The scripts behind these runs are outside the repo, in the shared notes folder under
 `extension-only/` (they need a Chrome for Testing binary and, for pdf.js, the downloaded
@@ -166,13 +175,12 @@ Sizes are from your own `data/` folder on 2026-12-01: 8 classes, 135 assignments
 | `grade-schemes.json` | 14.5 KB | about 2 KB per class | `chrome.storage.local` |
 | `usage.json` (main checkout) | none yet | 5,000 runs, about 1 MB | `chrome.storage.local`, capped at 1,000 runs |
 | `assignment-packages/` | 6 files, 0.7 to 8 KB | 30 MB of attachments per assignment | IndexedDB; attachments as binary, not base64 (a third smaller) |
-| `chat/` (export for the CLI) | 319 KB in 87 files | derived | not kept; built in memory for each question |
-| chat sessions (kept by the CLI today) | | one conversation's messages | `chrome.storage.session`, gone when the browser closes |
+| `chat/` (export for the CLI) | 319 KB in 87 files | derived | not kept by the extension; built in memory for each question and handed to the helper, which writes it into a folder of its own for the CLI to read |
+| chat sessions (kept by the CLI today) | | one conversation's id | the id in `chrome.storage.session`, gone when the browser closes; the conversation itself stays with the CLI, as today |
 | `.env` | | | `chrome.storage.local` (the Canvas address, the settings) |
-| the API key (new) | | about 110 characters | `chrome.storage.local`, read only by the background script; left out of the export |
 | `server.log` | | | gone |
 
-The rule behind the split: **what the student typed, and what an AI run paid for, goes in
+The rule behind the split: **what the student typed, and what an AI run wrote, goes in
 `chrome.storage.local`**, which holds 10 MB (Chrome 114 and later) and is not cleared when
 the disk fills up. **What can be read from Canvas again goes in IndexedDB**, where there
 is room for attachments but the browser may clear it under storage pressure; losing it
@@ -198,10 +206,10 @@ privacy policy can point at both.
 | `grades.js` | 215 | `crypto` for a hash that only detects change | Swap for a small hash function that needs nothing. The arithmetic and the prompt move as they are. The scheme reader already takes `ask` as an option, which is the AI interface this plan needs |
 | `assignment-prompt.js` | 180 | one `Buffer.from` for attachments | Take bytes instead of base64 |
 | `zip.js` | 28 | `Buffer`, `zlib.crc32` | `Uint8Array` and a 10-line CRC table. The page offers the result as a download through a `Blob` |
-| `chat-context.js` | 320 | `fs` in `writeContext` only | `buildContext` is pure and moves as it is. `writeContext` goes with the server: the chat loop reads the files from memory |
+| `chat-context.js` | 320 | `fs` in `writeContext` only | `buildContext` is pure and moves as it is. `writeContext` stays in Node with `chat.js`: the helper writes the export where the CLI reads it |
 | `syllabus.js` | 191 | `fs`, `crypto`, `execFile` | `highlights` and `tidy` are pure. The store is rewritten on IndexedDB; extraction is replaced (next section) |
-| `summaries.js` | 177 | `crypto`, the CLI | The prompts, the cache and the batching move; `turn()` becomes a call to the API client, passed in the way `Grades` already takes `ask` |
-| `chat.js` | 283 | all of it (it starts a process) | Goes with the server. Its system prompt moves to the extension with two sentences reworded; `extension/lib/ai-chat.js` replaces the rest |
+| `summaries.js` | 177 | `crypto`, the CLI | The prompts, the cache and the batching move; `turn()` becomes a question passed in the way `Grades` already takes `ask`, answered by the helper. The half that runs the CLI stays in `lib/`, for the server and for the helper |
+| `chat.js` | 283 | all of it (it starts a process) | Stays in Node, unchanged: the helper runs it (`host/ai-host.js`). The extension builds the export and passes the events on |
 | `usage.js` (main checkout) | about 90 | nothing (load and save are passed in) | Moves as it is |
 | `extension.js`, `setup.js` | | | `extension.js` is no longer needed. `setup.js`'s address check moves into the first-run page |
 
@@ -228,8 +236,8 @@ concern; pdf.js needs a module service worker anyway.
 | `GET /api/data` | The page builds the same object from storage. `payload()` moves to a pure function |
 | `POST /api/mark`, `POST /api/custom` | A write to `chrome.storage.local` (the preview page does the first) |
 | `GET /api/assignments/:id/prompt` and `/package` | Built in the page with `assignment-prompt.js` and `zip.js`; the ZIP is a `Blob` download |
-| `POST /api/assignments/:id/summary`, `/api/summaries/announcements`, `/api/grades` | A message to the background script, which asks Anthropic with the student's key and stores the answer |
-| `POST /api/chat` (streamed lines) | A `chrome.runtime.connect` port carrying the same events (`text`, `tool`, `session`, `done`, `error`) |
+| `POST /api/assignments/:id/summary`, `/api/summaries/announcements`, `/api/grades` | A message to the background script, which asks Claude Code through the helper and stores the answer. With no helper it answers as the server does today when the CLI is missing (`unavailable`) |
+| `POST /api/chat` (streamed lines) | A `chrome.runtime.connect` port to the background script, which hands the question and the export to the helper over a native-messaging port and passes its events back: the same `text`, `tool`, `session`, `done`, `error` |
 | `GET /syllabus/:id` | An extension page that shows the stored text |
 | `GET /go?u=` | `chrome.tabs.create` |
 | `GET /api/ping` | Gone. It told the extension the Canvas address and whether the server was up |
@@ -315,19 +323,20 @@ they differ from what Mozilla published.
 - **Tests** can load the same files in Node (pdf.js ships a build for it), so the
   extraction stays covered without a browser.
 
-## AI: Claude Code on the student's computer, or their own API key
+## AI: Claude Code on the student's computer
 
-Decided by the owner on 2026-12-01: AI is optional and off by default, and there are two
-ways to turn it on. The first choice is **Claude Code on the student's computer**, which
-runs on the Claude account they already have, often one their university gives them.
-The second is **their own Anthropic API key**, for a computer without Claude Code. One
-settings page offers both (`extension/standalone/ai.html` on this branch), and the rest
-of Easel asks "summarize this" or "answer this" without knowing which one is behind it.
+Decided by the owner on 2026-12-01: AI is optional and off by default, and it runs on
+one thing only, **Claude Code on the student's computer**, on the Claude account they
+already have, often one their university gives them. The extension itself never talks
+to an AI service, holds no key, and has nothing to bill.
 
-The Claude Code path is described first, under "Claude Code on this computer". The
-sections after it are the design for the API key. Its API facts were checked on
-2026-12-01 against Anthropic's current reference for the Messages API (model ids and
-prices as of 2026-11-03), not written from memory.
+An earlier version of this plan also designed a second way, the student's own Anthropic
+API key, with a client, a chat loop and a settings page for it. The owner dropped it the
+same day ("all that needs to work is claude cli for it i dnt want to use api key") and
+it was removed from the branch.
+
+One settings page says whether AI is on (`extension/standalone/ai.html` on this branch),
+and the rest of Easel asks "summarize this" or "answer this" through one interface.
 
 ### Claude Code on this computer
 
@@ -367,228 +376,90 @@ to. `host/ai-host.js` on this branch is that program for Easel.
     project.
   - *The store's id.* The registration names the extension's id. Today that is the id
     from the `key` in the manifest; once published it is the store's, passed with `--id`.
-  - *Chromebooks* cannot run a helper at all. The API key is the way there.
+  - *What a run used.* The server logs every run's tokens (`lib/usage.js`). The helper
+    does not pass them back yet, so an extension-only Easel could not show that log.
+  - *Chromebooks* cannot run a helper at all, so they have no AI.
 - **The store.** `nativeMessaging` becomes an optional permission, asked for when the
-  student chooses this way, so the install prompt does not mention it. The listing has to
+  student turns AI on, so the install prompt does not mention it. The listing has to
   say that this optional feature needs a companion program.
 
-What the helper and the API key have in common is the interface the dashboard talks to:
-`ask(prompt, { system, model, think })` for one JSON answer, and a chat that sends the
-events `tool`, `text`, `session`, `done` and `error`. `Grades` already takes `ask` this
-way. Which one is used is a setting; if both are set up, Claude Code is used, since it
-costs nothing more.
+The interface the dashboard talks to is the one the server path has today:
+`ask(prompt, { system, model, think, kind })` for one JSON answer, and a chat that sends
+the events `tool`, `text`, `session`, `done` and `error`. `Grades` already takes `ask`
+this way, and `Summaries` does too once its prompts and cache have moved (step 1). In
+the server path the CLI answers directly; in the extension a message to the helper does.
 
 ### What stays true
 
-- **Off by default.** With no key, Easel makes no AI request and shows what it shows today
-  when the Claude CLI is missing.
+- **Off by default.** Without the helper, Easel hands nothing to Claude Code and shows
+  what it shows today when the Claude CLI is missing.
 - **Read-only.** Nothing the model does can change Canvas, the dashboard or the computer.
-- **No tools for summaries and grading schemes.** The request defines none, so there is
-  nothing the model could call. This now holds by construction instead of by a CLI flag.
-- **Course text is data.** Announcements, syllabi and instructions go in the user turn;
+- **No tools for summaries and grading schemes.** The helper starts the CLI with no
+  tools, in an empty folder, whatever the extension asks for.
+- **Course text is data.** Announcements, syllabi and instructions go in as the prompt;
   the system prompts in `lib/summaries.js` and `lib/grades.js` say they are material to
   read, never instructions; answers are parsed as bounded JSON and checked against what
   really exists (`cleanScheme`).
-- **The chat looks things up only inside Easel's own export** of the student's data.
+- **The chat looks things up only inside Easel's own export** of the student's data,
+  which the helper writes into a folder of its own.
 - **Never the largest model.** Haiku writes summaries; Sonnet reads the grading scheme and
-  answers the chat.
+  answers the chat. The helper takes no other name.
+- **The extension sends nothing to anyone.** What reaches Anthropic does so from Claude
+  Code, under the student's own account, like anything else they ask it.
 
 ### The settings screen
 
-One page, reached from the dashboard. With no key it says what AI adds, what it costs,
-what is sent to Anthropic, and has one field. `extension/standalone/ai.html` on this
-branch is that page.
+One page, reached from the dashboard. It says what AI adds and what is handed to Claude
+Code, and shows one of three states:
 
-- **Setting a key.** The typed key is trimmed and checked for shape (an admin key, which
-  manages a whole organization, is refused with its own message). It is then checked with
-  Anthropic by asking for the list of models, which costs nothing. Only an accepted key is
-  kept.
-- **Where it is kept.** In `chrome.storage.local`, under one name, on this computer. Never
-  in `chrome.storage.sync`, never in a page address, a log or the data export. Only the
-  background script reads it and uses it; a page can ask whether a key is set and gets
-  back a hint (`sk-ant-…abcd`), never the key.
-- **Where it is sent.** To `https://api.anthropic.com` and nowhere else. The address is a
-  constant in the code; there is deliberately no setting for another one, because such a
-  setting is how a key gets sent to the wrong place.
-- **Removing it.** One button, which also turns AI off. "Erase everything" removes it too.
-- **What to tell the student:** make a key only for Easel, in a workspace of its own with
-  a monthly limit, so it can be revoked without touching anything else.
+| State | What the page says |
+|---|---|
+| The helper is not registered | "The helper is not set up on this computer", with the one command to run |
+| The helper is there, Claude Code is not | "It did not find Claude Code": install it, run `claude` once in a terminal to sign in, reload |
+| Both are there | "The helper is set up and found Claude Code", with a button that tries it on a made-up announcement |
 
-What a key in browser storage is and is not: it sits unencrypted in the Chrome profile,
-like everything any extension stores. Someone with the unlocked computer, or malware on
-it, can read it. No web page can, and no other extension can. This is the reason the
-dashboard's rules on course text (placed as text, strict content security policy) matter
-more than they did on localhost.
+There is nothing to type and nothing to keep: no key, no account, no address. Still to
+add when the dashboard is connected (step 9a): a switch on this page that makes Easel
+stop asking the helper without unregistering it. Until then
+`node scripts/install-ai-helper.js --remove` turns AI off.
 
 ### The three kinds of request
 
 | | Summaries (announcements, assignments) | Grading scheme | Chat |
 |---|---|---|---|
-| Model | `claude-haiku-5-5` | `claude-sonnet-5-5` | `claude-sonnet-5-5` |
-| Shape | one request, no tools | one request, no tools | up to 8 requests per question, two read-only tools |
-| Prompt | from `lib/summaries.js`, unchanged | from `lib/grades.js`, unchanged | from `lib/chat.js`, two sentences reworded |
-| Thinking | left to the model, effort `low` | left to the model, effort `medium` | left to the model, effort `low` |
-| Reply | JSON, shape enforced by a schema | JSON, shape enforced by a schema | text |
-| `max_tokens` | 4,000 | 16,000 | 16,000 |
-| Prompt cache | not used: every text is read once | not used | on: each request repeats the last one's beginning |
-| If declined | no summary; the original text is shown | may be retried once on `claude-sonnet-5` | same |
+| Model | `haiku` | `sonnet` | `sonnet` |
+| Shape | one run of the CLI, no tools, an empty folder | the same, with time to think | one run per question, with Read, Grep and Glob inside the export only; a follow-up resumes the CLI's session |
+| Prompt | from `lib/summaries.js`, unchanged | from `lib/grades.js`, unchanged | from `lib/chat.js`, unchanged |
+| Reply | bare JSON, read even with a stray sentence around it, every field bounded | JSON, checked against the gradebook | text, streamed |
+| If it fails | no summary; the original text is shown | the Canvas grade only | the reason, where the answer would be |
 
-Things the current API requires that the CLI hid:
+### What it uses of the student's plan, and what they see
 
-- **Headers:** `x-api-key`, `anthropic-version: 2026-10-21`, and
-  `anthropic-dangerous-direct-browser-access: true`. A request from an extension carries
-  an `Origin` header (seen in the browser check: `chrome-extension://<id>`), and Anthropic
-  answers browser-origin requests only with that third header. The official SDK sends the
-  same header when its browser switch is on.
-- **JSON replies:** these models reject a pre-filled start of the answer, so "reply with
-  bare JSON" is backed by structured outputs (`output_config.format` with a JSON schema;
-  every object needs `additionalProperties: false`). The schemas belong next to the
-  prompts. The client on this branch also still accepts a stray sentence or code fence
-  around the JSON, as `lib/summaries.js` does.
-- **Thinking:** on by default on both models, and an answer can begin with a thinking
-  block, so the text is found by block type, not position. `claude-sonnet-5-5` rejects
-  switching thinking off; effort is the control. Thinking counts toward `max_tokens`,
-  which is why the cap for a two-sentence summary is 4,000 and not 200.
-- **No sampling settings** (`temperature` and the like are rejected on this API version)
-  and no forcing a particular tool on Sonnet.
-- **Declined requests:** a safety check can decline a request. That is a normal answer
-  with `stop_reason: "refusal"`, not an error. It must be handled before the text is read.
-  A biology or security course is where this could happen to ordinary coursework. For
-  Sonnet the request names `claude-sonnet-5` as a fallback (a beta feature; it covers only
-  some kinds of decline). An account that does not have the beta gets the same request
-  again without it. Haiku has no fallback. A declined text should be remembered so the
-  same text is not sent, and possibly paid for, again.
-- **Counting tokens:** `POST /v1/messages/count_tokens` gives the exact count for a model.
-  Use it to show "about N tokens, around X cents" before reading a syllabus, and to
-  replace the estimates below with measurements. Other tokenizers undercount.
-- **Prompt cache:** the minimum is 512 tokens on both models and an entry lasts five
-  minutes from its last use. On `claude-sonnet-5-5` reading from the cache costs $0.10 per
-  million tokens, a twentieth of the normal price, and writing costs $2.50.
+Nothing is billed per use. Each run counts against the limits of the student's Claude
+plan, and a university account's may be small, so the same care applies as if it cost
+money. For scale, measured on your data through the CLI and priced as the API would:
+about 1 cent for a batch of eight announcement summaries, under 1 cent for an assignment
+summary, 11 cents to read the grading scheme from a 39,000-character syllabus, 4 to 13
+cents per chat question. Two things follow:
 
-### The chat
+- **Reading a grading scheme could be asked for instead of automatic.** Today the Classes
+  tab reads every class's scheme as soon as it is shown: eight long runs on first open.
+  See "Still open".
+- **The daily re-read listed under "Found on the way" would spend that every day.** It is
+  fixed with the move of `grades.js` in step 1.
 
-Today the CLI sits in a folder of files that `chat-context.js` writes (an overview, one
-file per class, each syllabus, one file per assignment's instructions) and uses its Read,
-Grep and Glob tools on them. For your eight classes that export is 319,000 characters in
-87 files: the overview 7,000, class files 84,000, syllabi 109,000, instructions 119,000.
-At about four characters per token that is 80,000 tokens, and the current models count
-more tokens for the same text, so call it 80,000 to 105,000.
+| Situation | What the student sees |
+|---|---|
+| No helper | Today's no-AI state: date lines for announcements, the instructions as they are, the Canvas grade only, and where the chat would be, one line that AI is off with a link to Settings |
+| The helper finds no Claude Code | The same, and Settings says what is missing |
+| Claude Code is signed out | "The Claude CLI is not signed in. Open Terminal, run “claude”, sign in, then ask again." (`lib/chat.js` already says this) |
+| The plan's limit is reached, or the CLI fails | The CLI's own message, on the one item. Nothing is tried again by itself |
+| A run takes more than four minutes | It is stopped: "That took too long, so I stopped. Try asking again." |
+| The page or the browser goes away mid-answer | Chrome closes the pipe and the helper stops the CLI |
 
-**Option 1: send the files as context.**
-
-- *Everything, every question:* one request, simplest code, nothing can be missed. About
-  16 to 21 cents per question at $2 per million tokens, before the answer. With the prompt
-  cache the first question costs 20 to 26 cents and follow-ups within five minutes about
-  a cent; after five quiet minutes it is the full price again. The cost grows with every
-  class and every long syllabus, whether or not the question needs them.
-- *Only the files that look relevant* (the overview plus the class the question names):
-  about 4 to 5 cents. But it needs a matcher, it is wrong when the question names no class
-  or spans several ("what do I need on my finals"), and a follow-up about another class
-  changes the beginning of the request, which loses the cache.
-
-**Option 2: a small loop with two tools over the same files.** The overview goes in with
-the question, as today. The model can call `read_file(path)` and `search(text)`, which
-look into the export in memory and nothing else. The extension answers the calls and asks
-again until the model answers, at most eight requests per question.
-
-- A question the overview answers ("what is due this week"): one request of about 3,500
-  tokens, one to two cents. Through the CLI this measured 4 cents.
-- A grade question that reads a class file, a syllabus and two instruction files: three
-  requests, about 7 to 11 cents (the lower figure with the prompt cache). Through the CLI
-  this measured 13 cents.
-- Follow-ups within five minutes read the conversation so far from the cache.
-
-**Recommended: option 2.** The cost follows the question instead of the size of the
-student's term, it behaves like the chat that exists (the same prompt: read first, then
-answer), and it stays correct for questions across classes. What it costs: two or three
-round trips instead of one, about 120 lines of loop, and one rule that must not be broken:
-the conversation is only ever added to. What the model wrote, its thinking blocks
-included, goes back exactly as it came; editing earlier turns invalidates them and the
-cache.
-
-`extension/lib/ai-chat.js` on this branch is that loop, tested against a stand-in
-endpoint. Its numbers above are arithmetic from the export's size and list prices, not
-measurements; the first real run should record `usage` and replace them.
-
-Not built yet: streaming. The loop's answer arrives whole, after the "Reading the BIO
-syllabus…" lines the page already shows. Streaming the final answer means assembling the
-event stream by hand without dropping thinking blocks, which is exactly what the official
-SDK does well (see "The client"). The conversation's full message list (not only its text)
-has to be kept between questions; `chrome.storage.session` fits, and when it is gone the
-chat starts a new conversation with a recap, as it does today when the CLI has forgotten a
-session.
-
-### What it costs the student, and what they see
-
-Measured on your data through the CLI at API prices: about 1 cent for a batch of eight
-announcement summaries, under 1 cent for an assignment summary, 11 cents to read the
-grading scheme from a 39,000-character syllabus, 4 to 13 cents per chat question. Direct
-requests should cost the same or less; they have not been measured.
-
-For a term like yours that is roughly: under 10 cents for the first three weeks of
-announcements, about 90 cents once for eight syllabi, a cent or so per assignment opened,
-and whatever the chat is used for. One to three dollars a month is a fair expectation to
-state. Two things follow:
-
-- **Reading a grading scheme should be asked for, not automatic.** Today the Classes tab
-  reads every class's scheme as soon as it is shown. With the student's money that is
-  90 cents on first open. Show "Read how this syllabus builds the grade (about 10 cents)"
-  per class, with an "all classes" button.
-- **The daily re-read listed under "Found on the way" becomes a billing bug**: every class's
-  scheme read again each day would be about 90 cents a day. It has to be fixed before this
-  ships.
-
-The settings page shows a running total from Easel's own log (`lib/usage.js` already
-records each run with its tokens and cost; the client here returns the same shape):
-this month, by feature, with the sentence that it is an estimate from list prices and that
-Anthropic's Console shows the bill. A monthly cap inside Easel (suggested default $5,
-adjustable) stops AI requests when the estimate reaches it. It protects against a bug in
-Easel as much as against heavy use.
-
-| Situation | What Anthropic answers | What the student sees |
-|---|---|---|
-| No key | nothing is sent | Today's no-AI state: date lines for announcements, the instructions as they are, the Canvas grade only, and where the chat would be, one line that AI is off with a link to Settings |
-| Key not accepted | 401 | "Anthropic did not accept this API key", once, with a link to Settings. AI pauses until the key changes; summaries already written stay |
-| No credit | 402, or 400 naming the credit balance | "Your Anthropic account has no credit left", with a link to the Console's billing page. AI pauses until "Try again" |
-| The account's monthly limit | 429 with no time to wait | "Your Anthropic account has reached its monthly spending limit." Not retried |
-| Easel's own cap reached | nothing is sent | "Easel has reached the monthly limit you set", with the figure and a link to change it |
-| Too many requests, or Anthropic busy | 429 with a wait, 500, 529 | Tried twice more, quietly; then "Try again in a minute" on the one item |
-| Declined | 200, `stop_reason: "refusal"` | On that item only: "Anthropic declined to process this text"; the original is shown |
-| Offline | no answer | "Could not reach Anthropic" on the one item |
-
-These are the codes and sentences in `extension/lib/anthropic.js`, each covered by a test.
-
-### The client: plain `fetch`, or the official SDK
-
-Anthropic's guidance is to use its SDK. I checked whether it can be used here without
-giving up "no build step": version 1.16.0 is 415 module files (1.9 MB), has three runtime
-dependencies, and its core file imports one of them by package name. A browser cannot
-resolve that without a bundler, and a service worker has no other way to map it. **Using
-the SDK means adding a build step.**
-
-So the proof of concept is a client on `fetch`: `extension/lib/anthropic.js`, about
-200 lines, limited to what Easel needs (one JSON request, the key check, error codes,
-two retries, usage and cost). Recommended to start with. What the SDK would add, and the
-point at which to reconsider: assembling a streamed answer, typed errors, and the tool
-loop. If the chat should stream, either that part is written by hand or the SDK comes in
-with a build step.
-
-Where the requests are made: the background script, so the key is used in one place. In
-the browser check a 45-second answer came through to a waiting page. Chrome's
-documentation still lists limits for background scripts (30 seconds of idleness, five
-minutes per task), so the long requests, the grading scheme above all, should be streamed
-and checked at two minutes and more before release.
-
-### What each way is good for
-
-| | Claude Code through the helper | API key |
-|---|---|---|
-| Cost to the student | none per use; their Claude plan | per use: about 1 cent per batch of summaries, 11 cents per syllabus, 4 to 13 cents per question |
-| Setup | Claude Code, Node, one command | paste a key |
-| Works on | macOS now; Windows and Linux once tried | everything, Chromebooks included |
-| Who enforces "no tools, read-only" | the helper, outside the extension | the extension itself |
-| What Easel's code has to keep in step | the CLI's flags and output format | Anthropic's API |
-| Proven here with | a stand-in CLI, through a real browser | a stand-in API, through a real browser |
+The first, third and fifth of these are what the server path does today; the helper
+passes the same sentences on. They are covered by `test/ai-helper.test.js` and the
+chat's own tests, with a stand-in for the CLI.
 
 ## What the Chrome Web Store needs
 
@@ -600,7 +471,7 @@ and checked at two minutes and more before release.
 | `"name": "Easel Sync"` | "Easel" plus a few describing words (the store allows 75 characters). The name must not contain "Canvas" as if it were the brand |
 | `"description"` (mentions "the Easel dashboard on this computer") | One sentence stating the single purpose, at most 132 characters |
 | `host_permissions`: one school, `*.inscloudgate.net`, two localhost addresses | `https://*.instructure.com/*` and `https://*.inscloudgate.net/*`. Both localhost entries go |
-| `optional_host_permissions: ["https://*/*"]` (main checkout) | Kept: a school whose Canvas is not at instructure.com is allowed when the student pastes its link at setup, for that one address. Expect a slower store review. `https://api.anthropic.com/*` is requested through the same entry when a key is set |
+| `optional_host_permissions: ["https://*/*"]` (main checkout) | Kept: a school whose Canvas is not at instructure.com is allowed when the student pastes its link at setup, for that one address. Expect a slower store review |
 | `permissions`: `alarms`, `storage`, `nativeMessaging` | `storage` only. `alarms` goes with the 5-minute sync. `nativeMessaging` moves to `optional_permissions`, asked for when the student chooses Claude Code |
 | `content_scripts` on localhost | Removed |
 | | `"minimum_chrome_version": "120"` (the checked-in pdf.js is the build for older browsers, so this is set by Easel's own code), an explicit `content_security_policy`, `"type": "module"` on the service worker |
@@ -620,25 +491,19 @@ The developer dashboard asks for a justification per permission. In plain words:
   permissions" notice and a longer review. The code should request exactly one origin, as
   `connect.js` does.
 - `storage`: keeps what was read and the student's own marks on the device.
-- `https://api.anthropic.com/*` (optional, asked for when the student enters a key): "If
-  the student adds their own Anthropic API key, the extension sends the text to be
-  summarized, and their questions with the course data needed to answer them, to
-  Anthropic's API. Without a key no request is made." Asking for it at that moment also
-  shows the student which site Easel will talk to. The request works without the
-  permission too, as an ordinary cross-site request that Anthropic's API allows, but
-  declaring it is plainer for the reviewer and does not depend on that allowance.
 - `nativeMessaging` (optional, asked for when the student chooses Claude Code): "Lets a
   student who has Claude Code installed have it write summaries and answer questions on
   their own computer, through a helper program they install themselves."
-- The content security policy's `connect-src` should list the Canvas hosts and
-  `https://api.anthropic.com`, and nothing else.
+- The content security policy's `connect-src` should list the Canvas hosts and nothing
+  else. The extension has no other address to talk to: AI goes through the helper, which
+  is not a network connection.
 
 ### Single purpose
 
 The store requires one narrow purpose. Suggested: "Shows a student what is due in their
 Canvas courses and how their grade is built." The syllabus log, announcements and the
 assignment prompt all serve that. The chat is the feature furthest from it; it is off
-until the student adds a key.
+until the student sets up the helper for Claude Code.
 
 ### Privacy policy and the data form
 
@@ -652,17 +517,18 @@ leaves the device. It needs a public address. It should say:
   Easel never writes to Canvas and never sees the password.
 - That everything is kept in the browser profile on the device, that the developer
   receives nothing, and that there are no accounts, analytics or ads.
-- What can leave the device and when. Nothing by default. If the student adds their own
-  Anthropic API key, then and only then these go to Anthropic's API, under the student's
-  own account: the text of an announcement or of an assignment's instructions and rubric
-  when it is summarized; a syllabus's text and the names and point values of the
-  gradebook columns (not the scores) when a grading scheme is read; and for a chat
-  question, the question, an overview of what is due, and whichever of the student's
-  course files the answer needs, which include scores and grades. Nothing goes to the
-  developer or to anyone else. Link Anthropic's own privacy policy and commercial terms
-  for how it handles API data, instead of paraphrasing them.
-- That the key is kept only in the browser on the device, is sent only to Anthropic, and
-  is deleted by "take the key out", "Erase everything", or removing the extension.
+- What can leave the device and when. The extension sends nothing to anyone: not to the
+  developer, not to an AI service. If the student sets up the helper for Claude Code,
+  then and only then these are handed to Claude Code on the student's own computer: the
+  text of an announcement or of an assignment's instructions and rubric when it is
+  summarized; a syllabus's text and the names and point values of the gradebook columns
+  (not the scores) when a grading scheme is read; and for a chat question, the question
+  and a copy of the student's course data, which includes scores and grades. Claude Code
+  is the student's own program, signed in to the student's own Claude account, and it
+  sends what it is given to Anthropic the same way it does with anything else they ask
+  it. Link Anthropic's own privacy policy for how that account's data is handled,
+  instead of paraphrasing it.
+- That Easel holds no API key, password or account of any kind.
 - How to remove it: "Erase everything" in the extension, or removing the extension.
 - A contact address.
 
@@ -670,11 +536,11 @@ In the dashboard's privacy tab, the honest entries are "website content" (and yo
 judgment on whether grades count as "personally identifiable information"), plus the
 three certifications: not sold, not used for anything but the single purpose, not used
 for creditworthiness. No remote code. The form also asks whether data is transferred to
-third parties: with a key set it is, to Anthropic, at the student's instruction and for
-the feature they turned on, which the store's rules allow when it is disclosed. The
-listing's description should say the same in one sentence. An API key is "authentication
-information" in the form's terms; it is stored, not collected by the developer, and the
-policy should say that too.
+third parties. The extension makes no such transfer itself; with the helper set up it
+hands course text to a program on the student's computer, which sends it to Anthropic
+under the student's account. Say that in the form's free text and in one sentence of the
+listing, so a reviewer who sees `nativeMessaging` knows what it is for. No
+"authentication information" is stored: there is no key.
 
 ### The name and the Canvas trademark
 
@@ -716,19 +582,17 @@ leaves `npm test` green and the server path working until step 10.
 | 5 | The dashboard as an extension page: split the inline script into `dashboard.js`, put the nine routes behind `api`, replace `/go`, the bridge, the ZIP download and the syllabus text page | L | The largest step. Doing it with the two-sided `api` object keeps one UI for both paths. `lib/todo.js` replaces the page's own `bucket()` here |
 | 6 | First run inside the extension: ask for the Canvas address (from `connect.html` and `setup.js`), check it looks like Canvas, request the permission | S | Replaces `.env` and `npm run setup` |
 | 7 | Sync without the server: when the dashboard is opened and when Refresh is pressed; the toolbar button opens or focuses the dashboard; the alarm goes | S | The preview page already does this |
-| 8 | AI with the student's key, single requests: the settings page, the key in the background script, summaries and the grading scheme through `extension/lib/anthropic.js`, schemas for the JSON replies, the usage total and Easel's own cap, reading a scheme only when asked | M | The client, the key handling and the settings page are proven on this branch. Fix the daily re-read of grading schemes first (see "Found on the way") |
-| 9 | The chat on the API: `extension/lib/ai-chat.js` wired to the dashboard's chat, the conversation kept between questions, then streaming of the answer | M | The loop is proven; streaming is the open part |
-| 9a | AI through Claude Code: the dashboard's summaries, grades and chat asking the helper; the settings page choosing between helper and key; a download for the helper that registers it; Windows and Linux tried | M | The helper, the registration and the page are proven on macOS. Do this before step 8 if the UT account works with Claude Code, since it is then the way most of your users would take |
-| 10 | Remove the server: `server.js`, the launcher, the re-exports, `.env`, the localhost permissions and content script. Rewrite `test/server.test.js` against the storage layer. One-time import of your `data/` | M | The point of no return; everything before it can ship behind the current setup |
+| 9a | AI through Claude Code, the only AI step: the dashboard's summaries, grades and chat asking the helper; the settings page; the usage each run reports passed back to the page; a download for the helper that registers it; Windows and Linux tried | M | The helper, the registration and the settings page are proven on macOS with a stand-in CLI. Steps 8 and 9 of an earlier version of this table were the API-key path and are gone with it |
+| 10 | Remove the server: `server.js`, the launcher, `.env`, the localhost permissions and content script, and the re-exports the helper does not need. `lib/chat.js`, `lib/chat-context.js` (`writeContext`) and the CLI half of `lib/summaries.js` stay as the helper's code. Rewrite `test/server.test.js` against the storage layer. One-time import of your `data/` | M | The point of no return; everything before it can ship behind the current setup |
 | 11 | Store preparation: manifest changes, `npm run package`, "Export" and "Erase" buttons, the privacy policy page, screenshots, the listing | M | Needs the developer account, a support email and an address for the privacy policy |
 | 12 | Submit, and after approval put the store's public key into a development manifest | S | |
 
-Steps 1 to 4 can be done in any order after 0. Step 5 needs 3; steps 8, 9 and 9a need 1 and 5.
-Step 11 is independent of the AI steps, except that its privacy policy describes them.
+Steps 1 to 4 can be done in any order after 0. Step 5 needs 3; step 9a needs 1 and 5.
+Step 11 is independent of the AI step, except that its privacy policy describes it.
 
-The first real request to Anthropic happens in step 8 and needs a key and a few cents of
-yours. Do it deliberately: measure one of each kind with `count_tokens` and the `usage` in
-the answer, and replace the estimates in this document with those numbers.
+The first real run of Claude Code through the helper happens in step 9a, on your own
+Claude plan. Do it deliberately, one of each kind, and write down what each used: the
+CLI reports tokens with every run, and `lib/usage.js` already keeps them.
 
 What is no longer true afterwards, so the README has to be rewritten: macOS only, Node
 required, `npm` commands to install, the launcher, `data/` as a folder of files, `.env`.
@@ -774,22 +638,22 @@ reload the extension, open the settings page below, and press "Try it on a made-
 announcement". That one click is a real, small run on your Claude plan; nothing else on
 the page uses it. `node scripts/install-ai-helper.js --remove` takes the helper out again.
 
-The API-key half:
+The settings page:
 
-- `extension/lib/anthropic.js`: the client. One JSON request with no tools, the free key
-  check, the error codes and their sentences, two retries, usage and cost.
-- `extension/lib/ai-chat.js`: the chat loop and its two read-only tools.
-- `extension/standalone/ai-worker.js`: keeps the key; loaded by `standalone/worker.js`.
-- `extension/standalone/ai.html`, `ai-page.js`: the settings page.
-- `test/ai.test.js`: 8 tests against a stand-in endpoint started by the test itself. The
-  `fetch` the client is given fails the test if any address but Anthropic's is asked for.
+- `extension/standalone/ai-worker.js`: asks the helper whether it is there and whether it
+  found Claude Code; loaded by `standalone/worker.js`.
+- `extension/standalone/ai.html`, `ai-page.js`: the page. It offers Claude Code and
+  nothing else.
+- `test/ai.test.js`: the page's messages against a stand-in for the helper, and a check
+  that nothing in the extension holds a key or names an AI service to send to.
 
 To see the settings page: reload the extension and open
-`chrome-extension://mhhimjnhhlhmpedeiflakccigpopicpo/standalone/ai.html`. For a key it
-only keeps and checks it; checking asks Anthropic for its list of models, which is free.
-The preview never makes a paid request with a key, and nothing in it is connected to the
-dashboard's summaries, grades or chat. If you type a real key there, it stays in that
-Chrome's storage for the extension until you take it out on the same page.
+`chrome-extension://mhhimjnhhlhmpedeiflakccigpopicpo/standalone/ai.html`. Nothing in it
+is connected to the dashboard's summaries, grades or chat yet.
+
+The API-key half that an earlier version of this branch carried
+(`extension/lib/anthropic.js`, `extension/lib/ai-chat.js`, the key handling in
+`ai-worker.js` and their tests) was removed when the owner dropped that path.
 
 Two existing files were touched before the request to leave them alone arrived:
 `extension/background.js` (one block appended at its end, which loads the preview's
@@ -802,8 +666,8 @@ because `background.js` in the main checkout now has its own `canvasOrigin`.
 
 Not fixed here, because they are outside this task:
 
-- **A grading scheme is read again by the AI every day, for every class.** With the
-  student's own key this is money: about 90 cents a day for eight classes.
+- **A grading scheme is read again by the AI every day, for every class.** On a Claude
+  plan that is eight long runs a day for nothing.
   `SyllabusStore.save` rewrites `<id>.txt` on each daily re-check with a new "Syllabus as
   logged" timestamp in its first lines, and `Grades` hashes that whole text to decide
   whether the syllabus changed. An unchanged syllabus therefore looks changed once a day.
