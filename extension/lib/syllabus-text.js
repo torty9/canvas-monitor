@@ -1,4 +1,5 @@
-// What is kept of a syllabus's text, and the lines of it worth showing on the dashboard.
+// What is kept of a syllabus's text, the lines of it worth showing on the dashboard, and
+// the rules of the syllabus log that do not depend on where the log is kept.
 //
 // Plain JavaScript with nothing from Node, so the server (through lib/syllabus.js) and the
 // extension load the same file. The body is not indented inside its wrapper, so the lines
@@ -42,7 +43,76 @@ function syllabusHighlights(text, max = 16) {
   return out;
 }
 
-const api = { tidyText, syllabusHighlights };
+// ----- the syllabus log: what both stores do with a record, wherever they keep it -----
+//
+// A record: { courseId, code, name, checkedAt, readAt, firstReadAt, hash, chars, bodyText,
+//             pages: [{ title, text }], files: [{ id, name, size, updatedAt, text, error }] }
+
+const SYLLABUS_DAY = 24 * 3600 * 1000;
+
+// Everything readable in a record as one text. Its hash is what names the syllabus's content.
+function syllabusJoined({ bodyText, pages, files }) {
+  const parts = [];
+  if (bodyText) parts.push(`===== Canvas syllabus page =====\n${bodyText}`);
+  for (const p of pages) if (p.text) parts.push(`===== Page: ${p.title} =====\n${p.text}`);
+  for (const f of files) if (f.text) parts.push(`===== File: ${f.name} =====\n${f.text}`);
+  return parts.join('\n\n');
+}
+
+// The syllabus as a page of plain text, headed by the class and by `at`, the date it is logged under.
+function syllabusLogged(course, at, text) {
+  return `${course.code} — ${course.name}\nSyllabus as logged ${at}\n\n${text || '(Canvas has no syllabus text for this class.)'}\n`;
+}
+
+// Which classes should be read now: never read, or not re-checked for a day.
+// records: Map(courseId -> record). `have` names the files already dealt with, by the version
+// held, so an unchanged file is not downloaded again: those whose text is on file, and those
+// a reader has already tried in vain (`read`).
+function syllabusWanted(records, courseIds, limit = 4, now = Date.now()) {
+  const out = [];
+  for (const courseId of courseIds) {
+    const rec = records.get(courseId);
+    if (rec && now - Date.parse(rec.checkedAt) < SYLLABUS_DAY) continue;
+    const have = {};
+    for (const f of (rec && rec.files) || []) if ((f.text != null || f.read) && f.updatedAt) have[f.id] = f.updatedAt;
+    out.push({ courseId, have });
+    if (out.length === limit) break;
+  }
+  return out;
+}
+
+// What the dashboard needs of a record; the full text stays where it is kept.
+function syllabusSummary(rec) {
+  if (!rec) return null;
+  const sources = [];
+  if (rec.bodyText) sources.push('Canvas syllabus page');
+  for (const p of rec.pages) if (p.text) sources.push(`page “${p.title}”`);
+  for (const f of rec.files) if (f.text) sources.push(`file “${f.name}”`);
+  const text = [rec.bodyText, ...rec.pages.map((p) => p.text), ...rec.files.map((f) => f.text || '')].join('\n');
+  return {
+    checkedAt: rec.checkedAt,
+    readAt: rec.readAt,
+    chars: rec.chars,
+    sources,
+    problems: rec.files.filter((f) => f.error).map((f) => `${f.name}: ${f.error}`),
+    highlights: syllabusHighlights(text), // worked out on the fly so rule changes apply to old logs
+  };
+}
+
+// What goes into the dashboard's log after a syllabus was saved. outcome: 'new', 'changed' or
+// 'same'. info: syllabusSummary() of the saved record. Returns [{ type, courseId, message }], oldest first.
+function syllabusEvents(course, outcome, info) {
+  const events = [];
+  const say = (type, message) => events.push({ type, courseId: course.id, message });
+  const from = info.sources.join(', ');
+  if (outcome === 'new' && !info.sources.length) say('syllabus-read', `Looked for a syllabus for ${course.code}: Canvas has none posted.`);
+  else if (outcome === 'new') say('syllabus-read', `Read the syllabus for ${course.code}: ${info.chars.toLocaleString('en-US')} characters from ${from}.`);
+  else if (outcome === 'changed') say('syllabus-changed', `The syllabus for ${course.code} changed in Canvas. Logged the new version (${from || 'now empty'}).`);
+  for (const problem of outcome === 'same' ? [] : info.problems) say('syllabus-problem', `${course.code}: could not read “${problem}”`);
+  return events;
+}
+
+const api = { tidyText, syllabusHighlights, syllabusJoined, syllabusLogged, syllabusWanted, syllabusSummary, syllabusEvents };
 if (typeof module !== 'undefined') module.exports = api;
 else Object.assign(root, api);
 })(globalThis);

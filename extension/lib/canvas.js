@@ -203,8 +203,10 @@ async function collectSnapshot(base) {
 // Reads one class's syllabus: the Canvas syllabus page, any page called
 // "syllabus" in the modules, and the files those link to (PDF, Word, ...).
 // `want.have` maps file id -> the version the dashboard already holds, so an
-// unchanged file is not downloaded again.
-async function collectSyllabus(base, want) {
+// unchanged file is not downloaded again. A downloaded file comes back as base64 in
+// `data`, to be posted to the server; with options.bytes it comes back as it is, in
+// `bytes`, for a reader in the same place.
+async function collectSyllabus(base, want, options = {}) {
   const getJson = async (path) => {
     try {
       const res = await fetch(base + path, { credentials: 'include', headers: { Accept: 'application/json' } });
@@ -273,9 +275,12 @@ async function collectSyllabus(base, want) {
         const res = await fetch(download.href, { credentials: 'include' });
         if (!res.ok) throw new Error(String(res.status));
         const bytes = new Uint8Array(await res.arrayBuffer());
-        let bin = '';
-        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-        entry.data = btoa(bin);
+        if (options.bytes) entry.bytes = bytes;
+        else {
+          let bin = '';
+          for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+          entry.data = btoa(bin);
+        }
       } catch {
         entry.error = 'Could not download the file.';
       }

@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { buildItems } = require('./lib/classify');
 const { SyllabusStore } = require('./lib/syllabus');
+const { syllabusEvents } = require('./extension/lib/syllabus-text');
 const { MaterialsStore } = require('./lib/materials');
 const { buildContext } = require('./lib/chat-context');
 const { Chat } = require('./lib/chat');
@@ -159,18 +160,8 @@ async function ingestSyllabus(body) {
   const course = state.data && state.data.courses.find((c) => c.id === Number(body && body.courseId));
   if (!course) throw new Error('unknown class');
   const outcome = await syllabi.save(course, body);
-  const info = syllabi.summary(course.id);
-  const from = info.sources.join(', ');
-  if (outcome === 'new' && !info.sources.length) {
-    logActivity('syllabus-read', course.id, `Looked for a syllabus for ${course.code}: Canvas has none posted.`);
-  } else if (outcome === 'new') {
-    logActivity('syllabus-read', course.id, `Read the syllabus for ${course.code}: ${info.chars.toLocaleString('en-US')} characters from ${from}.`);
-  } else if (outcome === 'changed') {
-    logActivity('syllabus-changed', course.id, `The syllabus for ${course.code} changed in Canvas. Logged the new version (${from || 'now empty'}).`);
-  }
-  for (const problem of outcome === 'same' ? [] : info.problems) {
-    logActivity('syllabus-problem', course.id, `${course.code}: could not read “${problem}”`);
-  }
+  // What is worth logging about it is worded in one place, for this log and the extension's own.
+  for (const event of syllabusEvents(course, outcome, syllabi.summary(course.id))) logActivity(event.type, event.courseId, event.message);
 }
 
 // Course materials: modules, pages, every announcement of the term, and the text of the files.

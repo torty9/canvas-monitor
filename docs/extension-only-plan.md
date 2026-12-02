@@ -320,11 +320,38 @@ reason Easel is macOS-only.
 |---|---|---|---|
 | `.pdf` | PDFKit | pdf.js `getTextContent`, joined with each item's line-end flag | Tried: same words as PDFKit on your file, in a page and in a service worker |
 | `.docx` | `textutil` | `extension/lib/docx-text.js`: finds `word/document.xml` in the ZIP, inflates it with the browser's `DecompressionStream`, turns paragraphs into lines | Written and tested on this branch; same words as `textutil` on your two files |
-| `.html`, `.htm` | `textutil` | `htmlToText`, which the extension already has | Not tried on a file; the function is in use for every Canvas page |
-| `.txt` | read as UTF-8 | `TextDecoder` | Trivial |
-| `.rtf` | `textutil` | Nothing built in. A stripper of about 80 lines would get most text and some stray formatting | **Lost**, unless you want the stripper |
-| `.doc` (Word 97 to 2003) | `textutil` | Needs a reader for the old container format and Word's binary text table. Not worth it | **Lost** |
+| `.html`, `.htm` | `textutil` | `htmlToText`, which the extension already has | Tried on a file in step 4. It knows the common entities only, and takes the file for UTF-8 |
+| `.txt` | read as UTF-8 | `TextDecoder` | Done |
+| `.rtf` | `textutil` | Nothing built in. A stripper of about 80 lines would get most text and some stray formatting | **Lost**, as decided. Reported on the class card: "A rich-text file (.rtf), which Easel cannot read. Open it in Canvas." |
+| `.doc` (Word 97 to 2003) | `textutil` | Needs a reader for the old container format and Word's binary text table. Not worth it | **Lost**, as decided, and reported the same way |
 | Scanned PDF | no text, reported | same | Unchanged |
+
+Built in step 4, as files the extension does not load yet:
+
+- `extension/lib/file-text.js` is the one reader. It picks pdf.js, the Word reader, the
+  PowerPoint reader, `htmlToText` or plain text by the end of the file's name, and never
+  throws: a file it cannot read comes back with the sentence the class card shows.
+- `extension/lib/syllabus-store.js` is the log on the storage layer, one record per class
+  in IndexedDB, in the server's shape and with the server's hash, so a record from
+  `data/syllabus/` reads there as it is. The original files are read in memory and let
+  go. There is no dated text file: the page of text is built from the record and headed
+  by the day the content last changed.
+- `readSyllabi()` in the same file is the daily re-check: classes not read yet, and the
+  rest once a day, four at a time, with what is worth telling handed to the dashboard's
+  log. `collectSyllabus` can now hand a file over as bytes instead of base64.
+- The rules both logs share (which classes are due, what the class card shows, how a
+  logged event is worded) are in `extension/lib/syllabus-text.js`, and `lib/syllabus.js`
+  and `server.js` use them from there.
+
+One thing is better than in the server: a file that was downloaded and could not be read
+(a scan, a `.doc`) is not downloaded again every day until it changes in Canvas. The
+server's log only remembers files whose text it holds, so it fetches an unreadable one
+again on every daily re-check; that is left as it is.
+
+Checked in Chromium 153 on a page of a copy of the extension with no `key`: a PDF, a
+`.docx` (stored and deflated), a web page and a text file are read, the old formats are
+refused in words, and the log is kept in the browser's real IndexedDB. Not done in step
+4: switching the service worker to a module (see below and the migration table).
 
 Differences to expect: list numbers and bullets that Word generates are not in the file's
 text, so "1." before a numbered item is missing (it was 158 characters across a 37,788
@@ -356,7 +383,14 @@ they differ from what Mozilla published.
   over as `globalThis.pdfjsWorker`. This is the setup that was tried. It requires
   `"type": "module"` on the service worker, and with it `importScripts` is no longer
   available there, so `assignment.js` and the other background files become imports in the
-  same step.
+  same step. That switch has not been made: it changes how the extension that runs today
+  loads every one of its files, and nothing in the server path reads a syllabus inside
+  the extension. `file-text.js` is ready for either side of it: on a page, and in Node,
+  it imports `pdf-text.mjs` the first time a PDF turns up; a module service worker
+  imports it up front and hands the reader over as `globalThis.pdfText`. The files
+  wrapped in a function (see "The modules in `lib/`") can be imported as they are; the
+  ones written as plain top-level functions (`classify`, `todo`, `raw`, `canvas`,
+  `assignment`, `materials`) each need a line that hands their functions out.
 - **No remote code.** The store forbids loading script from the network, so a CDN is not
   an option; the files must be in the package.
 - **Upkeep.** A pinned version and a short script (`node scripts/vendor-pdfjs.js`) that downloads
@@ -622,10 +656,10 @@ leaves `npm test` green and the server path working until step 10.
 | 1 | Move the remaining pure modules into `extension/lib/` behind re-exports: `grades` (new hash), `zip` (no `Buffer`), `assignment-prompt`, `buildContext`, `highlights`, the summaries' prompts and cache, `usage` | M | **Done.** About 1,100 lines moved and about 200 changed, most of them the summaries' split and the one unzip. Existing tests run through the re-exports; two lines of one changed, because reading a PowerPoint file is now asynchronous. Also moved: the pure rules of the course materials, and one unzip for Word and PowerPoint files. The daily re-read of grading schemes is fixed here |
 | 2 | Lift the Canvas readers (`htmlToText`, `collectSnapshot`, `collectSyllabus`) out of `background.js` into `extension/lib/canvas.js` | S | **Done.** The three functions moved as they were; `background.js` loads the file with `importScripts`. The extension's version went to 1.8.1 so that a running copy reloads itself onto the new files. Checked in Chromium 153 with a copy that has no `key`: the background script starts and has the readers |
 | 3 | The storage layer: `chrome.storage.local` and a small IndexedDB wrapper behind one interface, with an in-memory version for tests. Port `trackClasses`, the activity log, hand-added items, manual marks and `payload()` onto it | M | **Done**: `extension/lib/storage.js` and `state.js`, with `test/storage.test.js` holding them to what `test/server.test.js` asks of the server. `server.js` is untouched and keeps its own copy of these rules until step 10. Checked in Chromium 153 against the real `chrome.storage.local` and IndexedDB, in a page and (IndexedDB) in the background script. See "State" for what the plan had not foreseen |
-| 4 | Syllabus in the extension: switch the service worker to a module so it can load `pdf-text.mjs`, one reader that picks pdf.js, the Word reader, `htmlToText` or plain text by file type, the store on IndexedDB, the daily re-check | M | pdf.js setup and `docx-text.js` are proven; the store is a rewrite of 120 lines |
+| 4 | Syllabus in the extension: switch the service worker to a module so it can load `pdf-text.mjs`, one reader that picks pdf.js, the Word reader, `htmlToText` or plain text by file type, the store on IndexedDB, the daily re-check | M | **Done, except the switch to a module service worker**, which moves to step 7: until the background script stops posting to the server, nothing in it reads a syllabus, and the switch would change how the running extension loads its files for no gain. See "Syllabus text" for what was built and checked |
 | 5 | The dashboard as an extension page: split the inline script into `dashboard.js`, put the nine routes behind `api`, replace `/go`, the bridge, the ZIP download and the syllabus text page | L | The largest step. Doing it with the two-sided `api` object keeps one UI for both paths. `lib/todo.js` replaces the page's own `bucket()` here |
 | 6 | First run inside the extension: ask for the Canvas address (from `connect.html` and `setup.js`), check it looks like Canvas, request the permission | S | Replaces `.env` and `npm run setup` |
-| 7 | Sync without the server: when the dashboard is opened and when Refresh is pressed; the toolbar button opens or focuses the dashboard; the alarm goes | S | The preview page already does this |
+| 7 | Sync without the server: when the dashboard is opened and when Refresh is pressed; the toolbar button opens or focuses the dashboard; the alarm goes. The service worker becomes a module here (from step 4), and after a sync that worked it calls `readSyllabi()` | S, now M | The preview page already syncs this way. The module switch is the part to check in a real browser |
 | 9a | AI through Claude Code, the only AI step: the dashboard's summaries, grades and chat asking the helper; the settings page; the usage each run reports passed back to the page; a download for the helper that registers it; Windows and Linux tried | M | The helper, the registration and the settings page are proven on macOS with a stand-in CLI. Steps 8 and 9 of an earlier version of this table were the API-key path and are gone with it |
 | 10 | Remove the server: `server.js`, the launcher, `.env`, the localhost permissions and content script, and the re-exports the helper does not need. `lib/chat.js`, `lib/chat-context.js` (`writeContext`) and the CLI half of `lib/summaries.js` stay as the helper's code. Rewrite `test/server.test.js` against the storage layer. One-time import of your `data/` | M | The point of no return; everything before it can ship behind the current setup |
 | 11 | Store preparation: manifest changes, `npm run package`, "Export" and "Erase" buttons, the privacy policy page, screenshots, the listing | M | Needs the developer account, a support email and an address for the privacy policy |

@@ -43,7 +43,7 @@ test('every moved module loads in a page as a plain script, next to the others',
   assert.deepEqual(added('lib/pptx-text.js'), ['pptxText']);
   assert.deepEqual(added('lib/docx-text.js'), ['docxText', 'wordXmlToText']);
   assert.deepEqual(added('lib/assignment-prompt.js'), ['buildAssignmentPrompt', 'validatePacket']);
-  assert.deepEqual(added('lib/syllabus-text.js'), ['syllabusHighlights', 'tidyText']);
+  assert.deepEqual(added('lib/syllabus-text.js'), ['syllabusEvents', 'syllabusHighlights', 'syllabusJoined', 'syllabusLogged', 'syllabusSummary', 'syllabusWanted', 'tidyText']);
   assert.deepEqual(added('lib/material-rules.js'), ['MATERIAL_MAX_BYTES', 'MATERIAL_READABLE', 'materialNeed', 'materialOutline', 'materialSkipReason', 'materialSummary']);
   assert.deepEqual(added('lib/chat-context.js'), ['buildContext']);
   assert.deepEqual(added('lib/summaries.js'), ['SUMMARY_SYSTEM_PROMPT', 'Summaries', 'readSummaryJson']);
