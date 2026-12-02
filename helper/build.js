@@ -33,8 +33,12 @@ function build(out = path.join(ROOT, 'store', 'build', 'pages')) {
   fs.mkdirSync(out, { recursive: true });
   const files = helperFiles();
   const archive = path.join(out, 'easel-helper.tar.gz');
+  // The archive is public, so it must not carry the name of whoever built it: tar records
+  // each file's owner unless told otherwise. macOS's tar and GNU tar spell that differently.
+  const bsd = /bsdtar/.test(execFileSync('tar', ['--version'], { encoding: 'utf8' }));
+  const nobody = bsd ? ['--uid', '0', '--gid', '0', '--uname', '', '--gname', ''] : ['--owner=0', '--group=0', '--numeric-owner'];
   // COPYFILE_DISABLE keeps macOS from adding its own "._" files to the archive.
-  execFileSync('tar', ['-czf', archive, '-C', ROOT, ...files], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
+  execFileSync('tar', ['-czf', archive, ...nobody, '-C', ROOT, ...files], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
   const sha = crypto.createHash('sha256').update(fs.readFileSync(archive)).digest('hex');
   const script = fs.readFileSync(path.join(__dirname, 'connect.sh'), 'utf8');
   if (script.split('@HELPER_SHA@').length !== 2) throw new Error('connect.sh should name the checksum once, as @HELPER_SHA@');
