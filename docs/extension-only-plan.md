@@ -191,6 +191,31 @@ Pages read storage directly. The background script is the only writer of anythin
 from Canvas; pages write only the student's own marks and items. Changes reach open tabs
 through `chrome.storage.onChanged`, which replaces the 30-second poll of `/api/data`.
 
+Built in step 3: `extension/lib/storage.js` is the two places behind one interface (an
+"area" with `get`, `set`, `remove`, `keys`, `clear`), with a third that keeps everything
+in memory for the tests. `extension/lib/state.js` is the server's own rules on top of it:
+classes appearing and leaving, the activity log, hand-added items, manual marks, and the
+object `/api/data` answers with. Three things the table above did not foresee:
+
+- **How the last check went has to be kept.** The server holds `checkedAt`, the error
+  and the warnings in memory and forgets them on a restart. A background script is
+  stopped after half a minute, so here they are a value in `chrome.storage.local`
+  (`status`). It is written last in a sync, so a page that watches it finds the rest in
+  place.
+- **Two writers need care the server never needed.** A page and the background script
+  each hold their own picture. Every change therefore reads the one value it changes,
+  changes it and writes it back, instead of writing its picture; a test has a page mark
+  an item while a sync is under way and fails if the mark is lost.
+- **Some of what `/api/data` says has no meaning without a server:** `mode`,
+  `pollMinutes`, `extensionPath`, `extensionOutdated`. The port answers `'standalone'`,
+  `null`, `null` and `false`; the dashboard page has to cope with that in step 5 (it
+  multiplies `pollMinutes` today).
+
+Easel's values in `chrome.storage.local` carry the prefix `easel.`, apart from what the
+current extension and the preview keep there. The IndexedDB database is `easel`, with one
+table. Still on files only, and for step 5: an assignment's collected package, and the
+course materials.
+
 The proof of concept keeps the last sync in `chrome.storage.local` for simplicity (7 KB
 for its three made-up classes). The real thing should use IndexedDB for it as above.
 
@@ -596,7 +621,7 @@ leaves `npm test` green and the server path working until step 10.
 | 0 | Land this branch | S | `classify` moved, `todo`, `raw`, `docx-text` added, the preview page. Touches two existing files: one block appended to `background.js`, one section appended to the README |
 | 1 | Move the remaining pure modules into `extension/lib/` behind re-exports: `grades` (new hash), `zip` (no `Buffer`), `assignment-prompt`, `buildContext`, `highlights`, the summaries' prompts and cache, `usage` | M | **Done.** About 1,100 lines moved and about 200 changed, most of them the summaries' split and the one unzip. Existing tests run through the re-exports; two lines of one changed, because reading a PowerPoint file is now asynchronous. Also moved: the pure rules of the course materials, and one unzip for Word and PowerPoint files. The daily re-read of grading schemes is fixed here |
 | 2 | Lift the Canvas readers (`htmlToText`, `collectSnapshot`, `collectSyllabus`) out of `background.js` into `extension/lib/canvas.js` | S | **Done.** The three functions moved as they were; `background.js` loads the file with `importScripts`. The extension's version went to 1.8.1 so that a running copy reloads itself onto the new files. Checked in Chromium 153 with a copy that has no `key`: the background script starts and has the readers |
-| 3 | The storage layer: `chrome.storage.local` and a small IndexedDB wrapper behind one interface, with an in-memory version for tests. Port `trackClasses`, the activity log, hand-added items, manual marks and `payload()` onto it | M | The logic exists in `server.js`; `test/server.test.js` shows what must still hold |
+| 3 | The storage layer: `chrome.storage.local` and a small IndexedDB wrapper behind one interface, with an in-memory version for tests. Port `trackClasses`, the activity log, hand-added items, manual marks and `payload()` onto it | M | **Done**: `extension/lib/storage.js` and `state.js`, with `test/storage.test.js` holding them to what `test/server.test.js` asks of the server. `server.js` is untouched and keeps its own copy of these rules until step 10. Checked in Chromium 153 against the real `chrome.storage.local` and IndexedDB, in a page and (IndexedDB) in the background script. See "State" for what the plan had not foreseen |
 | 4 | Syllabus in the extension: switch the service worker to a module so it can load `pdf-text.mjs`, one reader that picks pdf.js, the Word reader, `htmlToText` or plain text by file type, the store on IndexedDB, the daily re-check | M | pdf.js setup and `docx-text.js` are proven; the store is a rewrite of 120 lines |
 | 5 | The dashboard as an extension page: split the inline script into `dashboard.js`, put the nine routes behind `api`, replace `/go`, the bridge, the ZIP download and the syllabus text page | L | The largest step. Doing it with the two-sided `api` object keeps one UI for both paths. `lib/todo.js` replaces the page's own `bucket()` here |
 | 6 | First run inside the extension: ask for the Canvas address (from `connect.html` and `setup.js`), check it looks like Canvas, request the permission | S | Replaces `.env` and `npm run setup` |
