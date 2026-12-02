@@ -122,7 +122,9 @@ function png(size, rgba) {
 }
 
 if (require.main === module) {
-  const sizes = [16, 32, 48, 128];
+  // No 48: Chrome's extensions page would pick it and stretch it on a sharp screen,
+  // so it is left out and Chrome scales the 128 down instead.
+  const sizes = [16, 32, 128];
   for (const out of OUTS) {
     fs.mkdirSync(out, { recursive: true });
     fs.writeFileSync(path.join(out, 'easel.svg'), svg());
