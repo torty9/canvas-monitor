@@ -6,6 +6,9 @@ cannot drift apart). Nothing here has been submitted; that step is yours.
 
 ## Before you start
 
+The dashboard has to be filled in by hand: Chrome does not let any extension, an
+assistant's included, read or click on Web Store pages. Everything below is ready to paste.
+
 1. `node store/package.js` writes `store/build/easel-<version>.zip` and
    `store/build/privacy-policy.html`. It refuses if anything in the package would get the
    upload rejected.
@@ -41,7 +44,7 @@ cannot drift apart). Nothing here has been submitted; that step is yours.
 |---|---|
 | Title | From the manifest: `name` in `listing.json` |
 | Summary | From the manifest: `summary` in `listing.json` (126 characters; 132 allowed) |
-| Description | `description` in `listing.json` |
+| Description | `description` in `listing.json`; the packaging script also writes it as plain text to `store/build/description.txt`, ready to paste |
 | Category | Education |
 | Language | English |
 | Store icon | `extension-only/icons/icon-128.png` |

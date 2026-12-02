@@ -108,7 +108,10 @@ function build(outDir = path.join(__dirname, 'build')) {
   // The policy the listing links to is the very page that ships inside the extension.
   const policyFile = path.join(outDir, 'privacy-policy.html');
   fs.copyFileSync(path.join(SOURCE, 'pages', 'privacy.html'), policyFile);
-  return { zipFile, policyFile, count: all.length, bytes: fs.statSync(zipFile).size };
+  // The long description as plain text, ready to paste into the dashboard (in listing.json it is one JSON string).
+  const descriptionFile = path.join(outDir, 'description.txt');
+  fs.writeFileSync(descriptionFile, LISTING.description + '\n');
+  return { zipFile, policyFile, descriptionFile, count: all.length, bytes: fs.statSync(zipFile).size };
 }
 
 if (require.main === module) {
@@ -122,7 +125,8 @@ if (require.main === module) {
   } else {
     const made = build();
     console.log(`Wrote ${path.relative(ROOT, made.zipFile)}: ${made.count} files, ${(made.bytes / 1024).toFixed(0)} KB.`);
-    console.log(`Wrote ${path.relative(ROOT, made.policyFile)}: publish it at the address the listing gives as its privacy policy.`);
+    console.log(`Wrote ${path.relative(ROOT, made.policyFile)}: the page published as the privacy policy.`);
+    console.log(`Wrote ${path.relative(ROOT, made.descriptionFile)}: the listing's description, ready to paste.`);
   }
 }
 
