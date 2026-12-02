@@ -16,6 +16,7 @@ const store = {
 let data = null;
 let hiddenCourses = new Set(store.get('cm.hiddenCourses', []));
 let showDone = store.get('cm.showDone', true);
+let statFilter = null; // the box you clicked in To do: 'overdue', 'today', 'week' or 'extra'
 let syncError = null;
 let markError = null;
 let manualDone = new Set(); // ids you marked done by hand
@@ -428,34 +429,57 @@ function viewTodo(m) {
       h('p', { class: 'hero-title' }, greeting),
       sub)));
 
-  // Stats count what is still left to do.
-  const dueToday = todo.filter((i) => dayDiff(new Date(i.due), today) === 0).length;
-  const dueWeek = todo.filter((i) => Date.parse(i.due) - now < 7 * DAY).length;
-  const ecOpen = [...todo, ...nodate].filter((i) => i.kind === 'extra').length;
-  const stat = (value, label, cls) => h('div', { class: 'stat' + (value ? ' ' + (cls || '') : ' zero') }, h('div', { class: 'n' }, value), h('div', { class: 'l' }, label));
-  out.push(h('div', { class: 'stats' },
-    stat(overdue.length, 'Overdue', 'alert'), stat(dueToday, 'Due today'), stat(dueWeek, 'Next 7 days'), stat(ecOpen, 'Extra credit', 'ec')));
+  // Stats count what is still left to do. Each box is also a filter: click it to see only those.
+  const picks = {
+    overdue: { label: 'Overdue', cls: 'alert', items: overdue },
+    today: { label: 'Due today', items: todo.filter((i) => dayDiff(new Date(i.due), today) === 0) },
+    week: { label: 'Next 7 days', items: todo.filter((i) => Date.parse(i.due) - now < 7 * DAY) },
+    extra: { label: 'Extra credit', cls: 'ec', items: [...todo, ...nodate].filter((i) => i.kind === 'extra') },
+  };
+  // A box that has emptied out (the last one got done, or its class was hidden) stops filtering.
+  if (!picks[statFilter] || !picks[statFilter].items.length) statFilter = null;
+  const pick = picks[statFilter] || null;
+  const stat = (key) => {
+    const { label, cls, items } = picks[key];
+    const on = statFilter === key;
+    return h('button', {
+      class: 'stat' + (items.length ? ' ' + (cls || '') : ' zero') + (on ? ' on' : ''), type: 'button',
+      'aria-pressed': String(on), disabled: !items.length, title: on ? 'Show everything again' : items.length ? `Show only: ${label.toLowerCase()}` : null,
+      onclick: () => { statFilter = on ? null : key; render(); },
+    }, h('div', { class: 'n' }, items.length), h('div', { class: 'l' }, label));
+  };
+  out.push(h('div', { class: 'stats' }, stat('overdue'), stat('today'), stat('week'), stat('extra')));
+  const only = pick && new Set(pick.items);
+  const inPick = (list) => (only ? list.filter((i) => only.has(i)) : list);
+  const overdueShown = inPick(overdue);
+  const upcomingShown = inPick(upcoming);
+  const nodateShown = inPick(nodate);
 
   // Filters
   const doneBox = h('input', { type: 'checkbox', role: 'switch', onchange: (e) => { showDone = e.target.checked; store.set('cm.showDone', showDone); render(); } });
   doneBox.checked = showDone;
   out.push(h('div', { class: 'filters' }, courseChips(m), h('span', { class: 'spacer' }),
-    h('label', { class: 'switch' }, doneBox, h('span', { class: 'track' }), `Show completed (${doneCount})`)));
+    pick
+      ? h('span', { class: 'only' }, `Only showing: ${pick.label.toLowerCase()}`,
+        h('button', { class: 'btn small', type: 'button', onclick: () => { statFilter = null; render(); } }, 'Show everything'))
+      : h('label', { class: 'switch' }, doneBox, h('span', { class: 'track' }), `Show completed (${doneCount})`)));
 
-  if (overdue.length) {
+  if (overdueShown.length) {
     out.push(h('section', {},
       h('h2', { class: 'danger' }, 'Overdue', h('span', { class: 'count' }, 'not submitted, Canvas still accepts it')),
-      h('div', { class: 'list' }, overdue.map((i) => row(i, courseById.get(i.courseId), now, { withDate: true })))));
+      h('div', { class: 'list' }, overdueShown.map((i) => row(i, courseById.get(i.courseId), now, { withDate: true })))));
   }
 
-  const up = h('section', {}, h('h2', {}, 'Upcoming', h('span', { class: 'count' }, `${todo.length} to do`)));
-  if (!upcoming.length) {
+  const up = h('section', {}, pick
+    ? h('h2', {}, pick.label, h('span', { class: 'count' }, `${upcomingShown.length} to do`))
+    : h('h2', {}, 'Upcoming', h('span', { class: 'count' }, `${todo.length} to do`)));
+  if (!upcomingShown.length) {
     up.append(upcomingAll.length
       ? emptyState('All done', 'Everything with a date is already done.')
       : emptyState('Nothing coming up', 'Nothing graded is coming up in Canvas.'));
   } else {
     const groups = new Map();
-    for (const i of upcoming) {
+    for (const i of upcomingShown) {
       const d = startOfDay(new Date(i.due)).getTime();
       if (!groups.has(d)) groups.set(d, []);
       groups.get(d).push(i);
@@ -469,16 +493,17 @@ function viewTodo(m) {
         h('div', { class: 'list' }, list.map((i) => row(i, courseById.get(i.courseId), now))));
     }
   }
-  out.push(up);
+  // A box with nothing dated in it (overdue, or extra credit without dates) has no Upcoming part.
+  if (!pick || upcomingShown.length) out.push(up);
 
-  if (nodate.length) {
+  if (nodateShown.length) {
     out.push(h('section', {},
-      h('h2', {}, 'No due date', h('span', { class: 'count' }, `${nodate.length} not submitted`)),
+      h('h2', {}, 'No due date', h('span', { class: 'count' }, `${nodateShown.length} not submitted`)),
       h('p', { class: 'hint' }, 'Graded or extra credit, not submitted yet, and the instructor never set a date in Canvas. Check the syllabus for these.'),
-      h('div', { class: 'list' }, nodate.map((i) => row(i, courseById.get(i.courseId), now)))));
+      h('div', { class: 'list' }, nodateShown.map((i) => row(i, courseById.get(i.courseId), now)))));
   }
 
-  if (marked.length) {
+  if (marked.length && !pick) {
     out.push(h('section', {},
       h('h2', {}, 'Marked done by you', h('span', { class: 'count' }, String(marked.length))),
       h('p', { class: 'hint' }, 'Canvas still shows these as not submitted. They leave this list by themselves once Canvas agrees.'),
@@ -494,7 +519,7 @@ function viewTodo(m) {
       if (g.weight > 0 && g.count === 0 && !covered) gaps.push({ c, g });
     }
   }
-  if (gaps.length) {
+  if (gaps.length && !pick) {
     out.push(h('section', {},
       h('h2', {}, 'Not in Canvas yet'),
       h('p', { class: 'hint' }, 'These grade categories count toward your grade but have no assignment, so there is no date to show. Check the syllabus, then add the date.'),
@@ -506,7 +531,7 @@ function viewTodo(m) {
   }
 
   const hid = m.hidden.filter((x) => shown(x.i)).sort((a, b) => byDue(a.i, b.i));
-  if (hid.length) {
+  if (hid.length && !pick) {
     const det = h('details', { class: 'more', ontoggle: (e) => store.set('cm.hiddenOpen', e.target.open) },
       h('summary', {}, icon('chevron', 'chev'), `Not shown above (${hid.length})`),
       h('div', { class: 'list' }, hid.map((x) => row(x.i, courseById.get(x.i.courseId), now, { reason: x.reason, withDate: true }))));
