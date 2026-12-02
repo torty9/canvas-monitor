@@ -281,6 +281,23 @@ assumed to go the same way. Work handed in but not graded counts as still to com
 credit that is still open is not counted on. Where the syllabus gives no letter cutoffs the
 targets are plain percentages.
 
+### What a score would do
+
+Open any assignment, done or not, and "What a score would do to your grade" takes a score:
+points (`42`), a percentage (`85%`) or a fraction (`17/20`), or one of the quick buttons. It
+shows the class's grade as it is and as it would be with that score, for the grade Canvas
+shows and, where the syllabus has been read, for the calculated grade with its letter. Before
+you type anything it shows how far that one assignment can move the grade: with a zero and
+with full marks. For work that is already graded your number takes the place of the real
+score. Nothing is saved and nothing is sent to Canvas.
+
+The Canvas line is Canvas's own arithmetic redone from your scores: its groups, weights and
+drop rules, over what is graded. When that does not come out at the number Canvas shows
+(hidden scores, grading periods), Canvas's number is moved by the change instead and the
+line is marked as an estimate. Where Canvas shows no grade, its scores are added up the same
+way. An assignment that cannot move the grade (left out of the final grade, or a score that
+would be dropped as one of the lowest) says so instead. It is arithmetic only: no AI is asked.
+
 ## Ask Easel (chat)
 
 The **Ask Easel** button in the top bar opens a chat that answers

@@ -392,6 +392,26 @@ test('calculated grade: the syllabus is read once, the arithmetic is redone from
   assert.equal(calls(), before + 1, 'answered from the scheme on file');
 });
 
+test('what if: a score on one assignment, and what it would do to both grades', async () => {
+  const ask = async (id, body) => call(`/api/assignments/${id}/what-if`, { method: 'POST', origin: page, body });
+  // Homework holds the graded quiz (9 of 10) and the lab report (50 points, not graded); the final has nothing yet.
+  // Canvas reports 91.5 where its scores add up to 90, so its line is moved by the change: an estimate.
+  const open = (await ask(100, {})).json.whatIf;
+  assert.deepEqual([open.name, open.points, open.score, open.graded, open.counts], ['Lab report', 50, null, false, true]);
+  assert.deepEqual(open.canvas, { now: 91.5, then: null, low: 16.5, high: 99.83, exact: false, shown: true });
+  assert.deepEqual([open.calculated.now, open.calculated.then, open.calculated.low, open.calculated.high], [90, null, 15, 98.33]);
+  // 40 of 50 on it: 49 of 60 in homework is 81.67.
+  const then = (await ask(100, { score: 40 })).json.whatIf;
+  assert.deepEqual([then.canvas.then, then.calculated.then, then.calculated.letterNow], [83.17, 81.67, 'A-']);
+  // Work that is graded: the number takes the place of the real score.
+  const redo = (await ask(101, { score: 5 })).json.whatIf;
+  assert.deepEqual([redo.score, redo.graded, redo.calculated.now, redo.calculated.then], [9, true, 90, 50]);
+  // Anything that is not a score is no score, and nothing was asked of the CLI or written.
+  assert.equal((await ask(100, { score: 'full' })).json.whatIf.canvas.then, null);
+  assert.equal((await ask(999, { score: 5 })).status, 404);
+  assert.equal((await call('/api/data')).json.items.find((i) => i.id === 101).score, 9);
+});
+
 test('usage: every run of the CLI is logged with its model, tokens and cost', async () => {
   const report = (await call('/api/usage')).json;
   // By now: two chat questions and one grading scheme on Sonnet, one batch of announcements and one assignment summary on Haiku.

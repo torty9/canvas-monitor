@@ -59,6 +59,108 @@ async function openAssignment(item, course) {
     more.replaceChildren(...lines.map((line) => h('div', {}, line)));
   }
 
+  // ----- What a score would do to the grade -----
+  // Type a score and see where the grade of the class would land with it: the grade Canvas shows
+  // and, where the syllabus has been read, Easel's own calculation. For work that is graded the
+  // number takes the place of the real score. Nothing is saved, and nothing goes to Canvas.
+  const whatIf = h('div', { class: 'whatif' });
+  async function askWhatIf(score) {
+    const res = await easelFetch(`/api/assignments/${encodeURIComponent(item.id)}/what-if`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ score }) });
+    const body = await res.json();
+    if (!res.ok) throw new Error(res.status === 404 && body.error === 'not found' ? 'restart' : body.error || 'Easel refused it.');
+    return body.whatIf;
+  }
+  async function loadWhatIf() {
+    if (item.custom) return; // added by hand: not a column of the gradebook
+    let base;
+    try { base = await askWhatIf(null); }
+    catch (e) {
+      if (e.message === 'restart' && dialog.open) whatIf.replaceChildren(h('h3', {}, 'What a score would do to your grade'), h('p', { class: 'hint' }, 'Restart Easel to turn this on.'));
+      return;
+    }
+    if (!base || !dialog.open) return;
+    const full = base.points;
+    const percent = (n) => `${amount(n)}%`;
+    const points = (n) => (full > 0 ? `${amount(n)} of ${amount(full)} ${full === 1 ? 'point' : 'points'}` : `${amount(n)} bonus ${n === 1 ? 'point' : 'points'}`);
+    const title = h('h3', {}, 'What a score would do to your grade');
+    if (!base.counts) {
+      return whatIf.replaceChildren(title, h('p', { class: 'hint' }, 'No score on this one would move your grade in ', h('b', {}, course.code),
+        ' right now: it is not counted, or it would be dropped as one of the lowest scores.'));
+    }
+    // The grades to show: Canvas's (or, where Canvas shows none, its scores added up the way Canvas does), then Easel's own.
+    const grades = [
+      [base.canvas.shown ? 'Canvas grade' : 'Your Canvas scores, added up', base.canvas, null],
+      ['Easel’s calculation', base.calculated, (r) => [r.letterNow, r.letterThen]],
+    ].filter(([, g]) => g && (g.now != null || g.low != null));
+
+    const out = h('div', { class: 'wi-out', 'aria-live': 'polite' });
+    // "42", "42.5", "85%" or "17/20", always turned into this column's own points.
+    const read = (text) => {
+      const t = text.trim().replace(',', '.');
+      if (!t) return { empty: true };
+      const pc = /^(\d*\.?\d+)\s*%$/.exec(t);
+      if (pc) return full > 0 ? { score: (full * Number(pc[1])) / 100 } : { error: 'This one has no point total, so type the score in points.' };
+      const of = /^(\d*\.?\d+)\s*\/\s*(\d*\.?\d+)$/.exec(t);
+      if (of) return Number(of[2]) > 0 ? { score: full > 0 ? (full * Number(of[1])) / Number(of[2]) : Number(of[1]) } : { error: 'Type a number of points, or a percentage like 90%.' };
+      if (/^\d*\.?\d+$/.test(t)) return { score: Number(t), bare: true };
+      return { error: 'Type a number of points, or a percentage like 90%.' };
+    };
+    const note = (...kids) => h('p', { class: 'wi-note' }, ...kids);
+    const estimate = () => (base.canvas.shown && !base.canvas.exact
+      ? note('Canvas’s grade is not simply the scores it lists (some may be hidden, or it counts by grading period), so its line is an estimate.') : null);
+    // Before a score is typed: how far this one piece of work can move each grade.
+    function showRange() {
+      out.replaceChildren(...[
+        h('ul', { class: 'wi-rows' }, grades.map(([label, g]) => h('li', {},
+          h('span', { class: 'k' }, label),
+          h('span', { class: 'v' }, h('b', {}, g.now != null ? percent(g.now) : 'No grade yet')),
+          h('span', { class: 'r' }, [g.low != null ? `${percent(g.low)} with a zero` : null, g.high != null ? `${percent(g.high)} with full marks` : null].filter(Boolean).join(' · '))))),
+        base.graded ? note(`Graded at ${points(base.score)} now. Type another score to see your grade with that in its place.`) : null,
+        estimate()].filter(Boolean));
+    }
+    function showResult(score, then, typed) {
+      const rows = grades.map(([label, , letters]) => {
+        const g = label === 'Easel’s calculation' ? then.calculated : then.canvas;
+        const [was, will] = letters ? letters(g) : [];
+        const d = g.now != null && g.then != null ? Math.round((g.then - g.now) * 100) / 100 : null;
+        const change = d == null ? '' : !d ? 'no change' : `${d > 0 ? '+' : '−'}${amount(Math.abs(d))}`;
+        return h('li', {},
+          h('span', { class: 'k' }, label),
+          h('span', { class: 'v' }, g.now != null ? `${percent(g.now)}${was ? ` (${was})` : ''}` : 'No grade yet', ' → ', h('b', {}, g.then != null ? `${percent(g.then)}${will ? ` (${will})` : ''}` : '–')),
+          h('span', { class: 'd' + (d > 0 ? ' up' : d < 0 ? ' down' : '') }, change));
+      });
+      out.replaceChildren(...[
+        h('ul', { class: 'wi-rows' }, rows),
+        note(full > 0 ? `${points(score)} is ${percent((score / full) * 100)}.` : `${points(score)}.`,
+          base.graded ? ` It is graded at ${amount(base.score)} now; this is your grade with your number in its place.` : ''),
+        typed.bare && full > 0 && score > full * 1.5 ? note(`That is more than the ${amount(full)} ${full === 1 ? 'point' : 'points'} this is worth. For a percentage, type it with the sign, like ${amount(Math.min(score, 100))}%.`) : null,
+        estimate()].filter(Boolean));
+    }
+    let turn = 0;
+    async function update() {
+      const mine = turn += 1;
+      const typed = read(input.value);
+      if (typed.empty) return showRange();
+      if (typed.error) return out.replaceChildren(note(typed.error));
+      try {
+        const then = await askWhatIf(typed.score);
+        if (mine === turn && then && dialog.open) showResult(typed.score, then, typed);
+      } catch (e) {
+        if (mine === turn) out.replaceChildren(note(`Could not work that out: ${e.message}`));
+      }
+    }
+    let timer;
+    const input = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', placeholder: base.graded ? amount(base.score) : 'Score',
+      'aria-label': `A score for ${item.name}, in points or as a percentage`, oninput: () => { clearTimeout(timer); timer = setTimeout(update, 160); } });
+    const quick = (label, value) => h('button', { class: 'btn small', type: 'button', onclick: () => { input.value = value; clearTimeout(timer); update(); } }, label);
+    whatIf.replaceChildren(title,
+      h('p', { class: 'hint' }, base.graded ? 'See what a different score here would have meant for your grade in ' : 'Try a score to see where it would put your grade in ', h('b', {}, course.code), '. Nothing is saved or sent to Canvas.'),
+      h('div', { class: 'wi-in' }, input, h('span', { class: 'unit' }, full > 0 ? `of ${amount(full)} ${full === 1 ? 'point' : 'points'}, or a %` : 'bonus points'),
+        full > 0 ? [quick('100%', '100%'), quick('90%', '90%'), quick('80%', '80%'), quick('70%', '70%'), quick('0', '0')] : null),
+      out);
+    showRange();
+  }
+
   // ----- What you need to do -----
   const todo = h('div', { class: 'todo', 'aria-live': 'polite' });
   const waiting = (label) => todo.replaceChildren(
@@ -186,6 +288,7 @@ async function openAssignment(item, course) {
       h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Close assignment', title: 'Close', onclick: () => dialog.close() }, icon('x'))),
     h('div', { class: 'sheet-body' },
       facts, more,
+      whatIf,
       h('h3', {}, 'What you need to do'), todo,
       elsewhere,
       h('div', { class: 'sheet-actions' }, h('a', { class: 'btn primary', href: item.url, target: '_blank', rel: 'noopener' }, 'Open in Canvas', icon('out')), markBtn),
@@ -257,6 +360,7 @@ async function openAssignment(item, course) {
       copy.disabled = download.disabled = !packet;
     }
   }
+  loadWhatIf();
   try {
     await loadPacket();
     if (!dialog.open) return;

@@ -38,7 +38,8 @@ function gradebook(entry) {
   const nameOf = new Map(groups.map((g) => [g.id, str(g.name, 200)]));
   return {
     weighted: Boolean(entry && entry.c && entry.c.apply_assignment_group_weights),
-    groups: groups.map((g) => ({ name: str(g.name, 200), weight: num(g.group_weight) || 0, dropLowest: (g.rules && g.rules.drop_lowest) || 0 })),
+    groups: groups.map((g) => ({ id: g.id, name: str(g.name, 200), weight: num(g.group_weight) || 0, dropLowest: (g.rules && g.rules.drop_lowest) || 0,
+      dropHighest: (g.rules && g.rules.drop_highest) || 0, neverDrop: list(g.rules && g.rules.never_drop) })),
     items: list(entry && entry.as).filter((a) => a && a.published !== false).map((a) => {
       const s = a.submission || {};
       const score = num(s.score);
@@ -46,6 +47,7 @@ function gradebook(entry) {
         id: a.id,
         name: str(a.name, 200),
         group: nameOf.get(a.assignment_group_id) || '',
+        groupId: a.assignment_group_id,
         points: num(a.points_possible) || 0,
         omit: Boolean(a.omit_from_final_grade),
         score,
@@ -215,6 +217,110 @@ function outlook(scheme, book) {
   return { remaining, unposted, curve: curve.includes(null) ? [] : curve };
 }
 
+// ----- What one score would do to the grade -----
+
+// The `keep` scores that leave the best ratio of points earned to points possible (or, for a
+// "drop highest" rule, the worst), counted together with the scores that may never be dropped.
+// Canvas drops this way, so with columns worth different points it is not simply the lowest percentage that goes.
+function keepByRatio(items, fixed, keep, best) {
+  if (keep >= items.length) return items;
+  const sum = (some, of) => [...some, ...fixed].reduce((n, i) => n + of(i), 0);
+  let kept = items.slice(0, keep);
+  let ratio = null;
+  for (let turn = 0; turn < 60; turn += 1) {
+    const possible = sum(kept, (i) => i.points);
+    const next = possible > 0 ? sum(kept, (i) => i.score) / possible : 0;
+    if (ratio != null && Math.abs(next - ratio) < 1e-12) break;
+    ratio = next;
+    const worth = (i) => i.score - ratio * i.points;
+    kept = [...items].sort((a, b) => (best ? worth(b) - worth(a) : worth(a) - worth(b))).slice(0, keep);
+  }
+  return kept;
+}
+
+// A group's graded scores after its drop rules, the way Canvas applies them.
+function afterDrops(scored, group) {
+  const lowest = group.dropLowest || 0;
+  const highest = group.dropHighest || 0;
+  if (!lowest && !highest) return scored;
+  const never = new Set(list(group.neverDrop).map(String));
+  const fixed = scored.filter((i) => never.has(String(i.id)));
+  const open = scored.filter((i) => !never.has(String(i.id)));
+  if (!open.length) return fixed;
+  const dropLow = Math.min(lowest, open.length - 1);
+  const dropHigh = dropLow + highest >= open.length ? 0 : highest;
+  const keepHigh = open.length - dropLow;
+  const keepLow = keepHigh - dropHigh;
+  let kept;
+  if (open.some((i) => i.points > 0)) {
+    kept = keepByRatio(keepByRatio(open, fixed, keepHigh, true), fixed, keepLow, false);
+  } else {
+    // Nothing in the group is worth points: the plain scores decide.
+    kept = [...open].sort((a, b) => a.score - b.score).slice(-keepHigh).slice(0, keepLow);
+  }
+  return [...kept, ...fixed];
+}
+
+// The grade so far the way Canvas totals it: its own groups, weights and drop rules, over what is graded.
+// A percentage, or null when nothing that counts has a score yet.
+function canvasTotal(book) {
+  const groups = book.groups.map((g) => {
+    const kept = afterDrops(book.items.filter((i) => i.groupId === g.id && i.graded && !i.omit), g);
+    return { weight: g.weight, earned: kept.reduce((n, i) => n + i.score, 0), possible: kept.reduce((n, i) => n + i.points, 0) };
+  });
+  if (book.weighted) {
+    const live = groups.filter((g) => g.possible > 0);
+    const full = live.reduce((n, g) => n + g.weight, 0);
+    if (!full) return null;
+    const total = live.reduce((n, g) => n + (g.earned / g.possible) * g.weight, 0);
+    // Groups with nothing graded yet are left out, and the rest is scaled up to stand for the whole grade.
+    return round(full < 100 ? (total * 100) / full : total);
+  }
+  const possible = groups.reduce((n, g) => n + g.possible, 0);
+  return possible > 0 ? round((groups.reduce((n, g) => n + g.earned, 0) / possible) * 100) : null;
+}
+
+// What a score on one piece of work would do to the grade of its class: both grades, as they are
+// now, as they would be with `score` (in the points of that column; null for none yet), and with
+// a zero and with full marks on it.
+//   reported: the current grade Canvas itself shows for the class, or null when it shows none.
+// Returns null for work that is not a column of the gradebook. Otherwise:
+//   { name, points, score, graded, counts,
+//     canvas: { now, then, low, high, exact, shown },
+//     calculated: { now, then, low, high, letterNow, letterThen } or null without a scheme }
+// `exact` is false when Canvas's own number is not what the scores it gave us add up to (hidden
+// scores, grading periods): its number is then moved by the change in ours, as an estimate.
+function whatIf(scheme, book, id, score, reported) {
+  const at = book.items.findIndex((i) => String(i.id) === String(id));
+  if (at < 0) return null;
+  const item = book.items[at];
+  const full = item.points;
+  const given = num(score);
+  const withScore = (s) => ({ ...book, items: book.items.map((i, n) => (n === at ? { ...i, score: s, graded: true, excused: false } : i)) });
+  const cases = { now: book, then: given == null ? null : withScore(given), low: withScore(0), high: full > 0 ? withScore(full) : null };
+  const each = (grade) => Object.fromEntries(Object.entries(cases).map(([k, b]) => [k, b ? grade(b) : null]));
+
+  const own = each(canvasTotal);
+  const shown = num(reported);
+  const exact = shown == null || (own.now != null && Math.abs(own.now - shown) < 0.06);
+  // Canvas's number, moved by as much as ours moves.
+  const moved = (v) => (v == null ? null : exact || own.now == null ? v : round(shown + v - own.now));
+  const canvas = { now: shown != null ? shown : own.now, then: moved(own.then), low: moved(own.low), high: moved(own.high), exact, shown: shown != null };
+
+  let calculated = null;
+  if (scheme && scheme.found) {
+    const all = each((b) => calculate(scheme, b));
+    const percent = (r) => (r ? r.percent : null);
+    calculated = { now: percent(all.now), then: percent(all.then), low: percent(all.low), high: percent(all.high),
+      letterNow: all.now.letter, letterThen: all.then ? all.then.letter : null };
+  }
+  // Whether any score on it could move either grade. A bonus column has no "full marks": one point more is tried.
+  const top = full > 0 ? null : withScore(1);
+  const moves = (g, grade) => g && (top ? grade(top) !== g.low : g.high !== g.low);
+  const counts = Boolean(moves(own, canvasTotal) || moves(calculated, (b) => calculate(scheme, b).percent));
+  return { name: item.name, points: full, score: item.graded ? item.score : null, graded: item.graded, counts, canvas, calculated };
+}
+
 class Grades {
   // options: { file, ask(prompt, { system, model, think, kind }) -> parsed JSON, model, load(file, fallback), save(file, value) }
   // `version` in the methods below is the content hash of the logged syllabus (see sourceOf).
@@ -235,6 +341,15 @@ class Grades {
     const current = this.sameSyllabus(kept, syllabus, version) && this.covers(kept, book);
     if (!kept.scheme.found) return { state: current ? 'no-breakdown' : 'stale' };
     return { state: current ? 'ready' : 'stale', readAt: kept.at, ...calculate(kept.scheme, book), scale: kept.scheme.scale, outlook: outlook(kept.scheme, book) };
+  }
+
+  // What a score on one assignment would do to the class's grade (see whatIf above). The syllabus's
+  // scheme is used as long as there is one on file for this class, current or about to be read again.
+  whatIf(courseId, entry, syllabus, version, id, score, reported) {
+    if (!entry) return null;
+    const kept = this.schemes[String(courseId)];
+    const usable = ['ready', 'stale'].includes(this.view(courseId, entry, syllabus, version).state) && kept && kept.scheme.found;
+    return whatIf(usable ? kept.scheme : null, gradebook(entry), id, score, reported);
   }
 
   // Whether the scheme on file was read from this syllabus.
@@ -272,7 +387,7 @@ class Grades {
   }
 }
 
-const api = { Grades, gradebook, cleanScheme, calculate, outlook, schemePrompt };
+const api = { Grades, gradebook, cleanScheme, calculate, outlook, schemePrompt, canvasTotal, whatIf };
 if (typeof module !== 'undefined') module.exports = api;
 else Object.assign(root, api);
 })(globalThis);

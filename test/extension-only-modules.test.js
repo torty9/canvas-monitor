@@ -38,7 +38,7 @@ test('every module loads in a page as a plain script, next to the others', () =>
   const { names } = page();
   const added = (file) => [...names].filter(([, from]) => from === file).map(([name]) => name).sort();
   assert.deepEqual(added('lib/hash.js'), ['sha1Hex']);
-  assert.deepEqual(added('lib/grades.js'), ['Grades', 'calculate', 'cleanScheme', 'gradebook', 'outlook', 'schemePrompt']);
+  assert.deepEqual(added('lib/grades.js'), ['Grades', 'calculate', 'canvasTotal', 'cleanScheme', 'gradebook', 'outlook', 'schemePrompt', 'whatIf']);
   assert.deepEqual(added('lib/zip.js'), ['zip']);
   assert.deepEqual(added('lib/unzip.js'), ['unzip', 'unzipEntry']);
   assert.deepEqual(added('lib/pptx-text.js'), ['pptxText']);

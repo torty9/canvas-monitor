@@ -716,6 +716,16 @@ const server = http.createServer(async (req, res) => {
         .map((a) => ({ id: String(a.id), course: codes.get(a.context_code) || '', title: a.title, postedAt: a.posted_at, text: a.text }));
       return send(res, 200, await summaries.announcements(wanted));
     }
+    // What a score on one assignment would do to the grade of its class. Arithmetic only (lib/grades.js): nothing is asked of the CLI.
+    const whatIfRoute = /^\/api\/assignments\/([a-zA-Z0-9-]+)\/what-if$/.exec(url.pathname);
+    if (whatIfRoute && req.method === 'POST') {
+      const item = (state.data?.items || []).find((i) => String(i.id) === whatIfRoute[1]);
+      const course = item && state.data.courses.find((c) => c.id === item.courseId);
+      if (!course) return send(res, 404, { error: 'Assignment not found. Refresh the dashboard.' });
+      const body = JSON.parse((await readBody(req, 4096)) || '{}');
+      const score = typeof body.score === 'number' && body.score >= 0 && body.score <= 1e6 ? body.score : null;
+      return send(res, 200, { whatIf: grades.whatIf(course.id, gradebookEntry(course.id), syllabi.text(course.id), item.id, score, course.score) });
+    }
     const assignmentRoute = /^\/api\/assignments\/([a-zA-Z0-9-]+)\/(prompt|package)$/.exec(url.pathname);
     if (assignmentRoute && req.method === 'GET') {
       const input = assignmentInput(assignmentRoute[1]);

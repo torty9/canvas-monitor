@@ -275,6 +275,15 @@ class EaselApi {
         return { body: { error: err.message } };
       }
     }
+    // What a score on one assignment would do to the grade of its class. Arithmetic only (grades.js): nothing is asked of the AI.
+    const whatIfRoute = /^\/api\/assignments\/([a-zA-Z0-9-]+)\/what-if$/.exec(path);
+    if (whatIfRoute && method === 'POST') {
+      const item = ((state.data && state.data.items) || []).find((i) => String(i.id) === whatIfRoute[1]);
+      const course = item && state.data.courses.find((c) => c.id === item.courseId);
+      if (!course) throw new Refused(404, 'Assignment not found. Refresh the dashboard.');
+      const score = typeof body.score === 'number' && body.score >= 0 && body.score <= 1e6 ? body.score : null;
+      return { body: { whatIf: this.grades.whatIf(course.id, state.gradebookEntry(course.id), this.syllabi.text(course.id), this.syllabi.version(course.id), item.id, score, course.score) } };
+    }
     const assignmentRoute = /^\/api\/assignments\/([a-zA-Z0-9-]+)\/(prompt|package)$/.exec(path);
     if (assignmentRoute && method === 'GET') {
       const input = await this.assignmentInput(assignmentRoute[1]);

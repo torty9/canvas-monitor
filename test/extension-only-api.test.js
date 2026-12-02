@@ -159,6 +159,21 @@ test('api: with Claude Code to ask, a scheme and a summary are written once and 
   assert.deepEqual([stale.calculated.state, stale.calculated.percent, stale.error], ['stale', 90, 'The Claude CLI is not signed in.']);
 });
 
+test('api: what a score on one assignment would do to the grade, with no AI', async () => {
+  const { post } = await synced();
+  // Homework holds the graded quiz (9 of 10) and the lab report (50 points, not graded); the final has nothing yet.
+  // Canvas reports 91.5 where its scores add up to 90, so its number is moved by the change: an estimate.
+  const open = (await post('/api/assignments/100/what-if', {})).body.whatIf;
+  assert.deepEqual(plain(open), { name: 'Lab report', points: 50, score: null, graded: false, counts: true,
+    canvas: { now: 91.5, then: null, low: 16.5, high: 99.83, exact: false, shown: true }, calculated: null });
+  assert.equal((await post('/api/assignments/100/what-if', { score: 40 })).body.whatIf.canvas.then, 83.17);
+  // Work that is graded: the number takes the place of the real score.
+  const redo = (await post('/api/assignments/101/what-if', { score: 5 })).body.whatIf;
+  assert.deepEqual([redo.score, redo.graded, redo.canvas.then], [9, true, 51.5]);
+  assert.equal((await post('/api/assignments/100/what-if', { score: 'full' })).body.whatIf.canvas.then, null);
+  assert.deepEqual(plain(await post('/api/assignments/999/what-if', { score: 5 })), { status: 404, body: { error: 'Assignment not found. Refresh the dashboard.' } });
+});
+
 test('api: two schemes read at the same moment on a fresh start are both kept', async () => {
   // What the Classes tab does on a new install: it asks for two classes at once, and the background
   // script answers both with an api it has only just made.

@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { Grades, gradebook, cleanScheme, calculate, outlook, schemePrompt } = require('../lib/grades');
+const { Grades, gradebook, cleanScheme, calculate, outlook, schemePrompt, canvasTotal, whatIf } = require('../lib/grades');
 
 const graded = (score) => ({ score, workflow_state: 'graded' });
 // A class whose Canvas weights were never set: everything sits at 0%.
@@ -115,4 +115,81 @@ test('a syllabus is read once, and again only when it or the gradebook has chang
   assert.equal(grades.view(1, entry, syllabus + ' Updated.').state, 'stale');
   assert.equal((await grades.read(1, 'ECO 101', later, syllabus)).state, 'ready');
   assert.equal(asked, 2);
+});
+
+// ----- What one score would do to the grade -----
+
+// A class whose Canvas weights are set: homework 40% with the lowest dropped, exams 60%.
+const weighted = (rules = { drop_lowest: 1 }) => ({
+  c: { id: 2, course_code: 'HIS 101', apply_assignment_group_weights: true },
+  groups: [{ id: 1, name: 'Homework', group_weight: 40, rules }, { id: 2, name: 'Exams', group_weight: 60 }],
+  as: [
+    { id: 1, name: 'HW 1', assignment_group_id: 1, points_possible: 10, submission: graded(10) },
+    { id: 2, name: 'HW 2', assignment_group_id: 1, points_possible: 10, submission: graded(5) },
+    { id: 3, name: 'HW 3', assignment_group_id: 1, points_possible: 10, submission: { score: null, workflow_state: 'unsubmitted' } },
+    { id: 4, name: 'Exam 1', assignment_group_id: 2, points_possible: 100, submission: graded(80) },
+    { id: 5, name: 'Exam 2', assignment_group_id: 2, points_possible: 100, submission: {} },
+    { id: 6, name: 'Practice', assignment_group_id: 1, points_possible: 10, omit_from_final_grade: true, submission: {} },
+  ],
+});
+const oneGroup = (as, rules) => gradebook({ c: { id: 3 }, groups: [{ id: 1, name: 'All', group_weight: 0, rules }],
+  as: as.map(([score, points], n) => ({ id: n + 1, name: `Item ${n + 1}`, assignment_group_id: 1, points_possible: points, submission: score == null ? {} : graded(score) })) });
+
+test('the grade the way Canvas totals it: its weights and drop rules, over what is graded', () => {
+  // Homework: the 5 is dropped, leaving 10/10. Exams 80/100. 40 * 1 + 60 * 0.8 = 88.
+  assert.equal(canvasTotal(gradebook(weighted())), 88);
+  // A score that may never be dropped stays: 15/20, so 40 * 0.75 + 48 = 78.
+  assert.equal(canvasTotal(gradebook(weighted({ drop_lowest: 1, never_drop: [2] }))), 78);
+  // The highest dropped instead: 5/10, so 20 + 48 = 68.
+  assert.equal(canvasTotal(gradebook(weighted({ drop_highest: 1 }))), 68);
+  // A group with nothing graded is left out and the rest stands for the whole grade.
+  const early = weighted();
+  early.as[3].submission = {};
+  assert.equal(canvasTotal(gradebook(early)), 100);
+  // No weights: points earned over points possible, and a 0-point column with a score is a bonus.
+  assert.equal(canvasTotal(oneGroup([[9, 10], [2, 0], [null, 50]])), 110);
+  // Dropping is by what leaves the best total, not by the lowest percentage: the 50/100 goes, not the 0/1.
+  assert.equal(canvasTotal(oneGroup([[0, 1], [50, 100], [100, 100]], { drop_lowest: 1 })), 99.01);
+  assert.equal(canvasTotal(oneGroup([[null, 10]])), null);
+  // Weights turned on and never filled in: Canvas has no grade to show.
+  assert.equal(canvasTotal(gradebook({ ...weighted(), groups: weighted().groups.map((g) => ({ ...g, group_weight: 0 })) })), null);
+});
+
+test('what a score on one piece of work would do to the grade', () => {
+  const book = gradebook(weighted());
+  // HW 3 at 7: 10, 5 and 7 with the 5 dropped is 17/20, so 34 + 48 = 82. A zero would be the one dropped: 15/20, so 30 + 48 = 78.
+  const open = whatIf(null, book, 3, 7, 88);
+  assert.deepEqual(open, { name: 'HW 3', points: 10, score: null, graded: false, counts: true,
+    canvas: { now: 88, then: 82, low: 78, high: 88, exact: true, shown: true }, calculated: null });
+  // Graded work: the number takes the place of the real score.
+  const redo = whatIf(null, book, 4, 90, 88);
+  assert.deepEqual([redo.score, redo.graded, redo.canvas.then, redo.canvas.low, redo.canvas.high], [80, true, 94, 40, 100]);
+  // No score given: only where the grade is and how far this can move it. Exams at 80/200 is 40 + 24, at 180/200 it is 40 + 54.
+  assert.deepEqual(whatIf(null, book, 5, null, 88).canvas, { now: 88, then: null, low: 64, high: 94, exact: true, shown: true });
+  // Canvas shows another number than its scores add up to: its number is moved by the change, as an estimate.
+  assert.deepEqual(whatIf(null, book, 3, 7, 90).canvas, { now: 90, then: 84, low: 80, high: 90, exact: false, shown: true });
+  // Canvas shows no grade: the scores are added up the way it would.
+  assert.deepEqual(whatIf(null, book, 3, 7, null).canvas, { now: 88, then: 82, low: 78, high: 88, exact: true, shown: false });
+  // Work Canvas leaves out of the grade moves nothing; work that is not a column is not answered.
+  assert.equal(whatIf(null, book, 6, 3, 88).counts, false);
+  assert.equal(whatIf(null, book, 999, 3, 88), null);
+
+  // With the syllabus's scheme (no drop, half and half), Easel's own calculation is worked out next to it.
+  const scheme = cleanScheme({ found: true, basis: 'percent', categories: [{ name: 'Homework', weight: 50, groups: ['Homework'] }, { name: 'Exams', weight: 50, groups: ['Exams'] }],
+    scale: [{ letter: 'B', min: 80 }, { letter: 'C', min: 70 }] }, book);
+  // Now: 15/20 and 80/100 -> 77.5. Exam 2 at 100: 180/200 -> 37.5 + 45 = 82.5. At 0: 80/200 -> 57.5.
+  assert.deepEqual(whatIf(scheme, book, 5, 100, 88).calculated, { now: 77.5, then: 82.5, low: 57.5, high: 82.5, letterNow: 'C', letterThen: 'B' });
+  // The practice column is in the homework group, so the syllabus's scheme leaves it out as Canvas does.
+  assert.equal(whatIf(scheme, book, 6, 3, 88).counts, false);
+});
+
+test('a class answers "what if" from Canvas alone until its syllabus has been read', async () => {
+  const entry2 = weighted();
+  const grades = new Grades({ file: 'x', load: () => null, save: () => {}, model: 'sonnet',
+    ask: async () => ({ found: true, basis: 'percent', categories: [{ name: 'Homework', weight: 50, groups: ['Homework'] }, { name: 'Exams', weight: 50, groups: ['Exams'] }] }) });
+  const syllabus = 'Homework is half of the grade and the two exams are the other half. '.repeat(10);
+  assert.deepEqual([grades.whatIf(2, entry2, syllabus, 5, 100, 88).canvas.then, grades.whatIf(2, entry2, syllabus, 5, 100, 88).calculated], [94, null]);
+  await grades.read(2, 'HIS 101', entry2, syllabus);
+  assert.equal(grades.whatIf(2, entry2, syllabus, 5, 100, 88).calculated.then, 82.5);
+  assert.equal(grades.whatIf(2, null, syllabus, 5, 100, 88), null);
 });
