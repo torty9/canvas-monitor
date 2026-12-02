@@ -116,3 +116,37 @@ test('a syllabus is read once, and again only when it or the gradebook has chang
   assert.equal((await grades.read(1, 'ECO 101', later, syllabus)).state, 'ready');
   assert.equal(asked, 2);
 });
+
+test('a syllabus logged again on another day is still the same syllabus', async () => {
+  let asked = 0;
+  const saved = [];
+  const kept = {};
+  const options = { file: 'x', load: () => structuredClone(kept.value || null), save: (file, value) => { kept.value = structuredClone(value); saved.push(value); }, model: 'sonnet',
+    ask: async () => { asked++; return answer; } };
+  const grades = new Grades(options);
+  // The log is re-checked daily and its text starts with the day of the check; the content is the same.
+  const logged = (day) => `ECO 101 — Economics\nSyllabus as logged 2026-12-0${day}T09:00:00.000Z\n\n${'Exams are 60% of the grade, quizzes 30% and the paper 10%. '.repeat(10)}\n`;
+  const first = await grades.read(1, 'ECO 101', entry, logged(1), 'content-hash-1');
+  assert.deepEqual([first.state, asked], ['ready', 1]);
+  assert.equal(grades.view(1, entry, logged(2), 'content-hash-1').state, 'ready');
+  await grades.read(1, 'ECO 101', entry, logged(3), 'content-hash-1');
+  assert.equal(asked, 1, 'not read again because a day has passed');
+  // A syllabus whose content changed is read again, as before.
+  assert.equal(grades.view(1, entry, logged(3), 'content-hash-2').state, 'stale');
+  await grades.read(1, 'ECO 101', entry, logged(3), 'content-hash-2');
+  assert.equal(asked, 2);
+
+  // A scheme read before versions were used (it hashed the dated text) is kept as long as that text
+  // is the one on file, and is from then on tied to the content, so the next day does not undo it.
+  const old = new Grades(options);
+  await old.read(2, 'ECO 102', entry, logged(1));
+  assert.equal(asked, 3);
+  const writes = saved.length;
+  const next = new Grades(options);
+  assert.equal(next.view(2, entry, logged(1), 'content-hash-9').state, 'ready');
+  assert.equal(saved.length, writes + 1, 'kept under the syllabus version from here on');
+  assert.equal(next.view(2, entry, logged(2), 'content-hash-9').state, 'ready');
+  assert.equal(new Grades(options).view(2, entry, logged(5), 'content-hash-9').state, 'ready');
+  // Without a version the text itself decides, as it always did.
+  assert.equal(new Grades(options).view(2, entry, logged(5)).state, 'stale');
+});

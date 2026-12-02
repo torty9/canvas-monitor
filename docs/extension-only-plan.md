@@ -202,29 +202,48 @@ privacy policy can point at both.
 
 | Module | Lines | What ties it to Node | What moving it takes |
 |---|---|---|---|
-| `classify.js` | 243 | nothing | **Done on this branch.** |
-| `grades.js` | 215 | `crypto` for a hash that only detects change | Swap for a small hash function that needs nothing. The arithmetic and the prompt move as they are. The scheme reader already takes `ask` as an option, which is the AI interface this plan needs |
-| `assignment-prompt.js` | 180 | one `Buffer.from` for attachments | Take bytes instead of base64 |
-| `zip.js` | 28 | `Buffer`, `zlib.crc32` | `Uint8Array` and a 10-line CRC table. The page offers the result as a download through a `Blob` |
-| `chat-context.js` | 320 | `fs` in `writeContext` only | `buildContext` is pure and moves as it is. `writeContext` stays in Node with `chat.js`: the helper writes the export where the CLI reads it |
-| `syllabus.js` | 191 | `fs`, `crypto`, `execFile` | `highlights` and `tidy` are pure. The store is rewritten on IndexedDB; extraction is replaced (next section) |
-| `summaries.js` | 177 | `crypto`, the CLI | The prompts, the cache and the batching move; `turn()` becomes a question passed in the way `Grades` already takes `ask`, answered by the helper. The half that runs the CLI stays in `lib/`, for the server and for the helper |
+| `classify.js` | 243 | nothing | **Done** (step 0). |
+| `grades.js` | 215 | `crypto` for a hash that only detects change | **Done** (step 1). The hash is SHA-1 written out in `extension/lib/hash.js`: it gives what Node's gives, so a scheme or summary already on file stays valid, here and after the one-time import. The arithmetic and the prompt moved as they were. The scheme reader takes `ask` as an option, which is the AI interface this plan needs, and now a `version` for the syllabus (see "Found on the way") |
+| `assignment-prompt.js` | 180 | one `Buffer.from` for attachments | **Done** (step 1). An attachment is taken as bytes, or as base64 where the server's packet has it that way. `validatePacket` still checks the base64 form only |
+| `zip.js` | 28 | `Buffer`, `zlib.crc32` | **Done** (step 1): `Uint8Array` and a 10-line CRC table, the same bytes as before. The page offers the result as a download through a `Blob` |
+| `unzip.js` (main checkout, later) | 72 | `Buffer`, `zlib` | **Done** (step 1): one reader in `extension/lib/unzip.js` for the Word reader and the PowerPoint reader (`pptx-text.js`), inflating with `DecompressionStream`. Reading a PowerPoint file is therefore asynchronous now, in the server too |
+| `chat-context.js` | 320, later 474 | `fs` in `writeContext` only | **Done** (step 1). `buildContext` moved as it was, with the course-materials export it had gained. `writeContext` stays in Node with `chat.js`: the helper writes the export where the CLI reads it |
+| `materials.js` (main checkout, later) | 234 | `fs`, the syllabus extraction | **Partly** (step 1): which files are worth reading and in what order, what is kept of an outline, and the numbers shown are in `extension/lib/material-rules.js`. The store itself (`wanted`, `saveFile`, the text files) is still the server's; no step below ports it yet |
+| `syllabus.js` | 191 | `fs`, `crypto`, `execFile` | `highlights` and `tidy` are pure: **done** (step 1), in `extension/lib/syllabus-text.js`. The store is rewritten on the storage layer and extraction is replaced (step 4, next section) |
+| `summaries.js` | 177 | `crypto`, the CLI | **Done** (step 1). The prompts, the cache and the batching moved; `turn()` there is a question passed in the way `Grades` already takes `ask`, answered by the helper. The half that runs the CLI stays in `lib/summaries.js`, for the server and for the helper |
 | `chat.js` | 283 | all of it (it starts a process) | Stays in Node, unchanged: the helper runs it (`host/ai-host.js`). The extension builds the export and passes the events on |
-| `usage.js` (main checkout) | about 90 | nothing (load and save are passed in) | Moves as it is |
+| `usage.js` (main checkout) | about 90 | nothing (load and save are passed in) | **Done** (step 1), as it was, with the number of runs kept now an option |
 | `extension.js`, `setup.js` | | | `extension.js` is no longer needed. `setup.js`'s address check moves into the first-run page |
 
-How one file serves both sides, with no build step: no `require` at the top, and a last
-line `if (typeof module !== 'undefined') module.exports = {...}`. That is the pattern
-`extension/assignment.js` already uses. In the browser the file is loaded with
+How one file serves both sides, with no build step: no `require` at the top, and at the
+end `module.exports` where there is a `module`. In the browser the file is loaded with
 `<script src>` or `importScripts`; in Node with `require`. During the migration each moved
-module leaves a two-line re-export behind in `lib/`, so `server.js` and every existing
-test keep working without edits.
+module leaves a short re-export behind in `lib/`, so `server.js` and every existing test
+keep working without edits. Where the server needs a `Buffer` and the moved file hands
+back plain bytes, the re-export converts (`lib/zip.js`, `lib/assignment-prompt.js`).
 
-One thing to watch: files loaded this way share one scope, so two of them must not declare
-the same top-level name. A test on this branch loads the background scripts into one scope
-and fails if they do. Once the server is gone, switching to ES modules
-(`"type": "module"` on the service worker, `<script type="module">` on pages) removes the
-concern; pdf.js needs a module service worker anyway.
+Files loaded this way share one scope, so two of them must not declare the same top-level
+name. `classify.js`, `todo.js` and `raw.js` do that with plain top-level functions, as
+`extension/assignment.js` does. That did not carry over to the modules moved in step 1:
+they are full of short helpers (`num`, `str`, `list`, `DAY`) that several of them
+declare. Renaming them all would have changed hundreds of lines for no gain, so each of
+these files is wrapped in one function and hands out only its public names:
+
+    (function (root) {
+    const { sha1Hex } = typeof module !== 'undefined' ? require('./hash') : root;
+    ...
+    const api = { Grades, gradebook };
+    if (typeof module !== 'undefined') module.exports = api;
+    else Object.assign(root, api);
+    })(globalThis);
+
+`test/moved.test.js` loads every one of them into one scope with nothing from Node in
+reach and fails if two hand out the same name. A side effect worth having: a file of this
+shape also works when a module imports it only to run it, which is what a module service
+worker will do; a file of plain top-level functions would keep them to itself there. Once
+the server is gone, switching to real ES modules (`"type": "module"` on the service
+worker, `<script type="module">` on pages) removes the concern altogether; pdf.js needs a
+module service worker anyway.
 
 ### The routes in `server.js`
 
@@ -575,7 +594,7 @@ leaves `npm test` green and the server path working until step 10.
 | # | Step | Size | Notes |
 |---|---|---|---|
 | 0 | Land this branch | S | `classify` moved, `todo`, `raw`, `docx-text` added, the preview page. Touches two existing files: one block appended to `background.js`, one section appended to the README |
-| 1 | Move the remaining pure modules into `extension/lib/` behind re-exports: `grades` (new hash), `zip` (no `Buffer`), `assignment-prompt`, `buildContext`, `highlights`, the summaries' prompts and cache, `usage` | M | About 900 lines move; under 100 change. Existing tests keep running through the re-exports |
+| 1 | Move the remaining pure modules into `extension/lib/` behind re-exports: `grades` (new hash), `zip` (no `Buffer`), `assignment-prompt`, `buildContext`, `highlights`, the summaries' prompts and cache, `usage` | M | **Done.** About 1,100 lines moved and about 200 changed, most of them the summaries' split and the one unzip. Existing tests run through the re-exports; two lines of one changed, because reading a PowerPoint file is now asynchronous. Also moved: the pure rules of the course materials, and one unzip for Word and PowerPoint files. The daily re-read of grading schemes is fixed here |
 | 2 | Lift the Canvas readers (`htmlToText`, `collectSnapshot`, `collectSyllabus`) out of `background.js` into `extension/lib/canvas.js` | S | Wait until the pending edits to `background.js` in the main checkout are committed |
 | 3 | The storage layer: `chrome.storage.local` and a small IndexedDB wrapper behind one interface, with an in-memory version for tests. Port `trackClasses`, the activity log, hand-added items, manual marks and `payload()` onto it | M | The logic exists in `server.js`; `test/server.test.js` shows what must still hold |
 | 4 | Syllabus in the extension: switch the service worker to a module so it can load `pdf-text.mjs`, one reader that picks pdf.js, the Word reader, `htmlToText` or plain text by file type, the store on IndexedDB, the daily re-check | M | pdf.js setup and `docx-text.js` are proven; the store is a rewrite of 120 lines |
@@ -664,17 +683,18 @@ because `background.js` in the main checkout now has its own `canvasOrigin`.
 
 ## Found on the way
 
-Not fixed here, because they are outside this task:
+Not fixed when they were found, because they were outside that task. What has been fixed
+since says so.
 
-- **A grading scheme is read again by the AI every day, for every class.** On a Claude
-  plan that is eight long runs a day for nothing.
-  `SyllabusStore.save` rewrites `<id>.txt` on each daily re-check with a new "Syllabus as
-  logged" timestamp in its first lines, and `Grades` hashes that whole text to decide
-  whether the syllabus changed. An unchanged syllabus therefore looks changed once a day.
-  Reproduced with a ten-line script (in the notes folder, `compare/stale.js`): same
-  content saved twice, the scheme goes from `ready` to `stale`, the model is asked a
-  second time. Hashing the record's own content hash instead of the dated file fixes it,
-  and the port in step 1 should do that in any case.
+- **A grading scheme was read again by the AI every day, for every class.** On a Claude
+  plan that is eight long runs a day for nothing. `SyllabusStore.save` rewrites
+  `<id>.txt` on each daily re-check with a new "Syllabus as logged" timestamp in its
+  first lines, and `Grades` hashed that whole text to decide whether the syllabus
+  changed. An unchanged syllabus therefore looked changed once a day. **Fixed in step
+  1:** `Grades` is handed the record's own content hash as the syllabus's version and
+  goes by that. A scheme read before the fix is kept if the dated text it was read from
+  is still the one on file, so the fix does not itself cause a round of re-reading.
+  `test/server.test.js` logs the same syllabus twice and fails if the CLI is asked again.
 - **Running a second copy of the extension with the same `key` against a running Easel
   overwrites its data.** The server accepts a sync from anything with the extension's id,
   and an unpacked copy from another folder has that id. It matters for anyone testing a
@@ -682,6 +702,6 @@ Not fixed here, because they are outside this task:
   plan used a copy with the key removed and the dashboard address changed.
 - `public/index.html` and `extension/lib/todo.js` now hold the same list rules twice until
   step 5 makes the page use the module.
-- The main checkout has gained a `lib/unzip.js` of its own (uncommitted, from other work on
-  course materials) while `extension/lib/docx-text.js` here carries a small unzip too. One
-  of them should serve both once the two lines of work meet.
+- The main checkout had gained a `lib/unzip.js` of its own (from other work on course
+  materials) while `extension/lib/docx-text.js` carried a small unzip too. **Done in step
+  1:** `extension/lib/unzip.js` serves both.

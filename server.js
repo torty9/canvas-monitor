@@ -447,7 +447,9 @@ const grades = new Grades({
 
 // One class's gradebook as Canvas delivered it.
 const gradebookEntry = (courseId) => ((state.raw && state.raw.snapshot) || []).find((s) => s && s.c && s.c.id === courseId) || null;
-const calculatedGrade = (courseId) => grades.view(courseId, gradebookEntry(courseId), syllabi.text(courseId));
+// The syllabus is named by the hash of its content, not by its text: the logged text starts with
+// the day it was last checked, and a scheme must not look out of date because a day has passed.
+const calculatedGrade = (courseId) => grades.view(courseId, gradebookEntry(courseId), syllabi.text(courseId), syllabi.version(courseId));
 
 // Announcements as Canvas delivered them (with their full text), by id.
 function rawAnnouncements() {
@@ -639,7 +641,7 @@ const server = http.createServer(async (req, res) => {
       if (!course) return send(res, 404, { error: 'Class not found. Refresh the dashboard.' });
       if (!summaries.available()) return send(res, 200, { calculated: calculatedGrade(course.id), unavailable: true });
       try {
-        return send(res, 200, { calculated: await grades.read(course.id, course.code, gradebookEntry(course.id), syllabi.text(course.id)) });
+        return send(res, 200, { calculated: await grades.read(course.id, course.code, gradebookEntry(course.id), syllabi.text(course.id), syllabi.version(course.id)) });
       } catch (err) {
         return send(res, 200, { calculated: calculatedGrade(course.id), error: err.message });
       }
