@@ -1,9 +1,9 @@
 // What is kept of a syllabus's text, the lines of it worth showing on the dashboard, and
 // the rules of the syllabus log that do not depend on where the log is kept.
 //
-// Plain JavaScript with nothing from Node, so the server (through lib/syllabus.js) and the
-// extension load the same file. The body is not indented inside its wrapper, so the lines
-// read as they did before the move.
+// The extension-only Easel's own copy of these rules from lib/syllabus.js and server.js in
+// the current Easel, which are left as they are. Plain JavaScript with nothing from Node.
+// The body is not indented inside its wrapper, so the lines read as they do there.
 (function (root) {
 // Lines worth showing on the dashboard: dates of exams and deadlines, and how the grade works.
 const KEY_WORD =

@@ -4,23 +4,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 const { zip } = require('../lib/zip');
 const { pptxText } = require('../lib/unzip');
 const { MaterialsStore } = require('../lib/materials');
-
-// The same archive with every entry deflated, by the system's own zip tools.
-function deflated(stored) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'easel-pptx-'));
-  try {
-    fs.writeFileSync(path.join(dir, 'in.zip'), stored);
-    execFileSync('/usr/bin/unzip', ['-q', 'in.zip', '-d', 'x'], { cwd: dir });
-    execFileSync('/usr/bin/zip', ['-q', '-r', '-9', '../out.zip', '.'], { cwd: path.join(dir, 'x') });
-    return fs.readFileSync(path.join(dir, 'out.zip'));
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-}
 
 const deck = zip(new Map([
   ['ppt/slides/slide2.xml', '<p:sld><a:p><a:r><a:t>Bebop &amp; after</a:t></a:r></a:p></p:sld>'],
@@ -29,11 +15,9 @@ const deck = zip(new Map([
   ['ppt/notesSlides/notesSlide9.xml', '<a:p><a:t>Play Sing Sing Sing</a:t></a:p><a:p><a:t>1</a:t></a:p>'],
 ]));
 
-test('a PowerPoint file is read slide by slide, with its speaker notes', async () => {
-  assert.equal(await pptxText(deck), '--- Slide 1 ---\nSwing era\n1935 to 1945\nNotes:\nPlay Sing Sing Sing\n\n--- Slide 2 ---\nBebop & after\n');
-  await assert.rejects(pptxText(Buffer.from('not a zip at all, just some text')), /not a ZIP/);
-  // The way PowerPoint writes one: every entry deflated.
-  assert.match(await pptxText(deflated(deck)), /^--- Slide 1 ---\nSwing era\n/);
+test('a PowerPoint file is read slide by slide, with its speaker notes', () => {
+  assert.equal(pptxText(deck), '--- Slide 1 ---\nSwing era\n1935 to 1945\nNotes:\nPlay Sing Sing Sing\n\n--- Slide 2 ---\nBebop & after\n');
+  assert.throws(() => pptxText(Buffer.from('not a zip at all, just some text')), /not a ZIP/);
 });
 
 test('materials: priority files first, text kept across re-checks until the file changes', async () => {

@@ -9,9 +9,10 @@
 //      redone on every sync without asking anything again, and every step of it is
 //      returned so the dashboard can show how the number came about.
 //
-// Plain JavaScript with nothing from Node, so the server (through lib/grades.js) and a page
-// of the extension load the same file. The body is not indented inside its wrapper, so the
-// lines read as they did before the move.
+// The extension-only Easel's own copy of lib/grades.js in the current Easel, which is left
+// as it is. Plain JavaScript with nothing from Node, so a page of the extension loads it.
+// The body is not indented inside its wrapper, so the lines read as they do there. What
+// differs: the hash (hash.js), and the syllabus's `version` (see sourceOf below).
 (function (root) {
 const { sha1Hex } = typeof module !== 'undefined' ? require('./hash') : root;
 

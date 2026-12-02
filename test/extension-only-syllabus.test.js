@@ -1,6 +1,6 @@
-// Syllabus reading inside the extension (see docs/extension-only-plan.md, step 4): one
-// reader for every kind of file (extension/lib/file-text.js), the log on the storage layer
-// (extension/lib/syllabus-store.js), and the daily re-check. No server, no file on disk,
+// Syllabus reading inside the extension-only Easel (see docs/extension-only-plan.md, step 4):
+// one reader for every kind of file (extension-only/lib/file-text.js), the log on the storage
+// layer (extension-only/lib/syllabus-store.js), and the daily re-check. No server, no file on disk,
 // and none of the macOS tools lib/syllabus.js shells out to.
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
@@ -9,12 +9,12 @@ const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const zlib = require('node:zlib');
-const { fileText } = require('../extension/lib/file-text');
-const { SyllabusLog, readSyllabi } = require('../extension/lib/syllabus-store');
-const { syllabusEvents } = require('../extension/lib/syllabus-text');
-const { memoryStorage } = require('../extension/lib/storage');
-const { EaselState } = require('../extension/lib/state');
-const { Grades } = require('../extension/lib/grades');
+const { fileText } = require('../extension-only/lib/file-text');
+const { SyllabusLog, readSyllabi } = require('../extension-only/lib/syllabus-store');
+const { syllabusEvents } = require('../extension-only/lib/syllabus-text');
+const { memoryStorage } = require('../extension-only/lib/storage');
+const { EaselState } = require('../extension-only/lib/state');
+const { Grades } = require('../extension-only/lib/grades');
 const { zip } = require('../lib/zip');
 
 const CANVAS = 'https://canvas.example.edu';
@@ -78,7 +78,7 @@ before(async () => {
   const { log, warn } = console;
   console.log = console.warn = () => {};
   try {
-    await import('../extension/lib/pdf-text.mjs');
+    await import('../extension-only/lib/pdf-text.mjs');
   } finally {
     Object.assign(console, { log, warn });
   }
@@ -136,7 +136,7 @@ test('one reader: it loads in a page as a plain script, and a service worker is 
   const page = vm.createContext({ pdfText, URL, TextEncoder, TextDecoder, Blob, Response, DecompressionStream, console, crypto });
   const before = new Set(Object.getOwnPropertyNames(page));
   for (const file of ['lib/canvas.js', 'lib/syllabus-text.js', 'lib/unzip.js', 'lib/docx-text.js', 'lib/pptx-text.js', 'lib/file-text.js', 'lib/syllabus-store.js']) {
-    const source = fs.readFileSync(path.join(__dirname, '..', 'extension', file), 'utf8');
+    const source = fs.readFileSync(path.join(__dirname, '..', 'extension-only', file), 'utf8');
     vm.runInContext(source, page, { filename: file });
     if (/file-text|syllabus-store/.test(file)) {
       const body = source.split('\n').filter((line) => !/typeof module !== 'undefined' \? require\(/.test(line)).join('\n');
@@ -258,7 +258,7 @@ test('syllabus log: a record the server wrote reads here, and is the same syllab
   await storage.cache.set('syllabus.10', written);
   const log = await new SyllabusLog(storage.cache).load();
   assert.deepEqual(log.summary(10), server.summary(10));
-  assert.equal(log.version(10), server.version(10));
+  assert.equal(log.version(10), written.hash);
   // Read again from Canvas, it is recognised as the syllabus already on file: same hash, nothing to log.
   assert.equal(await log.save(course, { ...body, files: [{ ...file, bytes: bytesOf(text) }] }), 'same');
   assert.equal(log.version(10), written.hash);
@@ -299,7 +299,7 @@ test('the daily re-check leaves an unchanged syllabus, and the grade worked out 
 });
 
 test('from Canvas to the log: new classes are read, the rest re-checked daily, and the dashboard is told', async () => {
-  const { collectSyllabus } = require('../extension/lib/canvas');
+  const { collectSyllabus } = require('../extension-only/lib/canvas');
   const pdf = makePdf([['Quiz 1 is due September 18.']]);
   let pageBody = '<p>The final exam is on December 14 at 9 am.</p><a href="/courses/10/files/7/download">Schedule</a><a href="/courses/10/files/12">Old syllabus</a>';
   const routes = {
@@ -384,7 +384,7 @@ test('from Canvas to the log: new classes are read, the rest re-checked daily, a
   }
 });
 
-test('what is logged about a syllabus is worded in one place, for the server and the extension', () => {
+test('what is logged about a syllabus is worded as the current Easel words it', () => {
   const info = (sources, problems = []) => ({ chars: 12345, sources, problems });
   const say = (outcome, i) => syllabusEvents(course, outcome, i).map((e) => `${e.type}: ${e.message}`);
   assert.deepEqual(say('new', info([])), ['syllabus-read: Looked for a syllabus for BIO 101: Canvas has none posted.']);

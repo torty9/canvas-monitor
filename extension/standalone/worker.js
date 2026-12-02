@@ -5,7 +5,7 @@
 // the page picks it up. Nothing here talks to localhost, and nothing in the server path
 // uses it: the dashboard on localhost:4747 works exactly as before.
 importScripts('lib/raw.js');
-importScripts('standalone/ai-worker.js'); // the other half of the preview: AI through Claude Code on this computer
+importScripts('standalone/ai-worker.js'); // the other half of the preview: the student's own API key
 
 const STANDALONE_RAW = 'standalone.raw'; // what acceptSnapshot() returns
 const STANDALONE_STATUS = 'standalone.status'; // { at, ok, error, signedOut }

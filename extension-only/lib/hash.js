@@ -1,7 +1,8 @@
 // SHA-1 of a text, as hex. Not for anything secret: Easel uses it only to tell whether a
 // text it has already summarised or read has changed since. It is written out here because
 // the browser's own (crypto.subtle) answers later, and the callers need the answer at once.
-// The result is the one Node's crypto gives, so what the server has on file stays valid.
+// The result is the one Node's crypto gives, so what the current Easel has on file (a
+// summary, a grading scheme) is still recognised if it is ever brought over.
 (function (root) {
 const rotate = (v, by) => (v << by) | (v >>> (32 - by));
 

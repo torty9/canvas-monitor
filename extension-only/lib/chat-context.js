@@ -1,6 +1,6 @@
 // Lays out everything Easel knows about Canvas as plain files that the chat assistant
 // (the Claude CLI) can read and search. Here they are built, in memory, as a Map of
-// path -> text; lib/chat-context.js writes them into the folder the CLI reads:
+// path -> text; the helper for Claude Code writes them into the folder the CLI reads:
 //
 //   data/chat/overview.md          what is open right now, across all classes
 //   data/chat/courses/<class>.md   one class: grade, categories, every assignment, announcements
@@ -14,9 +14,10 @@
 //
 // Dates are written in this computer's local time so the assistant never has to convert.
 //
-// Plain JavaScript with nothing from Node, so the server and a page of the extension load
-// the same file. The body is not indented inside its wrapper, so the lines read as they
-// did before the move.
+// The extension-only Easel's own copy of buildContext from lib/chat-context.js in the
+// current Easel, which is left as it is. Plain JavaScript with nothing from Node, so a page
+// of the extension loads it. The body is not indented inside its wrapper, so the lines read
+// as they do there.
 (function (root) {
 const { materialSkipReason, materialNeed } = typeof module !== 'undefined' ? require('./material-rules') : root;
 

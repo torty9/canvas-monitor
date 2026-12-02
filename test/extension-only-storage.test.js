@@ -1,12 +1,12 @@
-// The storage layer of an Easel with no server (extension/lib/storage.js), and the server's
-// state rules ported onto it (extension/lib/state.js). What must hold is what
+// The storage layer of the extension-only Easel (extension-only/lib/storage.js), and the
+// current Easel's state rules ported onto it (extension-only/lib/state.js). What must hold is what
 // test/server.test.js asks of the server; here there is no server and no file.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { memoryArea, chromeArea, indexedArea, easelStorage, memoryStorage, keptFiles } = require('../extension/lib/storage');
-const { EaselState, buildPayload, trackClasses } = require('../extension/lib/state');
-const { Grades } = require('../extension/lib/grades');
-const { Usage } = require('../extension/lib/usage');
+const { memoryArea, chromeArea, indexedArea, easelStorage, memoryStorage, keptFiles } = require('../extension-only/lib/storage');
+const { EaselState, buildPayload, trackClasses } = require('../extension-only/lib/state');
+const { Grades } = require('../extension-only/lib/grades');
+const { Usage } = require('../extension-only/lib/usage');
 
 const CANVAS = 'https://canvas.example.edu';
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -215,7 +215,7 @@ test('storage and state load in a page of the extension as plain scripts', async
   const local = fakeChromeStorage();
   // What a page has: chrome, indexedDB, and nothing of Node's.
   const page = vm.createContext({ chrome: { storage: { local } }, indexedDB: fakeIndexedDB(), URL, structuredClone, console, setTimeout });
-  const run = (file) => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'extension', file), 'utf8'), page, { filename: file });
+  const run = (file) => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'extension-only', file), 'utf8'), page, { filename: file });
   // After the two files they build on, which hand out their functions the plain way.
   for (const file of ['lib/classify.js', 'lib/raw.js']) run(file);
   const before = new Set(Object.getOwnPropertyNames(page));
@@ -223,7 +223,7 @@ test('storage and state load in a page of the extension as plain scripts', async
   const added = Object.getOwnPropertyNames(page).filter((name) => !before.has(name)).sort();
   assert.deepEqual(added, ['EaselState', 'buildPayload', 'chromeArea', 'customAsItems', 'easelStorage', 'indexedArea', 'keptFiles', 'memoryArea', 'memoryStorage', 'newCustomItem', 'trackClasses']);
   for (const file of ['storage.js', 'state.js']) {
-    const source = fs.readFileSync(path.join(__dirname, '..', 'extension', 'lib', file), 'utf8').split('\n').filter((line) => !/typeof module !== 'undefined' \? require\(/.test(line)).join('\n');
+    const source = fs.readFileSync(path.join(__dirname, '..', 'extension-only', 'lib', file), 'utf8').split('\n').filter((line) => !/typeof module !== 'undefined' \? require\(/.test(line)).join('\n');
     assert.doesNotMatch(source, /\brequire\(|\bBuffer\b|\bprocess\.|\bfs\./, file);
   }
   // The whole path in the page: its own storage, a sync, a mark, and the view.

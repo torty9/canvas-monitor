@@ -1,7 +1,8 @@
 // Small ZIP reader for the text inside office files: a .docx and a .pptx are ZIP archives
 // of XML. No shell or dependencies. Bytes in (Uint8Array), and the browser's own
 // DecompressionStream to inflate, which Node has as well, so one reader serves the Word
-// reader in the extension and the course-file reader in the server.
+// reader and the PowerPoint reader next to this file. (The current Easel has its own in
+// lib/unzip.js, on Node's zlib.)
 (function (root) {
 const ZIP_MAX_ENTRY = 64 * 1024 * 1024;
 

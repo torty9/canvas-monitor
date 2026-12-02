@@ -369,10 +369,8 @@ PNG sizes Chrome needs. Change the geometry there and run `npm run icons`.
 
 Needs Node 22 or newer and nothing else. The tests cover the grading rules, the syllabus
 log, the chat export, the extension's Canvas readers (against a fake Canvas), setup, the usage
-log and the server itself, which is started on a spare port with an empty data folder. They
-also cover the parts of the planned server-less Easel that exist so far (see the preview
-below): the shared modules loaded the way an extension page loads them, its storage, and
-its syllabus reader. They never touch `data/`, Canvas, or the Claude CLI.
+log and the server itself, which is started on a spare port with an empty data folder. They never touch `data/`,
+Canvas, or the Claude CLI.
 
 ## Preview: Easel without the server
 

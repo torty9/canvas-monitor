@@ -2,8 +2,9 @@
 // nothing but the data: which files are worth reading and in what order, what is kept of
 // the outline the Canvas reader delivers, and the numbers the dashboard shows.
 //
-// Plain JavaScript with nothing from Node. Where the outline and the text of each file are
-// kept is the store's business: lib/materials.js for the server.
+// The extension-only Easel's own copy of these rules from lib/materials.js in the current
+// Easel, which is left as it is. Plain JavaScript with nothing from Node. Where the outline
+// and the text of each file are kept is a store's business; that store is not built here yet.
 (function (root) {
 const { tidyText } = typeof module !== 'undefined' ? require('./syllabus-text') : root;
 

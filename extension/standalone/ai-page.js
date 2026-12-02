@@ -1,6 +1,6 @@
-// The settings screen for AI. Off until the student sets up the one thing it runs on:
-// Claude Code on this computer, on their own Claude account, reached through the helper.
-// Without it Easel works as it does when AI is off; nothing here asks for a key.
+// The settings screen for AI. Off until the student turns one of two things on:
+// Claude Code on this computer (their own Claude account, through the helper), or their
+// own Anthropic API key (sent to the background script once and never shown again).
 (() => {
   const app = document.getElementById('app');
   let status = null;
@@ -20,6 +20,7 @@
     }
     return el;
   }
+  const link = (url, text) => h('a', { href: url, target: '_blank', rel: 'noopener' }, text);
 
   async function ask(message, button) {
     busy = button || 'status';
@@ -32,6 +33,12 @@
     }
     busy = null;
     render();
+  }
+
+  async function save(key) {
+    // Where the manifest lets Chrome ask, the student sees which site Easel will talk to.
+    await chrome.permissions.request({ origins: ['https://api.anthropic.com/*'] }).catch(() => false);
+    await ask({ type: 'standalone-ai-set-key', key }, 'save');
   }
 
   function claudeCodeCard() {
@@ -55,23 +62,46 @@
         tried && tried.ok && h('p', { id: 'tried' }, 'Claude Code answered: ', h('b', {}, tried.text)),
         tried && !tried.ok && h('p', { class: 'why', role: 'alert' }, tried.error));
     }
-    if (status.ok === false && !tried) kids.push(h('p', { class: 'why', role: 'alert' }, status.error));
     return h('div', { class: 'card' }, kids);
+  }
+
+  function keyCard() {
+    const problem = h('p', { class: 'why', id: 'key-problem', role: 'alert' }, status.ok === false && !status.tried ? status.error : '');
+    if (status.hasKey) {
+      const used = status.usage || { runs: 0, cost: 0 };
+      return h('div', { class: 'card' },
+        h('h1', {}, 'Your Anthropic API key is set'),
+        h('p', {}, 'Easel has your key ', h('b', { id: 'hint' }, status.hint), '. It is kept in this browser on this computer and sent only to Anthropic.'),
+        h('p', {}, `Used so far through Easel: about $${used.cost.toFixed(2)} in ${used.runs} requests, estimated from list prices. `,
+          'What you are billed is on the ', link('https://console.anthropic.com/settings/usage', 'usage page of the Anthropic Console'), ', where you can also set a monthly limit.'),
+        h('form', { onsubmit: (e) => { e.preventDefault(); ask({ type: 'standalone-ai-forget-key' }, 'forget'); } },
+          h('button', { class: 'btn', type: 'submit', id: 'forget', disabled: Boolean(busy) }, 'Take the key out')),
+        problem);
+    }
+    const input = h('input', { type: 'password', name: 'key', 'aria-label': 'Anthropic API key', placeholder: 'sk-ant-…', autocomplete: 'off', spellcheck: 'false' });
+    return h('div', { class: 'card' },
+      h('h1', {}, 'Or: your own Anthropic API key'),
+      h('p', {}, 'Works on any computer with nothing to install, but you pay Anthropic for what it uses: around a cent for a batch of summaries, about ten cents to read one syllabus, and from a few cents to ten or so for a question. A Claude subscription or a university account does not include this; a key comes from the ',
+        link('https://console.anthropic.com/settings/keys', 'Anthropic Console'), ' and needs credit there.'),
+      h('form', { onsubmit: (e) => { e.preventDefault(); save(input.value); } }, input,
+        h('button', { class: 'btn primary', type: 'submit', id: 'save', disabled: Boolean(busy) }, busy === 'save' ? 'Checking the key…' : 'Check and save')),
+      problem);
   }
 
   function render() {
     if (!status) return app.replaceChildren(h('div', { class: 'card' }, h('p', {}, 'Loading…')));
     const models = status.models || {};
-    const on = Boolean(status.claudeCode && status.claudeCode.claude);
+    const on = status.hasKey || (status.claudeCode && status.claudeCode.claude);
     app.replaceChildren(
       h('div', { class: 'hero' },
         h('p', { class: 'hero-title', id: 'state' }, on ? 'AI is ready' : 'AI is off'),
         h('p', { class: 'hero-sub' }, 'Easel works without it. With it, Easel can also write short summaries of announcements and assignments, read how a syllabus says the grade is built, and answer questions about your classes. ',
-          'It runs on Claude Code on this computer and nothing else: the text being summarized or asked about (announcements, assignment instructions, syllabus text, and for questions your grades and due dates) is handed to Claude Code, which sends it to Anthropic under your own Claude account, as it does with anything you ask it. Easel itself sends nothing anywhere, and nothing is handed over while AI is off.')),
+          'Either way the text being summarized or asked about (announcements, assignment instructions, syllabus text, and for questions your grades and due dates) goes to Anthropic, under your own account, and nowhere else. Nothing is sent while AI is off.')),
       claudeCodeCard(),
+      keyCard(),
       h('footer', {},
         `Summaries use the small model (${models.summary}); the grading scheme and questions the middle one (${models.chat}). `,
-        'This is a preview of the settings only. It checks the helper, and can try Claude Code once when you ask. The dashboard’s own summaries, calculated grade and chat are not connected to it yet.'));
+        'This is a preview of the settings only. It checks the helper and the key, and can try Claude Code once when you ask. The dashboard’s own summaries, calculated grade and chat are not connected to it yet.'));
   }
 
   render();

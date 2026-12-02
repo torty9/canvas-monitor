@@ -7,7 +7,6 @@ const fs = require('fs');
 const path = require('path');
 const { buildItems } = require('./lib/classify');
 const { SyllabusStore } = require('./lib/syllabus');
-const { syllabusEvents } = require('./extension/lib/syllabus-text');
 const { MaterialsStore } = require('./lib/materials');
 const { buildContext } = require('./lib/chat-context');
 const { Chat } = require('./lib/chat');
@@ -160,8 +159,18 @@ async function ingestSyllabus(body) {
   const course = state.data && state.data.courses.find((c) => c.id === Number(body && body.courseId));
   if (!course) throw new Error('unknown class');
   const outcome = await syllabi.save(course, body);
-  // What is worth logging about it is worded in one place, for this log and the extension's own.
-  for (const event of syllabusEvents(course, outcome, syllabi.summary(course.id))) logActivity(event.type, event.courseId, event.message);
+  const info = syllabi.summary(course.id);
+  const from = info.sources.join(', ');
+  if (outcome === 'new' && !info.sources.length) {
+    logActivity('syllabus-read', course.id, `Looked for a syllabus for ${course.code}: Canvas has none posted.`);
+  } else if (outcome === 'new') {
+    logActivity('syllabus-read', course.id, `Read the syllabus for ${course.code}: ${info.chars.toLocaleString('en-US')} characters from ${from}.`);
+  } else if (outcome === 'changed') {
+    logActivity('syllabus-changed', course.id, `The syllabus for ${course.code} changed in Canvas. Logged the new version (${from || 'now empty'}).`);
+  }
+  for (const problem of outcome === 'same' ? [] : info.problems) {
+    logActivity('syllabus-problem', course.id, `${course.code}: could not read “${problem}”`);
+  }
 }
 
 // Course materials: modules, pages, every announcement of the term, and the text of the files.
@@ -438,9 +447,7 @@ const grades = new Grades({
 
 // One class's gradebook as Canvas delivered it.
 const gradebookEntry = (courseId) => ((state.raw && state.raw.snapshot) || []).find((s) => s && s.c && s.c.id === courseId) || null;
-// The syllabus is named by the hash of its content, not by its text: the logged text starts with
-// the day it was last checked, and a scheme must not look out of date because a day has passed.
-const calculatedGrade = (courseId) => grades.view(courseId, gradebookEntry(courseId), syllabi.text(courseId), syllabi.version(courseId));
+const calculatedGrade = (courseId) => grades.view(courseId, gradebookEntry(courseId), syllabi.text(courseId));
 
 // Announcements as Canvas delivered them (with their full text), by id.
 function rawAnnouncements() {
@@ -632,7 +639,7 @@ const server = http.createServer(async (req, res) => {
       if (!course) return send(res, 404, { error: 'Class not found. Refresh the dashboard.' });
       if (!summaries.available()) return send(res, 200, { calculated: calculatedGrade(course.id), unavailable: true });
       try {
-        return send(res, 200, { calculated: await grades.read(course.id, course.code, gradebookEntry(course.id), syllabi.text(course.id), syllabi.version(course.id)) });
+        return send(res, 200, { calculated: await grades.read(course.id, course.code, gradebookEntry(course.id), syllabi.text(course.id)) });
       } catch (err) {
         return send(res, 200, { calculated: calculatedGrade(course.id), error: err.message });
       }

@@ -390,16 +390,6 @@ test('calculated grade: the syllabus is read once, the arithmetic is redone from
   assert.deepEqual([shown.score, shown.calculated.percent], [91.5, 90]);
   await call('/api/grades', { method: 'POST', origin: page, body: { id: 10 } });
   assert.equal(calls(), before + 1, 'answered from the scheme on file');
-
-  // The daily re-check logs the same syllabus again, with a new date in its first lines. It is
-  // still the same syllabus: the scheme stays current and nothing is read a second time.
-  const logged = (await call('/syllabus/10')).text;
-  await new Promise((resolve) => setTimeout(resolve, 5));
-  assert.equal((await call('/api/syllabus', { method: 'POST', origin: EXTENSION, body: syllabus })).status, 200);
-  assert.notEqual((await call('/syllabus/10')).text, logged);
-  assert.equal((await call('/api/data')).json.courses[0].calculated.state, 'ready');
-  await call('/api/grades', { method: 'POST', origin: page, body: { id: 10 } });
-  assert.equal(calls(), before + 1, 'not read again because the log was re-checked');
 });
 
 test('usage: every run of the CLI is logged with its model, tokens and cost', async () => {

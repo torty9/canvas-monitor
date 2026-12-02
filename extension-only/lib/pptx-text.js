@@ -1,5 +1,6 @@
 // The text of a PowerPoint file (.pptx): a ZIP archive with one XML file per slide.
-// Nothing from Node, so it reads a course file in the extension as it does in the server.
+// The same reading as pptxText in lib/unzip.js of the current Easel, with nothing from Node,
+// and therefore asynchronous: it resolves the text.
 (function (root) {
 const { unzip } = typeof module !== 'undefined' ? require('./unzip') : root;
 

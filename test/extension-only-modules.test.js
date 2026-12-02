@@ -1,6 +1,7 @@
-// The modules that moved from lib/ into extension/lib/ (see docs/extension-only-plan.md):
-// each is one file that the server loads through a re-export in lib/, and that a page of
-// the extension loads as a plain script, with nothing from Node in reach.
+// The extension-only Easel's own copies of the current Easel's pure modules
+// (extension-only/lib, see docs/extension-only-plan.md): each loads in a page of the
+// extension as a plain script, with nothing from Node in reach, and answers as the current
+// Easel's module in lib/ does. The current Easel does not use these files.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -9,7 +10,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const zlib = require('node:zlib');
 
-const EXT = path.join(__dirname, '..', 'extension');
+const EXT = path.join(__dirname, '..', 'extension-only');
 const read = (file) => fs.readFileSync(path.join(EXT, file), 'utf8');
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
@@ -33,7 +34,7 @@ function page() {
   return { context, names, get: (name) => vm.runInContext(name, context) };
 }
 
-test('every moved module loads in a page as a plain script, next to the others', () => {
+test('every module loads in a page as a plain script, next to the others', () => {
   const { names } = page();
   const added = (file) => [...names].filter(([, from]) => from === file).map(([name]) => name).sort();
   assert.deepEqual(added('lib/hash.js'), ['sha1Hex']);
@@ -54,14 +55,16 @@ test('every moved module loads in a page as a plain script, next to the others',
     const body = read(file).split('\n').filter((line) => !/^const \{[^}]+\} = typeof module !== 'undefined' \? require\('\.\/[a-z-]+'\) : root;$/.test(line)).join('\n');
     assert.doesNotMatch(body, /\brequire\(|\bBuffer\b|\bprocess\.|\bfs\.|\bchrome\./, file);
   }
-  // What stayed behind in lib/ for these is a re-export, or the half that needs Node.
-  for (const name of ['grades', 'usage', 'zip', 'unzip', 'assignment-prompt', 'classify']) {
-    assert.ok(fs.readFileSync(path.join(__dirname, '..', 'lib', `${name}.js`), 'utf8').split('\n').length <= 16, name);
-  }
+  // The current Easel does not reach into this folder: it stays what it is whatever happens here.
+  const ROOT = path.join(__dirname, '..');
+  const current = ['server.js', ...['lib', 'extension', 'host', 'scripts', 'public'].flatMap((dir) => fs.readdirSync(path.join(ROOT, dir), { recursive: true }).map((f) => path.join(dir, String(f))))]
+    .filter((f) => /\.(m?js|json|html)$/.test(f) && !f.includes(`${path.sep}vendor${path.sep}`));
+  assert.ok(current.length > 30);
+  for (const file of current) assert.doesNotMatch(fs.readFileSync(path.join(ROOT, file), 'utf8'), /extension-only\//, file);
 });
 
 test('the hash needs nothing from Node and gives what Node gives', () => {
-  const { sha1Hex } = require('../extension/lib/hash');
+  const { sha1Hex } = require('../extension-only/lib/hash');
   const inPage = page().get('sha1Hex');
   const ref = (s) => crypto.createHash('sha1').update(s).digest('hex');
   assert.equal(sha1Hex('abc'), 'a9993e364706816aba3e25717850c26c9cd0d89d');
@@ -74,7 +77,7 @@ test('the hash needs nothing from Node and gives what Node gives', () => {
   assert.equal(sha1Hex(null), ref(''));
 });
 
-test('the grade is worked out the same in a page as in the server', async () => {
+test('the grade is worked out the same in a page as in the current Easel', async () => {
   const p = page();
   const entry = {
     c: { id: 7, apply_assignment_group_weights: false },
@@ -90,7 +93,7 @@ test('the grade is worked out the same in a page as in the server', async () => 
     const asked = [];
     const grades = new Grades({ file: 'schemes', load: () => kept, save: (file, value) => { kept = plain(value); }, model: 'sonnet',
       ask: async (prompt, options) => { asked.push([prompt, options]); return scheme; } });
-    const view = plain(await grades.read(7, 'BIO 311C', entry, syllabus, 'v1'));
+    const view = plain(await grades.read(7, 'BIO 311C', entry, syllabus));
     return { view: { ...view, readAt: 'then' }, asked: plain(asked), hash: kept[7].hash };
   };
   const server = await read(require('../lib/grades').Grades);
@@ -102,6 +105,47 @@ test('the grade is worked out the same in a page as in the server', async () => 
   assert.equal(server.asked.length, 1);
   assert.match(server.asked[0][0], /<syllabus>\nGrading\. Homework is 40%[\s\S]*- "Exam 2": 100 points/);
   assert.deepEqual([server.asked[0][1].model, server.asked[0][1].think, server.asked[0][1].kind], ['sonnet', true, 'grades']);
+  // The same hash too: a scheme the current Easel has on file would be recognised here.
+  assert.match(server.hash, /^[0-9a-f]{40}$/);
+});
+
+test('a syllabus logged again on another day is still the same syllabus', async () => {
+  const { Grades } = require('../extension-only/lib/grades');
+  const graded = (score) => ({ score, workflow_state: 'graded' });
+  const entry = { c: { id: 1 }, groups: [{ id: 1, name: 'Exams' }], as: [{ id: 1, name: 'Exam 1', assignment_group_id: 1, points_possible: 200, submission: graded(180) }] };
+  const answer = { found: true, basis: 'percent', categories: [{ name: 'Exams', weight: 100, groups: ['Exams'] }], scale: [] };
+  let asked = 0;
+  const saved = [];
+  const kept = {};
+  const options = { file: 'x', load: () => structuredClone(kept.value || null), save: (file, value) => { kept.value = structuredClone(value); saved.push(value); }, model: 'sonnet',
+    ask: async () => { asked++; return answer; } };
+  const grades = new Grades(options);
+  // The current Easel's log is re-checked daily and its text starts with the day of the check, so there a
+  // scheme looks out of date once a day and is read again. Here the syllabus is named by its content.
+  const logged = (day) => `ECO 101 — Economics\nSyllabus as logged 2026-12-0${day}T09:00:00.000Z\n\n${'Exams are the whole grade in this course. '.repeat(12)}\n`;
+  const first = await grades.read(1, 'ECO 101', entry, logged(1), 'content-hash-1');
+  assert.deepEqual([first.state, first.percent, asked], ['ready', 90, 1]);
+  assert.equal(grades.view(1, entry, logged(2), 'content-hash-1').state, 'ready');
+  await grades.read(1, 'ECO 101', entry, logged(3), 'content-hash-1');
+  assert.equal(asked, 1, 'not read again because a day has passed');
+  // A syllabus whose content changed is read again.
+  assert.equal(grades.view(1, entry, logged(3), 'content-hash-2').state, 'stale');
+  await grades.read(1, 'ECO 101', entry, logged(3), 'content-hash-2');
+  assert.equal(asked, 2);
+
+  // A scheme the current Easel read (it hashed the dated text) is kept as long as that text is the
+  // one on file, and is from then on tied to the content, so the next day does not undo it.
+  const old = new (require('../lib/grades').Grades)(options);
+  await old.read(2, 'ECO 102', entry, logged(1));
+  assert.equal(asked, 3);
+  const writes = saved.length;
+  const next = new Grades(options);
+  assert.equal(next.view(2, entry, logged(1), 'content-hash-9').state, 'ready');
+  assert.equal(saved.length, writes + 1, 'kept under the syllabus version from here on');
+  assert.equal(next.view(2, entry, logged(2), 'content-hash-9').state, 'ready');
+  assert.equal(new Grades(options).view(2, entry, logged(5), 'content-hash-9').state, 'ready');
+  // Without a version the text itself decides, as in the current Easel.
+  assert.equal(new Grades(options).view(2, entry, logged(5)).state, 'stale');
 });
 
 test('ZIP: written without Buffer, read back by the same unzip that reads Word and PowerPoint files', async () => {
@@ -117,7 +161,7 @@ test('ZIP: written without Buffer, read back by the same unzip that reads Word a
   assert.throws(() => p.get('zip')(new Map([['../escape', 'no']])), /Unsafe ZIP path/);
   assert.throws(() => p.get('zip')(new Map([['/etc/passwd', 'no']])), /Unsafe ZIP path/);
 
-  const { unzip, unzipEntry } = require('../extension/lib/unzip');
+  const { unzip, unzipEntry } = require('../extension-only/lib/unzip');
   const entries = unzip(written);
   assert.deepEqual([...entries.keys()], files.map(([name]) => name));
   assert.equal(new TextDecoder().decode(await entries.get('PROMPT.md')()), '# Complete this ✓\n');
@@ -215,18 +259,18 @@ test('summaries: the prompts, what is kept and the batching, with who answers pa
   assert.equal(summaries.assignment(100, 'Lab report\nNow with a rubric.'), null);
 
   // With nobody to answer, what is on file is still shown and nothing new is written.
-  const off = new (require('../extension/lib/summaries').Summaries)({ file: 'summaries', load: () => plain(kept), save() {} });
+  const off = new (require('../extension-only/lib/summaries').Summaries)({ file: 'summaries', load: () => plain(kept), save() {} });
   assert.equal(off.available(), false);
   assert.equal(off.announcement(announcements[0]), 'Kept from the server.');
   assert.deepEqual(await off.announcements([{ id: 99, title: 'New', text: 'Not summarised yet.' }]), { summaries: {}, error: 'AI is not set up on this computer.' });
   // An answer that is not an object is refused, not shown.
-  const odd = new (require('../extension/lib/summaries').Summaries)({ file: 'x', load: () => null, save() {}, ask: async () => 'Sure! Here is a summary.' });
+  const odd = new (require('../extension-only/lib/summaries').Summaries)({ file: 'x', load: () => null, save() {}, ask: async () => 'Sure! Here is a summary.' });
   await assert.rejects(odd.assignmentSummary(1, 'text'), /could not be read/);
 
-  // The server's own Summaries is this one plus the half that runs the CLI.
+  // The current Easel's own Summaries reads the same file the same way.
   const server = require('../lib/summaries').Summaries;
-  assert.ok(server.prototype instanceof require('../extension/lib/summaries').Summaries);
   assert.equal(new server({ file: 'x', bin: '/nowhere/claude', load: () => plain(kept), save() {} }).announcement(announcements[0]), 'Kept from the server.');
+  assert.equal(new server({ file: 'x', bin: '/nowhere/claude', load: () => plain(kept), save() {} }).announcement(announcements[5]), 'Summary Week 6');
 });
 
 test('the chat export and the syllabus highlights are built the same in a page', () => {
@@ -252,11 +296,11 @@ test('the chat export and the syllabus highlights are built the same in a page',
       data, rawAnnouncements: [], custom: [], manualDone: {}, activity: [{ at: at(-1), message: 'Read the syllabus for BIO 101.' }], fetchedAt: at(0), error: null, signedOut: false,
       details: new Map([[1, { description: 'Write up the enzyme lab. See /files/7 for the guide.', rubric: [], attempts: null, known: true }]]),
       syllabi: { summary: () => ({ chars: syllabusText.length, sources: ['Canvas syllabus page'], problems: [], readAt: at(-3), highlights: highlights(syllabusText) }), text: () => syllabusText },
-      materials: { record: (id) => (id === 10 ? material : null), text: (courseId, id) => (id === '7' ? 'Chapters 8 to 20.' : null) },
+      materials: { record: (id) => (id === 10 ? material : null), text: (courseId, id) => (id === '7' ? 'Chapters 8 to 20.' : null), need: (rec) => require('../extension-only/lib/material-rules').materialNeed(rec) },
     }, now);
     return { overview, files: Object.fromEntries(files) };
   };
-  const server = build(require('../lib/classify').buildItems, require('../lib/chat-context').buildContext, require('../extension/lib/syllabus-text').syllabusHighlights);
+  const server = build(require('../lib/classify').buildItems, require('../lib/chat-context').buildContext, require('../extension-only/lib/syllabus-text').syllabusHighlights);
   const inPage = plain(build(p.get('buildItems'), p.get('buildContext'), p.get('syllabusHighlights')));
   assert.deepEqual(inPage, server);
   assert.deepEqual(Object.keys(server.files).sort(), ['courses/BIO-101.md', 'instructions/BIO-101/lab-report-1.md', 'log.md', 'materials/BIO-101/announcements.md',
@@ -266,12 +310,11 @@ test('the chat export and the syllabus highlights are built the same in a page',
   assert.match(server.files['materials/BIO-101/outline.md'], /lecture\.mp4 \| found in the class \| no text: A recording, not a document\./);
   assert.match(server.files['instructions/BIO-101/lab-report-1.md'], /## Files these instructions link to\n\n- Study guide\.txt \| text: materials\/BIO-101\/files\/study-guide-7\.txt/);
   assert.match(server.files['courses/BIO-101.md'], /- The final exam is on December 14 at 9 am\.\n- Homework is 40% of the grade\./);
-  // Writing the export to disk is the one part that stayed in Node.
-  assert.equal(typeof require('../lib/chat-context').writeContext, 'function');
+  // Writing the export to disk needs Node: that part is the current Easel's, and the helper's.
   assert.equal(p.names.has('writeContext'), false);
 
   // The outline as kept: bounded, only web addresses, text of a file carried over until the file changes.
-  const { materialOutline, materialNeed, materialSummary, materialSkipReason } = require('../extension/lib/material-rules');
+  const { materialOutline, materialNeed, materialSummary, materialSkipReason } = require('../extension-only/lib/material-rules');
   const body = { modules: [{ name: 'M', items: [{ type: 'Page', title: 'Welcome', page: 'welcome', url: 'javascript:alert(1)' }] }], pages: [{ slug: 'welcome', title: 'Welcome', text: ' Bring a calculator. \r\n' }],
     files: [{ id: '7', name: 'Study guide.txt', size: 20, updatedAt: at(-9) }, { id: '9', name: 'Essay tips.pdf', size: 9, updatedAt: at(-1) }, { id: '../1', name: 'x.txt' }, { id: '7', name: 'again.txt' }] };
   const { rec, gone } = materialOutline(material, { id: 10, code: 'BIO 101' }, body, at(0));
@@ -283,11 +326,13 @@ test('the chat export and the syllabus highlights are built the same in a page',
 });
 
 test('the usage log keeps as many runs as it is told to', () => {
-  const { Usage } = require('../extension/lib/usage');
+  const { Usage } = require('../extension-only/lib/usage');
   let saved = null;
   const usage = new Usage({ file: 'usage', load: () => null, save: (file, value) => { saved = value; }, keep: 3 });
   for (let n = 1; n <= 5; n++) usage.record('chat', { model: 'claude-sonnet', input: n, output: 1, cost: 0.01, ms: 1000 });
   assert.deepEqual(saved.map((run) => run.input), [3, 4, 5]);
   assert.equal(usage.report().all.runs, 3);
-  assert.equal(require('../lib/usage').Usage, Usage);
+  // The same report as the current Easel's log gives for the same runs.
+  const theirs = new (require('../lib/usage').Usage)({ file: 'usage', load: () => saved, save() {} });
+  assert.deepEqual(theirs.report(1e15), usage.report(1e15));
 });

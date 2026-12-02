@@ -14,6 +14,19 @@ Revised later on 2026-12-01, on branch `claude/extension-only-migration-21c698`,
 the owner dropped the API-key path for AI (decision 2 below). The migration table at the
 end says which steps are done.
 
+**Changed again the same day: the extension-only Easel is built next to the current one,
+not out of it.** The owner likes Easel as it is and wants both, to compare side by side.
+So the current version (`server.js`, `lib/`, `extension/`, `public/`, the launcher, the
+data) is left exactly as it is on `main`, and the extension-only version is a folder of
+its own, `extension-only/`: a separate extension with no `key` (Chrome gives it another
+id), its own name, "Easel (extension-only)", and no address of the local dashboard.
+Where this document speaks of moving a module "behind a re-export", of the server path
+"keeping working until step 10", or of one UI file serving both, read instead: the
+extension-only folder has its own copy, and the current version is not touched. Steps 1
+to 4 were first made the shared way (commits `acc9045` to `4cb2137`) and then put into
+the separate folder, with the current version's files restored. "How to try it" is at
+the end.
+
 ## What the owner decided (2026-12-01)
 
 1. **The direction: yes.** Easel ships as a Chrome Web Store extension with no Node

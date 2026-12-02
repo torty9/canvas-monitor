@@ -2,7 +2,8 @@
 // model, the tokens in and out, and what those tokens would cost at API prices. On a Claude
 // plan nothing is billed per run; the same tokens count against the plan's limits instead.
 //
-// Plain JavaScript with nothing from Node: where the log is kept is passed in (load, save).
+// The extension-only Easel's own copy of lib/usage.js in the current Easel. Plain JavaScript
+// with nothing from Node: where the log is kept is passed in (load, save).
 (function (root) {
 const KEEP = 5000; // runs remembered, unless options.keep says otherwise
 
