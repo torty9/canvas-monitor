@@ -1,0 +1,129 @@
+// Builds what is uploaded to the Chrome Web Store: a ZIP of extension-only/, with the name
+// and summary of the listing in its manifest, after checking that it is fit to upload.
+//
+//   node store/package.js            checks, and writes store/build/easel-<version>.zip
+//   node store/package.js --check    checks only
+//
+// Nothing here changes extension-only/ itself: the folder you load unpacked stays "Easel
+// (extension-only)", so it can sit next to the current Easel while the store has "Easel".
+// No dependencies: the ZIP is written here, with Node's own compression.
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
+
+const ROOT = path.join(__dirname, '..');
+const SOURCE = path.join(ROOT, 'extension-only');
+const LISTING = JSON.parse(fs.readFileSync(path.join(__dirname, 'listing.json'), 'utf8'));
+// Not part of the extension: notes for people, not files Chrome needs.
+const LEFT_OUT = [/(^|\/)README\.md$/, /(^|\/)\.[^/]+$/, /\.map$/];
+
+// Every file that goes into the package, as [name with forward slashes, bytes], sorted.
+function files() {
+  return fs.readdirSync(SOURCE, { recursive: true }).map(String).map((f) => f.split(path.sep).join('/')).sort()
+    .filter((name) => fs.statSync(path.join(SOURCE, name)).isFile() && !LEFT_OUT.some((re) => re.test(name)))
+    .map((name) => [name, name === 'manifest.json' ? Buffer.from(JSON.stringify(storeManifest(), null, 2) + '\n') : fs.readFileSync(path.join(SOURCE, name))]);
+}
+
+// The manifest as uploaded: the folder's own, under the listing's name and summary.
+function storeManifest() {
+  const manifest = JSON.parse(fs.readFileSync(path.join(SOURCE, 'manifest.json'), 'utf8'));
+  return { ...manifest, name: LISTING.name, description: LISTING.summary, action: { ...manifest.action, default_title: LISTING.toolbarTitle } };
+}
+
+// What would get an upload rejected, or would ship something it should not. An empty list means fit to upload.
+function problems() {
+  const out = [];
+  const manifest = storeManifest();
+  const all = files();
+  const names = new Set(all.map(([name]) => name));
+  if (manifest.manifest_version !== 3) out.push('The manifest is not version 3.');
+  if ('key' in manifest) out.push('The manifest carries a "key": the store assigns the id and rejects an upload with one.');
+  if (!/^\d+(\.\d+){0,3}$/.test(manifest.version)) out.push(`"${manifest.version}" is not a version the store accepts (up to four numbers with dots).`);
+  if (!manifest.name || manifest.name.length > 75) out.push('The name is missing or longer than 75 characters.');
+  if (!manifest.description || manifest.description.length > 132) out.push(`The summary is ${manifest.description.length} characters; the store allows 132.`);
+  if (/canvas/i.test(manifest.name.split(/[:(]/)[0])) out.push('The name must not use "Canvas" as if it were the brand.');
+  if (JSON.stringify(manifest.permissions) !== '["storage"]') out.push(`Permissions asked at install should be "storage" alone, not ${JSON.stringify(manifest.permissions)}.`);
+  const hosts = [...(manifest.host_permissions || []), ...(manifest.optional_host_permissions || [])];
+  if (hosts.some((h) => /localhost|127\.0\.0\.1/.test(h))) out.push('A host permission names this computer.');
+  if (manifest.content_scripts) out.push('There is a content script; the extension-only Easel has none.');
+  const csp = (manifest.content_security_policy || {}).extension_pages || '';
+  if (!/script-src 'self'(;|$)/.test(csp) || /unsafe-eval|https?:\/\/[^ ;]+\.js|\*/.test(csp.replace("connect-src https:", ''))) out.push('The content security policy must allow scripts from the extension itself only.');
+  for (const file of [manifest.background.service_worker, ...Object.values(manifest.icons), ...Object.values(manifest.action.default_icon)]) {
+    if (!names.has(file)) out.push(`The manifest names ${file}, which is not in the folder.`);
+  }
+  if (!names.has('icons/icon-128.png')) out.push('The 128-pixel icon is missing.');
+  for (const [name, bytes] of all) {
+    if (!/\.(m?js|json|html|css)$/.test(name) || name.startsWith('vendor/')) continue;
+    const text = bytes.toString('utf8');
+    if (/https?:\/\/localhost|127\.0\.0\.1|:4747/.test(text)) out.push(`${name} names the local dashboard.`);
+    if (/api\.anthropic\.com|x-api-key|sk-ant-/i.test(text)) out.push(`${name} names an AI service or a key.`);
+    // The store forbids code fetched from elsewhere: every script a page names must be in the package.
+    if (name.endsWith('.html')) {
+      if (/<script(?![^>]*\bsrc=)[^>]*>/.test(text)) out.push(`${name} has an inline script, which an extension page may not run.`);
+      for (const m of text.matchAll(/<script[^>]*\bsrc="([^"]+)"/g)) {
+        if (/^[a-z]+:|^\/\//i.test(m[1])) out.push(`${name} loads a script from ${m[1]}.`);
+        else if (!names.has(path.posix.join(path.posix.dirname(name), m[1]))) out.push(`${name} names ${m[1]}, which is not in the folder.`);
+      }
+    }
+  }
+  if (!names.has('pages/privacy.html')) out.push('The privacy policy page is missing.');
+  for (const [field, max] of [['name', 75], ['summary', 132], ['description', 16000]]) {
+    if (!LISTING[field] || LISTING[field].length > max) out.push(`store/listing.json: "${field}" is missing or longer than ${max} characters.`);
+  }
+  return out;
+}
+
+// A ZIP with every entry deflated, written without any tool but Node.
+function zipOf(entries) {
+  const local = [], central = [];
+  let offset = 0;
+  for (const [filename, content] of entries) {
+    const name = Buffer.from(filename), data = zlib.deflateRawSync(content, { level: 9 });
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(0x04034b50, 0); header.writeUInt16LE(20, 4); header.writeUInt16LE(0x800, 6); header.writeUInt16LE(8, 8);
+    header.writeUInt16LE(33, 12); // 1980-01-01: the same bytes whenever it is built
+    header.writeUInt32LE(zlib.crc32(content), 14); header.writeUInt32LE(data.length, 18); header.writeUInt32LE(content.length, 22);
+    header.writeUInt16LE(name.length, 26);
+    local.push(header, name, data);
+    const index = Buffer.alloc(46);
+    index.writeUInt32LE(0x02014b50, 0); index.writeUInt16LE(20, 4);
+    header.copy(index, 6, 4, 30); index.writeUInt32LE(offset, 42);
+    central.push(index, name);
+    offset += header.length + name.length + data.length;
+  }
+  const directory = Buffer.concat(central), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(directory.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...local, directory, end]);
+}
+
+// Writes the package and the page to publish as the privacy policy. Returns where they are.
+function build(outDir = path.join(__dirname, 'build')) {
+  const found = problems();
+  if (found.length) throw new Error(`Not fit to upload:\n- ${found.join('\n- ')}`);
+  fs.mkdirSync(outDir, { recursive: true });
+  const all = files();
+  const zipFile = path.join(outDir, `easel-${storeManifest().version}.zip`);
+  fs.writeFileSync(zipFile, zipOf(all));
+  // The policy the listing links to is the very page that ships inside the extension.
+  const policyFile = path.join(outDir, 'privacy-policy.html');
+  fs.copyFileSync(path.join(SOURCE, 'pages', 'privacy.html'), policyFile);
+  return { zipFile, policyFile, count: all.length, bytes: fs.statSync(zipFile).size };
+}
+
+if (require.main === module) {
+  const found = problems();
+  if (found.length) {
+    console.error(`Not fit to upload:\n- ${found.join('\n- ')}`);
+    process.exit(1);
+  }
+  if (process.argv.includes('--check')) {
+    console.log(`Fit to upload: "${storeManifest().name}" ${storeManifest().version}, ${files().length} files.`);
+  } else {
+    const made = build();
+    console.log(`Wrote ${path.relative(ROOT, made.zipFile)}: ${made.count} files, ${(made.bytes / 1024).toFixed(0)} KB.`);
+    console.log(`Wrote ${path.relative(ROOT, made.policyFile)}: publish it at the address the listing gives as its privacy policy.`);
+  }
+}
+
+module.exports = { files, storeManifest, problems, build, zipOf, LISTING };

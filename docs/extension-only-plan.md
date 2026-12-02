@@ -585,9 +585,13 @@ The developer dashboard asks for a justification per permission. In plain words:
 - `nativeMessaging` (optional, asked for when the student chooses Claude Code): "Lets a
   student who has Claude Code installed have it write summaries and answer questions on
   their own computer, through a helper program they install themselves."
-- The content security policy's `connect-src` should list the Canvas hosts and nothing
-  else. The extension has no other address to talk to: AI goes through the helper, which
-  is not a network connection.
+- The content security policy's `connect-src` cannot list the Canvas hosts, as this plan
+  first said: a school may run Canvas on a domain of its own, which is only known once
+  the student types it, and the policy is fixed in the manifest. It is `https:`. What
+  decides which site Easel may read with the student's login is the host permission, not
+  this line. The rest of the policy is strict: scripts from the extension itself only,
+  nothing embedded, nothing embedding it. AI goes through the helper, which is not a
+  network connection.
 
 ### Single purpose
 
@@ -675,7 +679,7 @@ leaves `npm test` green and the server path working until step 10.
 | 7 | Sync without the server: when the dashboard is opened and when Refresh is pressed; the toolbar button opens or focuses the dashboard; the alarm goes. The service worker becomes a module here (from step 4), and after a sync that worked it calls `readSyllabi()` | S, now M | **Done, in `extension-only/`.** The background script is a module with the PDF reader handed over, and has no timer. Checked in Chromium 153 against a stand-in Canvas over HTTPS: first run, sync, a PDF syllabus read in the background script, the three tabs, marks, the assignment sheet and its ZIP |
 | 9a | AI through Claude Code, the only AI step: the dashboard's summaries, grades and chat asking the helper; the settings page; the usage each run reports passed back to the page; a download for the helper that registers it; Windows and Linux tried | M | **Mostly done, in `extension-only/`.** The dashboard's three AI questions go to the background script, which asks the helper; Ask Easel is a port carrying the helper's events; AI is off until turned on at the settings page. Checked in Chromium 153 with the real `host/ai-host.js` and a stand-in CLI: off by default with no run, then the grade, an announcement and an assignment summary, and an answer in Ask Easel. **Left:** the usage log (the helper does not pass a run's usage back), a download that sets the helper up without the repo, Windows and Linux, and a real run on a Claude account, which is the owner's to make |
 | 10 | Remove the server: `server.js`, the launcher, `.env`, the localhost permissions and content script, and the re-exports the helper does not need. `lib/chat.js`, `lib/chat-context.js` (`writeContext`) and the CLI half of `lib/summaries.js` stay as the helper's code. Rewrite `test/server.test.js` against the storage layer. One-time import of your `data/` | M | The point of no return; everything before it can ship behind the current setup |
-| 11 | Store preparation: manifest changes, `npm run package`, "Export" and "Erase" buttons, the privacy policy page, screenshots, the listing | M | Needs the developer account, a support email and an address for the privacy policy |
+| 11 | Store preparation: manifest changes, `npm run package`, "Export" and "Erase" buttons, the privacy policy page, screenshots, the listing | M | **Done, as far as it can be without the developer dashboard.** In `extension-only/`: the manifest as the store wants it (`storage` alone at install, `nativeMessaging` optional, an explicit content security policy, Chrome 120 or later), a "Your data" page with Export and Erase, and the privacy policy as a page. In `store/`: `package.js` (run with `node store/package.js`; `package.json` is the current Easel's and is left alone), which checks the folder and writes the ZIP under the listing's name; `listing.md` and `listing.json`, every field of the dashboard with its text; five screenshots and the promo tile, from made-up classes. **Left for the owner:** publishing the privacy policy at a public address, the name and version, the dashboard's forms, and two permission prompts that cannot be clicked in an automated run |
 | 12 | Submit, and after approval put the store's public key into a development manifest | S | |
 
 Steps 1 to 4 can be done in any order after 0. Step 5 needs 3; step 9a needs 1 and 5.

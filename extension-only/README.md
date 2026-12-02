@@ -38,12 +38,14 @@ prompt, collected materials and ZIP package.
 AI (summaries, the calculated grade, Ask Easel) runs on Claude Code on this computer,
 through the same helper the plan describes, and is **off until you turn it on**:
 
-1. Open "AI settings" (the link is in the Ask Easel box, or open
-   `chrome-extension://<this extension's id>/pages/ai.html`).
-2. It shows the one command that sets the helper up for this extension, with its id filled
-   in: `node scripts/install-ai-helper.js --id <id>`, run in the Easel folder. The helper
-   only answers the extensions it was set up for; the command keeps Easel Sync allowed too.
-3. Reload the page. When it says the helper found Claude Code, press "Turn AI on".
+1. Open "AI settings" (the link is at the foot of the dashboard and in the Ask Easel box).
+2. Press "Look for Claude Code". Chrome asks whether Easel may talk to a helper program
+   on this computer; Easel does not have that permission until you say yes.
+3. The page then shows the one command that sets the helper up for this extension, with
+   its id filled in: `node scripts/install-ai-helper.js --id <id>`, run in the Easel
+   folder. The helper only answers the extensions it was set up for; the command keeps
+   Easel Sync allowed too.
+4. Reload the page. When it says the helper found Claude Code, press "Turn AI on".
 
 From then on the dashboard asks Claude Code, on your own Claude plan, for the same things
 the current Easel asks it for. "Turn AI off" stops that at once. The page's "Try it"
@@ -53,6 +55,17 @@ Not yet: reading a class's modules and files for Ask Easel (it answers from assi
 grades, announcements and syllabi), and the log of what AI has used.
 
 Old Word files (`.doc`) and `.rtf` syllabi are not read; the class card says so.
+
+## Your data, and the store
+
+"Your data" at the foot of the dashboard lists what Easel keeps in this browser, exports
+it as a ZIP and erases it. "Privacy" is the privacy policy, the same page that is
+published for the store listing.
+
+`node store/package.js` (from the repository's folder) checks this folder and writes the
+ZIP that is uploaded to the Chrome Web Store, under the listing's name instead of "Easel
+(extension-only)". `../store/listing.md` goes through the developer dashboard field by
+field.
 
 ## For whoever works on it
 

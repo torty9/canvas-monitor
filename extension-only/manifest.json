@@ -3,6 +3,7 @@
   "name": "Easel (extension-only)",
   "version": "0.1.0",
   "description": "Easel without the local server, in progress: reads your Canvas with your normal login and keeps what it read in this browser. Read-only. Separate from Easel Sync and its dashboard; both can be installed at once.",
+  "minimum_chrome_version": "120",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
@@ -10,7 +11,9 @@
     "128": "icons/icon-128.png"
   },
   "permissions": [
-    "storage",
+    "storage"
+  ],
+  "optional_permissions": [
     "nativeMessaging"
   ],
   "host_permissions": [
@@ -30,5 +33,8 @@
       "32": "icons/icon-32.png"
     },
     "default_title": "Open Easel (extension-only)"
+  },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
   }
 }

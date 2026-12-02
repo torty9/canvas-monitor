@@ -103,13 +103,22 @@ async function assignmentMaterials(courseId, assignmentId) {
 // It runs on the student's own Claude account, and the helper decides what the CLI may do,
 // not this script. The extension itself sends nothing to anyone and keeps no key.
 
-// Is the helper registered with Chrome, and does it find Claude Code? Costs nothing.
+// Talking to a helper program is a permission Chrome asks the student for, on the AI settings
+// page, when they want AI; Easel does not have it from the start.
+//   allowed    the student has given it
+//   restart    given, but Chrome has not handed this running script the means yet: Easel has to
+//              be started again once (the settings page offers that)
+//   installed  the helper is registered with Chrome      claude  and it finds Claude Code
+// Asking costs nothing.
 async function helperStatus() {
+  const allowed = await chrome.permissions.contains({ permissions: ['nativeMessaging'] }).catch(() => false);
+  if (!allowed) return { allowed: false, installed: false, claude: false };
+  if (typeof chrome.runtime.sendNativeMessage !== 'function') return { allowed: true, restart: true, installed: false, claude: false };
   try {
     const answer = await chrome.runtime.sendNativeMessage(AI_HELPER, { id: 'status', cmd: 'status' });
-    return { installed: Boolean(answer && answer.ok), claude: Boolean(answer && answer.claude) };
+    return { allowed: true, installed: Boolean(answer && answer.ok), claude: Boolean(answer && answer.claude) };
   } catch {
-    return { installed: false, claude: false };
+    return { allowed: true, installed: false, claude: false };
   }
 }
 
@@ -141,7 +150,7 @@ async function aiStatus(extra = {}) {
 
 // Whether a question may go to Claude Code right now. Asking the helper starts it, so its
 // answer is trusted for a minute.
-let lastHelper = { at: 0, status: { installed: false, claude: false } };
+let lastHelper = { at: 0, status: { allowed: false, installed: false, claude: false } };
 async function aiReady() {
   if (!(await aiSwitch())) return false;
   if (Date.now() - lastHelper.at > 60000) lastHelper = { at: Date.now(), status: await helperStatus() };

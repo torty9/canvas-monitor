@@ -25,7 +25,13 @@ test('a separate extension: its own name and id, and nothing that reaches the cu
   assert.deepEqual(manifest.host_permissions, ['https://*.instructure.com/*', 'https://*.inscloudgate.net/*']);
   assert.ok(!hosts.some((h) => /localhost|127\.0\.0\.1|anthropic|claude/i.test(h)), hosts.join(' '));
   assert.equal(manifest.content_scripts, undefined);
-  assert.ok(!manifest.permissions.includes('alarms') && !manifest.permissions.includes('tabs'));
+  // At install it asks for storage and nothing else. Talking to the helper is asked for when the student wants AI.
+  assert.deepEqual([manifest.permissions, manifest.optional_permissions], [['storage'], ['nativeMessaging']]);
+  assert.equal(manifest.minimum_chrome_version, '120');
+  // Scripts only from the extension itself, nothing to embed or be embedded in; connections only over https
+  // (a school's Canvas can be on any domain, which the host permissions decide, not this line).
+  const csp = Object.fromEntries(manifest.content_security_policy.extension_pages.split('; ').map((d) => [d.split(' ')[0], d.split(' ').slice(1).join(' ')]));
+  assert.deepEqual([csp['default-src'], csp['script-src'], csp['object-src'], csp['base-uri'], csp['frame-ancestors'], csp['connect-src']], ["'self'", "'self'", "'none'", "'none'", "'none'", 'https:']);
   for (const file of shipped()) {
     const source = read(file);
     assert.doesNotMatch(source, /:4747|127\.0\.0\.1|com\.easel\.launcher/, file);
@@ -152,7 +158,9 @@ async function background(routes, { allowed = () => true } = {}) {
       connectNative: (name) => { const port = makePort({ name }); nativePorts.push(port); return port; },
       sendNativeMessage: async (name, message) => { native.push([name, message]); if (!chrome.helper) throw new Error('Specified native messaging host not found.'); return chrome.helper(message); } },
     action: { onClicked: { addListener: (fn) => onClicked.push(fn) } },
-    permissions: { contains: async (what) => allowed(what.origins[0]) },
+    // A site Chrome may read, or the permission to talk to a helper program (given, unless a test takes it away).
+    permissions: { contains: async (what) => (what.permissions ? what.permissions.every((p) => chrome.granted.includes(p)) : allowed(what.origins[0])) },
+    granted: ['nativeMessaging'],
     storage: { local },
     tabs: { query: async () => tabs.open, create: async (t) => tabs.created.push(t.url), update: async (id, t) => tabs.updated.push([id, t]) },
     windows: { update() {} },
@@ -323,14 +331,24 @@ test('only this extension\'s own pages may ask the background script for anythin
   // Its other pages may: the AI settings page asks about the helper.
   const settings = { id: 'easel-only', url: 'chrome-extension://easel-only/pages/ai.html' };
   const models = { summary: 'haiku', grades: 'sonnet', chat: 'sonnet' };
-  assert.deepEqual(await ext.send({ type: 'ai-status' }, settings), { claudeCode: { installed: false, claude: false }, on: false, models });
+  // Until the student has let Easel talk to a helper program at all, it does not even look for one.
+  ext.chrome.granted = [];
+  assert.deepEqual(await ext.send({ type: 'ai-status' }, settings), { claudeCode: { allowed: false, installed: false, claude: false }, on: false, models });
+  assert.deepEqual(ext.native, []);
+  // Allowed, but this running script has not been handed the means yet: it says so, and the page offers a restart.
+  ext.chrome.granted = ['nativeMessaging'];
+  const { sendNativeMessage } = ext.chrome.runtime;
+  delete ext.chrome.runtime.sendNativeMessage;
+  assert.deepEqual((await ext.send({ type: 'ai-status' }, settings)).claudeCode, { allowed: true, restart: true, installed: false, claude: false });
+  ext.chrome.runtime.sendNativeMessage = sendNativeMessage;
+  assert.deepEqual(await ext.send({ type: 'ai-status' }, settings), { claudeCode: { allowed: true, installed: false, claude: false }, on: false, models });
   assert.deepEqual((await ext.send({ type: 'ai-try' }, settings)).tried, { ok: false, error: 'The helper did not answer. Run the install command again, then reload this page.' });
 
   // The helper set up, and Claude Code found: one made-up announcement, when asked.
   ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 1, claude: true } : { ok: true, json: { 1: 'Exam 3 is Friday at 2 pm in WEL 2.224.' } });
   ext.native.length = 0;
   const answer = await ext.send({ type: 'ai-try' }, settings);
-  assert.deepEqual([answer.claudeCode, answer.tried], [{ installed: true, claude: true }, { ok: true, text: 'Exam 3 is Friday at 2 pm in WEL 2.224.' }]);
+  assert.deepEqual([answer.claudeCode, answer.tried], [{ allowed: true, installed: true, claude: true }, { ok: true, text: 'Exam 3 is Friday at 2 pm in WEL 2.224.' }]);
   // What the helper was asked: its name, the small model, the text as data. No flag, tool or path.
   const [name, sent] = ext.native[0];
   assert.equal(name, 'com.easel.ai');

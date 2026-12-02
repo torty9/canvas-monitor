@@ -35,10 +35,29 @@
   }
 
   function claudeCodeCard() {
-    const cc = status.claudeCode || { installed: false, claude: false };
+    const cc = status.claudeCode || { allowed: false, installed: false, claude: false };
     const tried = status.tried;
     const kids = [h('h1', {}, 'Claude Code on this computer')];
-    if (!cc.installed) {
+    if (!cc.allowed) {
+      kids.push(
+        h('p', {}, 'If you have Claude Code, Easel can use it for summaries and questions, on the Claude account you are already signed in to there. Many universities give students one. Nothing extra is billed by Easel.'),
+        h('p', {}, 'Easel reaches Claude Code through a small helper program on this computer. Chrome asks you first whether Easel may talk to such a program; until you say yes, Easel cannot even look for it.'),
+        h('form', { onsubmit: async (e) => {
+          e.preventDefault();
+          // Chrome only asks in answer to a click, which this is.
+          const granted = await chrome.permissions.request({ permissions: ['nativeMessaging'] }).catch(() => false);
+          if (granted) ask({ type: 'ai-status' }, 'allow');
+          else { status = { ...status, ok: false, error: 'Chrome did not allow it, so nothing was looked for. Press the button again to allow it.' }; render(); }
+        } },
+          h('button', { class: 'btn primary', type: 'submit', id: 'allow', disabled: Boolean(busy) }, 'Look for Claude Code')),
+        h('p', { id: 'cc-state' }, 'Easel has not looked for Claude Code on this computer.'));
+    } else if (cc.restart) {
+      kids.push(
+        h('p', { id: 'cc-state' }, 'Chrome has allowed it. Easel has to start again once before it can use it.'),
+        h('form', { onsubmit: (e) => { e.preventDefault(); chrome.runtime.reload(); } },
+          h('button', { class: 'btn primary', type: 'submit', id: 'restart' }, 'Restart Easel')),
+        h('p', {}, 'This closes Easel’s tabs. Open it again from the toolbar button; nothing you have is lost.'));
+    } else if (!cc.installed) {
       kids.push(
         h('p', {}, 'If you have Claude Code, Easel can use it for summaries and questions, on the Claude account you are already signed in to there. Many universities give students one. Nothing extra is billed by Easel.'),
         h('p', {}, 'A Chrome extension cannot start a program by itself, so this needs a small helper, set up once. The helper only answers the extensions it was set up for, so the command names this one. In the Easel folder, run:'),
