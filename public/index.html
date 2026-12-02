@@ -40,6 +40,9 @@
     --card-shadow: 0 0 0 .5px rgba(0, 0, 0, .05), 0 1px 2px rgba(0, 0, 0, .04), 0 6px 20px rgba(0, 0, 0, .04);
     --pop-shadow: 0 0 0 .5px rgba(0, 0, 0, .08), 0 14px 44px rgba(0, 0, 0, .2);
     --capsule-shadow: 0 0 0 .5px rgba(0, 0, 0, .08), 0 2px 6px rgba(0, 0, 0, .06), 0 10px 30px rgba(0, 0, 0, .12);
+    --toast: #1d1d1f;
+    --on-toast: #ffffff;
+    --toast-link: #6cb6ff;
     --thumb-shadow: 0 0 0 .5px rgba(0, 0, 0, .04), 0 1px 3px rgba(0, 0, 0, .12);
     --backdrop: rgba(0, 0, 0, .32);
     --r-s: 8px;
@@ -78,6 +81,9 @@
       --card-shadow: 0 0 0 .5px rgba(255, 255, 255, .08);
       --pop-shadow: 0 0 0 .5px rgba(255, 255, 255, .14), 0 14px 44px rgba(0, 0, 0, .6);
       --capsule-shadow: 0 0 0 .5px rgba(255, 255, 255, .16), 0 10px 30px rgba(0, 0, 0, .6);
+      --toast: #f5f5f7;
+      --on-toast: #1d1d1f;
+      --toast-link: #0066cc;
       --thumb-shadow: 0 1px 3px rgba(0, 0, 0, .3);
       --backdrop: rgba(0, 0, 0, .55);
     }
@@ -314,6 +320,52 @@
   details.more > summary { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 14px; font-weight: 500; padding: 6px 4px; border-radius: var(--r-s); margin-bottom: 8px; }
   details.more > summary:hover { color: var(--text); }
   details[open] > summary .chev { transform: rotate(90deg); }
+  /* ----- Marking done by hand: the circle, the same thing spelled out beside it, and a way back ----- */
+  .row .mark { color: var(--text-2); }
+  .row .mark:hover { color: var(--text); }
+  @media (max-width: 700px) { .row .mark { display: none; } }
+  .toast {
+    position: fixed; left: 50%; bottom: 28px; z-index: 60; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+    max-width: calc(100vw - 32px); padding: 8px 10px 8px 18px; border-radius: 999px; background: var(--toast); color: var(--on-toast);
+    font-size: 14px; box-shadow: var(--pop-shadow); animation: toast-in .3s var(--ease);
+  }
+  .toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 0; }
+  .toast button { flex: none; font: inherit; font-weight: 600; color: var(--toast-link); background: none; border: 0; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+  .toast button:hover { text-decoration: underline; }
+  @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+
+  /* ----- First time here: the welcome, then a walk around the page ----- */
+  .welcome { text-align: center; margin: 40px auto 8px; max-width: 640px; }
+  .welcome .glyph, .scrolled .welcome .glyph { width: 56px; height: 56px; border-radius: 16px; margin: 0 auto 18px; }
+  .welcome .glyph .ic { width: 30px; height: 30px; }
+  .welcome h2 { display: block; font-size: 34px; line-height: 1.12; letter-spacing: -.022em; }
+  .welcome .tag { font-size: 20px; color: var(--text-2); margin-top: 6px; }
+  .welcome .lede { font-size: 17px; color: var(--text-2); margin: 14px auto 0; max-width: 52ch; text-wrap: balance; }
+  .points { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 28px; text-align: left; }
+  .point { background: var(--surface); border-radius: var(--r-l); padding: 16px; box-shadow: var(--card-shadow); }
+  .point .orb { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--link); margin-bottom: 10px; }
+  .point .orb .ic { width: 16px; height: 16px; }
+  .point b { display: block; font-weight: 600; }
+  .point span { color: var(--text-2); font-size: 14px; }
+  .tour { position: fixed; inset: 0; z-index: 100; }
+  .tour-hole {
+    position: fixed; border-radius: 16px; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .5); pointer-events: none;
+    transition: top .35s var(--ease), left .35s var(--ease), width .35s var(--ease), height .35s var(--ease);
+  }
+  .tour-card {
+    position: fixed; width: min(360px, calc(100vw - 24px)); padding: 20px; background: var(--surface); color: var(--text);
+    border-radius: var(--r-xl); box-shadow: var(--pop-shadow); transition: top .35s var(--ease), left .35s var(--ease);
+  }
+  .tour-card h2 { display: block; font-size: 20px; }
+  .tour-card p { color: var(--text-2); font-size: 15px; margin-top: 6px; }
+  .tour-foot { display: flex; align-items: center; gap: 8px; margin-top: 18px; }
+  .tour-foot .count { color: var(--text-2); font-size: 13px; margin-right: auto; font-variant-numeric: tabular-nums; }
+  .tour-foot .btn { min-height: 34px; padding: 0 16px; }
+  footer .tagline { color: var(--text); font-weight: 600; margin-bottom: 4px; }
+  @media (max-width: 640px) {
+    .points { grid-template-columns: 1fr; }
+    .welcome h2 { font-size: 28px; }
+  }
   footer { color: var(--text-2); font-size: 13px; margin-top: 40px; text-align: center; max-width: 60ch; margin-inline: auto; }
 
   /* ----- Class cards ----- */
@@ -675,6 +727,8 @@ const ICONS = {
   refresh: ['M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8', 'M21 3v5h-5', 'M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16', 'M8 16H3v5'],
   chat: ['M7.9 20A9 9 0 1 0 4 16.1L2 22z'],
   sparkle: ['M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z', 'M20 3v4', 'M22 5h-4'],
+  easel: ['M12 14.2v7', 'M12 2 4.9 22', 'M12 2l7.1 20', 'M2.8 14.2h18.4'],
+  lock: ['M7 11V7a5 5 0 0 1 10 0v4', 'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z'],
   megaphone: ['m3 11 18-5v12L3 14v-3z', 'M11.6 16.8a3 3 0 1 1-5.8-1.6'],
 };
 function icon(name, cls) {
@@ -840,7 +894,7 @@ function row(i, course, now, opts = {}) {
       class: 'lead check' + (manual ? ' on' : ''), type: 'button', style: `--c:${course.color}`, 'aria-pressed': String(manual),
       title: manual ? 'Canvas still shows this as not submitted. Click to put it back on your list.' : 'Canvas is wrong? Mark it as done yourself.',
       'aria-label': `${manual ? 'Undo mark done' : 'Mark done'}: ${i.name}`,
-      onclick: () => setMark(i.id, !manual),
+      onclick: () => markDone(i, !manual),
     }, h('span', { class: 'tick' }, icon('check')));
   }
   const link = h(isEvent ? 'a' : 'button', isEvent
@@ -861,7 +915,11 @@ function row(i, course, now, opts = {}) {
     class: 'btn icon', type: 'button', title: 'Remove this item you added', 'aria-label': `Remove: ${i.name}`,
     onclick: () => { if (confirm(`Remove “${i.name}” from the dashboard?`)) post('/api/custom', { remove: i.id }); },
   }, icon('trash')));
-  return h('div', { class: 'row' + (done ? ' done' : '') + (opts.reason ? ' muted' : '') }, lead, link, removeButton);
+  // The same thing spelled out, for the mouse: a circle alone does not say what it does. The keyboard and screen readers have the circle.
+  const markButton = lead.tagName === 'BUTTON' && h('button', { class: 'btn small mark', type: 'button', tabindex: '-1', 'aria-hidden': 'true', onclick: () => markDone(i, !manual) }, manual ? 'Undo' : 'Mark done');
+  if (markButton && removeButton) removeButton.prepend(markButton);
+  const side = removeButton || (markButton && h('div', { class: 'side' }, markButton));
+  return h('div', { class: 'row' + (done ? ' done' : '') + (opts.reason ? ' muted' : '') }, lead, link, side);
 }
 
 function banner(kind, ...kids) {
@@ -991,6 +1049,8 @@ function render() {
     void app.offsetWidth; // restart the transition when views are switched quickly
     app.classList.add('enter');
   }
+  if (tour.open) placeTour();
+  else if (!store.get('cm.toured', false) && !document.querySelector('dialog[open]')) startTour();
 }
 
 function viewTodo(m) {
@@ -1111,7 +1171,8 @@ function viewTodo(m) {
     out.push(det);
   }
 
-  out.push(h('footer', {}, `Canvas is re-read every ${plural(data.pollMinutes, 'minute')} while this dashboard is open. Click an assignment for a quick summary of what to do, its Canvas link and its AI prompt. Click its circle to mark it done yourself.`));
+  out.push(h('footer', {}, h('div', { class: 'tagline' }, `Easel. ${SLOGAN}`), `Canvas is re-read every ${plural(data.pollMinutes, 'minute')} while this dashboard is open. Click an assignment for a quick summary of what to do, its Canvas link and its AI prompt. Click its circle, or Mark done, when you know it is finished. `,
+    h('button', { class: 'linkish', type: 'button', onclick: () => startTour() }, 'Take the tour')));
   return out;
 }
 
@@ -1484,6 +1545,142 @@ function openAdd(prefill = {}) {
   name.select();
 }
 
+// ----- Marking done by hand, with a way back -----
+let toastTimer = null;
+function toast(text, actionLabel, action) {
+  const old = document.querySelector('.toast');
+  if (old) old.remove();
+  clearTimeout(toastTimer);
+  const el = h('div', { class: 'toast', role: 'status', 'aria-live': 'polite' }, h('span', {}, text),
+    actionLabel ? h('button', { type: 'button', onclick: () => { el.remove(); action(); } }, actionLabel) : null);
+  document.body.append(el);
+  toastTimer = setTimeout(() => el.remove(), 6000);
+}
+async function markDone(i, done) {
+  const ok = await setMark(i.id, done);
+  if (ok) toast(done ? `Marked done: ${i.name}` : `Back on your list: ${i.name}`, done ? 'Undo' : null, () => markDone(i, false));
+  return ok;
+}
+
+// ----- First time here: what Easel is, then a short walk around the page -----
+const SLOGAN = 'The tool that holds up your Canvas.';
+function welcome() {
+  const point = (name, title, text) => h('div', { class: 'point' }, h('div', { class: 'orb' }, icon(name)), h('b', {}, title), h('span', {}, text));
+  return h('div', { class: 'welcome' },
+    h('span', { class: 'glyph', 'aria-hidden': 'true' }, icon('easel')),
+    h('h2', {}, 'Welcome to Easel'),
+    h('p', { class: 'tag' }, SLOGAN),
+    h('p', { class: 'lede' }, 'Canvas spreads your work over modules, calendars, announcements and gradebooks. Easel clears away the clutter and shows you what really needs to get done.'),
+    h('div', { class: 'points' },
+      point('check', 'Only what counts', 'Graded and extra-credit work from every class, by day. Optional and 0-point items stay out of the way.'),
+      point('calendar', 'The dates Canvas buries', 'Deadlines that only show up in a syllabus or an announcement are pointed out, and you can add your own.'),
+      point('lock', 'Read-only and yours', 'Easel reads Canvas with the login you already have. It never changes anything there, and what it reads is kept on this computer.')));
+}
+
+const TOUR_STEPS = [
+  { title: 'Welcome to Easel', text: `${SLOGAN} This page clears away the clutter of Canvas and shows what really needs to get done. A quick look at where things are:` },
+  { at: () => document.querySelector('#app section .list'), title: 'Only what counts',
+    text: 'Graded and extra-credit work from every class, sorted by day. Optional and 0-point items are kept out of the way under “Not shown above” at the bottom.' },
+  { at: () => { const b = document.querySelector('#app button.check'); return b && b.closest('.row'); }, title: 'Done already? Mark it',
+    text: 'If you know something is finished and Canvas has not caught up, click its circle or “Mark done”. It counts as done from then on, and one more click puts it back.' },
+  { at: () => { const b = document.querySelector('#app .row button.link'); return b && b.closest('.row'); }, title: 'Open an assignment',
+    text: 'Click one to see what it is, what it is worth, how to hand it in, and a link straight to it in Canvas.' },
+  { at: () => document.getElementById('tabs'), fixed: true, title: 'Classes and Updates',
+    text: 'Classes has your grade in each class and what you need on what is left to get an A. Updates picks out the announcements that mention deadlines.' },
+  { at: () => [document.getElementById('add'), document.getElementById('ask')], fixed: true, title: 'Add and ask',
+    text: 'Add item is for an exam or deadline Canvas does not list. Ask Easel answers questions about your classes. That is all: “Take the tour” at the foot of this page shows this again.' },
+];
+const tour = { open: false, steps: [], n: 0, ui: null };
+// The part of the page a step points at, in window coordinates, or null for a step that points at nothing.
+function tourBox(step) {
+  const got = step.at ? step.at() : null;
+  const boxes = (Array.isArray(got) ? got : [got]).filter((el) => el && el.isConnected && !el.hidden && el.getClientRects().length).map((el) => el.getBoundingClientRect());
+  if (!boxes.length) return null;
+  return { top: Math.min(...boxes.map((b) => b.top)), left: Math.min(...boxes.map((b) => b.left)), right: Math.max(...boxes.map((b) => b.right)), bottom: Math.max(...boxes.map((b) => b.bottom)) };
+}
+function placeTour() {
+  if (!tour.open || !tour.ui) return; // not drawn yet: the tour is still switching to the To Do tab
+  const { hole, card } = tour.ui;
+  const box = tourBox(tour.steps[tour.n]);
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const cw = card.offsetWidth, ch = card.offsetHeight;
+  let spot = { top: vh / 2, left: vw / 2, width: 0, height: 0 };
+  let at = { top: (vh - ch) / 2, left: (vw - cw) / 2 };
+  if (box) {
+    const top = Math.max(8, box.top - 6), left = Math.max(8, box.left - 6);
+    spot = { top, left, width: Math.min(vw - 8 - left, box.right - box.left + 12), height: Math.min(vh * 0.5, box.bottom - box.top + 12) };
+    // Under what it points at when there is room, otherwise above it.
+    let cardTop = spot.top + spot.height + 14;
+    if (cardTop + ch > vh - 12) cardTop = spot.top - ch - 14;
+    if (cardTop < 12) cardTop = vh - ch - 12;
+    at = { top: cardTop, left: Math.min(Math.max(12, spot.left), vw - cw - 12) };
+  }
+  hole.style.cssText = `top:${spot.top}px;left:${spot.left}px;width:${spot.width}px;height:${spot.height}px`;
+  card.style.top = `${at.top}px`;
+  card.style.left = `${at.left}px`;
+}
+function showTourStep(n) {
+  const { ui, steps } = tour;
+  tour.n = n;
+  const step = steps[n];
+  ui.title.textContent = step.title;
+  ui.text.textContent = step.text;
+  ui.count.textContent = `${n + 1} of ${steps.length}`;
+  ui.back.hidden = n === 0;
+  ui.next.textContent = n === steps.length - 1 ? 'Done' : n === 0 ? 'Show me' : 'Next';
+  const box = step.fixed ? null : tourBox(step);
+  if (box && (box.top < 90 || box.bottom > window.innerHeight - 240)) window.scrollTo(0, Math.max(0, window.scrollY + box.top - 150));
+  placeTour();
+  // Once more when the top bar has finished changing shape.
+  setTimeout(placeTour, 80);
+  setTimeout(placeTour, 600);
+  ui.next.focus();
+}
+function endTour() {
+  if (!tour.open) return;
+  tour.open = false;
+  store.set('cm.toured', true);
+  window.removeEventListener('scroll', placeTour);
+  window.removeEventListener('resize', placeTour);
+  tour.ui.root.remove();
+  tour.ui = null;
+  document.getElementById('tab-todo').focus();
+}
+function startTour() {
+  if (tour.open || !data || data.needsSetup) return;
+  tour.open = true;
+  if (view !== 'todo') setView('todo');
+  window.scrollTo(0, 0);
+  // A step whose subject is not on the page (nothing to mark done, say) is left out.
+  tour.steps = TOUR_STEPS.filter((s) => !s.at || tourBox(s));
+  const ui = {};
+  ui.title = h('h2', { id: 'tour-title' });
+  ui.text = h('p', { id: 'tour-text' });
+  ui.count = h('span', { class: 'count' });
+  ui.skip = h('button', { class: 'linkish', type: 'button', onclick: endTour }, 'Skip');
+  ui.back = h('button', { class: 'btn', type: 'button', onclick: () => showTourStep(tour.n - 1) }, 'Back');
+  ui.next = h('button', { class: 'btn primary', type: 'button', onclick: () => (tour.n === tour.steps.length - 1 ? endTour() : showTourStep(tour.n + 1)) }, 'Next');
+  ui.hole = h('div', { class: 'tour-hole', 'aria-hidden': 'true' });
+  ui.card = h('div', { class: 'tour-card' }, ui.title, ui.text, h('div', { class: 'tour-foot' }, ui.count, ui.skip, ui.back, ui.next));
+  ui.root = h('div', { class: 'tour', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tour-title', 'aria-describedby': 'tour-text',
+    onkeydown: (e) => {
+      if (e.key === 'Escape') return endTour();
+      if (e.key === 'ArrowRight' && tour.n < tour.steps.length - 1) return showTourStep(tour.n + 1);
+      if (e.key === 'ArrowLeft' && tour.n > 0) return showTourStep(tour.n - 1);
+      if (e.key !== 'Tab') return;
+      // The keyboard stays with the card while it is up.
+      const stops = [ui.skip, ui.back, ui.next].filter((b) => !b.hidden);
+      const here = stops.indexOf(document.activeElement);
+      e.preventDefault();
+      stops[(here + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
+    } }, ui.hole, ui.card);
+  tour.ui = ui;
+  document.body.append(ui.root);
+  window.addEventListener('scroll', placeTour, { passive: true });
+  window.addEventListener('resize', placeTour);
+  showTourStep(0);
+}
+
 function setupCard(title) {
   const here = extensionHere();
   return h('div', { class: 'setup' },
@@ -1500,7 +1697,7 @@ function setupCard(title) {
 }
 
 function renderSetup(app) {
-  app.replaceChildren(setupCard('Connect Chrome to this dashboard'));
+  app.replaceChildren(welcome(), setupCard('Connect Chrome to this dashboard'));
 }
 
 // ----- Ask Easel: questions answered by the Claude CLI on this computer, from the data on this page -----

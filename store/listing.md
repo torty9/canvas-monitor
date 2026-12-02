@@ -43,7 +43,7 @@ assistant's included, read or click on Web Store pages. Everything below is read
 | Field | What to enter |
 |---|---|
 | Title | From the manifest: `name` in `listing.json` |
-| Summary | From the manifest: `summary` in `listing.json` (126 characters; 132 allowed) |
+| Summary | From the manifest: `summary` in `listing.json` (129 characters; 132 allowed) |
 | Description | `description` in `listing.json`; the packaging script also writes it as plain text to `store/build/description.txt`, ready to paste |
 | Category | Education |
 | Language | English |

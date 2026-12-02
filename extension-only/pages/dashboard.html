@@ -40,6 +40,9 @@
     --card-shadow: 0 0 0 .5px rgba(0, 0, 0, .05), 0 1px 2px rgba(0, 0, 0, .04), 0 6px 20px rgba(0, 0, 0, .04);
     --pop-shadow: 0 0 0 .5px rgba(0, 0, 0, .08), 0 14px 44px rgba(0, 0, 0, .2);
     --capsule-shadow: 0 0 0 .5px rgba(0, 0, 0, .08), 0 2px 6px rgba(0, 0, 0, .06), 0 10px 30px rgba(0, 0, 0, .12);
+    --toast: #1d1d1f;
+    --on-toast: #ffffff;
+    --toast-link: #6cb6ff;
     --thumb-shadow: 0 0 0 .5px rgba(0, 0, 0, .04), 0 1px 3px rgba(0, 0, 0, .12);
     --backdrop: rgba(0, 0, 0, .32);
     --r-s: 8px;
@@ -78,6 +81,9 @@
       --card-shadow: 0 0 0 .5px rgba(255, 255, 255, .08);
       --pop-shadow: 0 0 0 .5px rgba(255, 255, 255, .14), 0 14px 44px rgba(0, 0, 0, .6);
       --capsule-shadow: 0 0 0 .5px rgba(255, 255, 255, .16), 0 10px 30px rgba(0, 0, 0, .6);
+      --toast: #f5f5f7;
+      --on-toast: #1d1d1f;
+      --toast-link: #0066cc;
       --thumb-shadow: 0 1px 3px rgba(0, 0, 0, .3);
       --backdrop: rgba(0, 0, 0, .55);
     }
@@ -314,6 +320,52 @@
   details.more > summary { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 14px; font-weight: 500; padding: 6px 4px; border-radius: var(--r-s); margin-bottom: 8px; }
   details.more > summary:hover { color: var(--text); }
   details[open] > summary .chev { transform: rotate(90deg); }
+  /* ----- Marking done by hand: the circle, the same thing spelled out beside it, and a way back ----- */
+  .row .mark { color: var(--text-2); }
+  .row .mark:hover { color: var(--text); }
+  @media (max-width: 700px) { .row .mark { display: none; } }
+  .toast {
+    position: fixed; left: 50%; bottom: 28px; z-index: 60; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+    max-width: calc(100vw - 32px); padding: 8px 10px 8px 18px; border-radius: 999px; background: var(--toast); color: var(--on-toast);
+    font-size: 14px; box-shadow: var(--pop-shadow); animation: toast-in .3s var(--ease);
+  }
+  .toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 0; }
+  .toast button { flex: none; font: inherit; font-weight: 600; color: var(--toast-link); background: none; border: 0; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+  .toast button:hover { text-decoration: underline; }
+  @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+
+  /* ----- First time here: the welcome, then a walk around the page ----- */
+  .welcome { text-align: center; margin: 40px auto 8px; max-width: 640px; }
+  .welcome .glyph, .scrolled .welcome .glyph { width: 56px; height: 56px; border-radius: 16px; margin: 0 auto 18px; }
+  .welcome .glyph .ic { width: 30px; height: 30px; }
+  .welcome h2 { display: block; font-size: 34px; line-height: 1.12; letter-spacing: -.022em; }
+  .welcome .tag { font-size: 20px; color: var(--text-2); margin-top: 6px; }
+  .welcome .lede { font-size: 17px; color: var(--text-2); margin: 14px auto 0; max-width: 52ch; text-wrap: balance; }
+  .points { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 28px; text-align: left; }
+  .point { background: var(--surface); border-radius: var(--r-l); padding: 16px; box-shadow: var(--card-shadow); }
+  .point .orb { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--link); margin-bottom: 10px; }
+  .point .orb .ic { width: 16px; height: 16px; }
+  .point b { display: block; font-weight: 600; }
+  .point span { color: var(--text-2); font-size: 14px; }
+  .tour { position: fixed; inset: 0; z-index: 100; }
+  .tour-hole {
+    position: fixed; border-radius: 16px; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .5); pointer-events: none;
+    transition: top .35s var(--ease), left .35s var(--ease), width .35s var(--ease), height .35s var(--ease);
+  }
+  .tour-card {
+    position: fixed; width: min(360px, calc(100vw - 24px)); padding: 20px; background: var(--surface); color: var(--text);
+    border-radius: var(--r-xl); box-shadow: var(--pop-shadow); transition: top .35s var(--ease), left .35s var(--ease);
+  }
+  .tour-card h2 { display: block; font-size: 20px; }
+  .tour-card p { color: var(--text-2); font-size: 15px; margin-top: 6px; }
+  .tour-foot { display: flex; align-items: center; gap: 8px; margin-top: 18px; }
+  .tour-foot .count { color: var(--text-2); font-size: 13px; margin-right: auto; font-variant-numeric: tabular-nums; }
+  .tour-foot .btn { min-height: 34px; padding: 0 16px; }
+  footer .tagline { color: var(--text); font-weight: 600; margin-bottom: 4px; }
+  @media (max-width: 640px) {
+    .points { grid-template-columns: 1fr; }
+    .welcome h2 { font-size: 28px; }
+  }
   footer { color: var(--text-2); font-size: 13px; margin-top: 40px; text-align: center; max-width: 60ch; margin-inline: auto; }
   .about { display: flex; gap: 18px; justify-content: center; margin: 28px 0 8px; font-size: 13px; }
   .about a { color: var(--text-2); }

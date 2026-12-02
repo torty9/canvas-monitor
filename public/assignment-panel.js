@@ -130,6 +130,17 @@ async function openAssignment(item, course) {
       status, warnings, h('h3', {}, 'Files and other materials'), materials,
       h('h3', {}, 'Your prompt'), prompt));
 
+  // Marking done by hand, offered where Canvas itself still says "not done".
+  const markBtn = canvasDone(item) ? null : h('button', { class: 'btn', type: 'button', onclick: async () => {
+    markBtn.disabled = true;
+    await markDone(item, !isManual(item));
+    markBtn.disabled = false;
+    showMark();
+    showFacts();
+  } });
+  const showMark = () => { if (markBtn) markBtn.replaceChildren(...(isManual(item) ? ['Undo mark as done'] : [icon('check'), 'Mark as done'])); };
+  showMark();
+
   const meta = [h('span', { class: 'cdot', style: `--c:${course.color};display:inline-block;margin-right:7px` }), h('span', { class: 'code' }, course.code)];
   if (item.kind === 'extra') meta.push(' · Extra credit');
   const dialog = h('dialog', { class: 'sheet', 'aria-labelledby': titleId },
@@ -139,7 +150,7 @@ async function openAssignment(item, course) {
     h('div', { class: 'sheet-body' },
       facts, more,
       h('h3', {}, 'What you need to do'), todo,
-      h('div', { class: 'sheet-actions' }, h('a', { class: 'btn primary', href: item.url, target: '_blank', rel: 'noopener' }, 'Open in Canvas', icon('out'))),
+      h('div', { class: 'sheet-actions' }, h('a', { class: 'btn primary', href: item.url, target: '_blank', rel: 'noopener' }, 'Open in Canvas', icon('out')), markBtn),
       promptBox));
   dialog.addEventListener('close', () => {
     dialog.remove();

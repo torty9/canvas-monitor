@@ -74,6 +74,8 @@ const ICONS = {
   refresh: ['M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8', 'M21 3v5h-5', 'M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16', 'M8 16H3v5'],
   chat: ['M7.9 20A9 9 0 1 0 4 16.1L2 22z'],
   sparkle: ['M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z', 'M20 3v4', 'M22 5h-4'],
+  easel: ['M12 14.2v7', 'M12 2 4.9 22', 'M12 2l7.1 20', 'M2.8 14.2h18.4'],
+  lock: ['M7 11V7a5 5 0 0 1 10 0v4', 'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z'],
   megaphone: ['m3 11 18-5v12L3 14v-3z', 'M11.6 16.8a3 3 0 1 1-5.8-1.6'],
 };
 function icon(name, cls) {
@@ -239,7 +241,7 @@ function row(i, course, now, opts = {}) {
       class: 'lead check' + (manual ? ' on' : ''), type: 'button', style: `--c:${course.color}`, 'aria-pressed': String(manual),
       title: manual ? 'Canvas still shows this as not submitted. Click to put it back on your list.' : 'Canvas is wrong? Mark it as done yourself.',
       'aria-label': `${manual ? 'Undo mark done' : 'Mark done'}: ${i.name}`,
-      onclick: () => setMark(i.id, !manual),
+      onclick: () => markDone(i, !manual),
     }, h('span', { class: 'tick' }, icon('check')));
   }
   const link = h(isEvent ? 'a' : 'button', isEvent
@@ -260,7 +262,11 @@ function row(i, course, now, opts = {}) {
     class: 'btn icon', type: 'button', title: 'Remove this item you added', 'aria-label': `Remove: ${i.name}`,
     onclick: () => { if (confirm(`Remove “${i.name}” from the dashboard?`)) post('/api/custom', { remove: i.id }); },
   }, icon('trash')));
-  return h('div', { class: 'row' + (done ? ' done' : '') + (opts.reason ? ' muted' : '') }, lead, link, removeButton);
+  // The same thing spelled out, for the mouse: a circle alone does not say what it does. The keyboard and screen readers have the circle.
+  const markButton = lead.tagName === 'BUTTON' && h('button', { class: 'btn small mark', type: 'button', tabindex: '-1', 'aria-hidden': 'true', onclick: () => markDone(i, !manual) }, manual ? 'Undo' : 'Mark done');
+  if (markButton && removeButton) removeButton.prepend(markButton);
+  const side = removeButton || (markButton && h('div', { class: 'side' }, markButton));
+  return h('div', { class: 'row' + (done ? ' done' : '') + (opts.reason ? ' muted' : '') }, lead, link, side);
 }
 
 function banner(kind, ...kids) {
@@ -386,6 +392,8 @@ function render() {
     void app.offsetWidth; // restart the transition when views are switched quickly
     app.classList.add('enter');
   }
+  if (tour.open) placeTour();
+  else if (!store.get('cm.toured', false) && !document.querySelector('dialog[open]')) startTour();
 }
 
 function viewTodo(m) {
@@ -506,7 +514,8 @@ function viewTodo(m) {
     out.push(det);
   }
 
-  out.push(h('footer', {}, `Canvas is read when you open this page and when you press Refresh. Click an assignment for a quick summary of what to do, its Canvas link and its AI prompt. Click its circle to mark it done yourself.`));
+  out.push(h('footer', {}, h('div', { class: 'tagline' }, `Easel. ${SLOGAN}`), `Canvas is read when you open this page and when you press Refresh. Click an assignment for a quick summary of what to do, its Canvas link and its AI prompt. Click its circle, or Mark done, when you know it is finished. `,
+    h('button', { class: 'linkish', type: 'button', onclick: () => startTour() }, 'Take the tour')));
   return out;
 }
 
@@ -903,6 +912,142 @@ async function connectCanvas(input, say) {
   load(true);
 }
 
+// ----- Marking done by hand, with a way back -----
+let toastTimer = null;
+function toast(text, actionLabel, action) {
+  const old = document.querySelector('.toast');
+  if (old) old.remove();
+  clearTimeout(toastTimer);
+  const el = h('div', { class: 'toast', role: 'status', 'aria-live': 'polite' }, h('span', {}, text),
+    actionLabel ? h('button', { type: 'button', onclick: () => { el.remove(); action(); } }, actionLabel) : null);
+  document.body.append(el);
+  toastTimer = setTimeout(() => el.remove(), 6000);
+}
+async function markDone(i, done) {
+  const ok = await setMark(i.id, done);
+  if (ok) toast(done ? `Marked done: ${i.name}` : `Back on your list: ${i.name}`, done ? 'Undo' : null, () => markDone(i, false));
+  return ok;
+}
+
+// ----- First time here: what Easel is, then a short walk around the page -----
+const SLOGAN = 'The tool that holds up your Canvas.';
+function welcome() {
+  const point = (name, title, text) => h('div', { class: 'point' }, h('div', { class: 'orb' }, icon(name)), h('b', {}, title), h('span', {}, text));
+  return h('div', { class: 'welcome' },
+    h('span', { class: 'glyph', 'aria-hidden': 'true' }, icon('easel')),
+    h('h2', {}, 'Welcome to Easel'),
+    h('p', { class: 'tag' }, SLOGAN),
+    h('p', { class: 'lede' }, 'Canvas spreads your work over modules, calendars, announcements and gradebooks. Easel clears away the clutter and shows you what really needs to get done.'),
+    h('div', { class: 'points' },
+      point('check', 'Only what counts', 'Graded and extra-credit work from every class, by day. Optional and 0-point items stay out of the way.'),
+      point('calendar', 'The dates Canvas buries', 'Deadlines that only show up in a syllabus or an announcement are pointed out, and you can add your own.'),
+      point('lock', 'Read-only and yours', 'Easel reads Canvas with the login you already have. It never changes anything there, and what it reads is kept on this computer.')));
+}
+
+const TOUR_STEPS = [
+  { title: 'Welcome to Easel', text: `${SLOGAN} This page clears away the clutter of Canvas and shows what really needs to get done. A quick look at where things are:` },
+  { at: () => document.querySelector('#app section .list'), title: 'Only what counts',
+    text: 'Graded and extra-credit work from every class, sorted by day. Optional and 0-point items are kept out of the way under “Not shown above” at the bottom.' },
+  { at: () => { const b = document.querySelector('#app button.check'); return b && b.closest('.row'); }, title: 'Done already? Mark it',
+    text: 'If you know something is finished and Canvas has not caught up, click its circle or “Mark done”. It counts as done from then on, and one more click puts it back.' },
+  { at: () => { const b = document.querySelector('#app .row button.link'); return b && b.closest('.row'); }, title: 'Open an assignment',
+    text: 'Click one to see what it is, what it is worth, how to hand it in, and a link straight to it in Canvas.' },
+  { at: () => document.getElementById('tabs'), fixed: true, title: 'Classes and Updates',
+    text: 'Classes has your grade in each class and what you need on what is left to get an A. Updates picks out the announcements that mention deadlines.' },
+  { at: () => [document.getElementById('add'), document.getElementById('ask')], fixed: true, title: 'Add and ask',
+    text: 'Add item is for an exam or deadline Canvas does not list. Ask Easel answers questions about your classes. That is all: “Take the tour” at the foot of this page shows this again.' },
+];
+const tour = { open: false, steps: [], n: 0, ui: null };
+// The part of the page a step points at, in window coordinates, or null for a step that points at nothing.
+function tourBox(step) {
+  const got = step.at ? step.at() : null;
+  const boxes = (Array.isArray(got) ? got : [got]).filter((el) => el && el.isConnected && !el.hidden && el.getClientRects().length).map((el) => el.getBoundingClientRect());
+  if (!boxes.length) return null;
+  return { top: Math.min(...boxes.map((b) => b.top)), left: Math.min(...boxes.map((b) => b.left)), right: Math.max(...boxes.map((b) => b.right)), bottom: Math.max(...boxes.map((b) => b.bottom)) };
+}
+function placeTour() {
+  if (!tour.open || !tour.ui) return; // not drawn yet: the tour is still switching to the To Do tab
+  const { hole, card } = tour.ui;
+  const box = tourBox(tour.steps[tour.n]);
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const cw = card.offsetWidth, ch = card.offsetHeight;
+  let spot = { top: vh / 2, left: vw / 2, width: 0, height: 0 };
+  let at = { top: (vh - ch) / 2, left: (vw - cw) / 2 };
+  if (box) {
+    const top = Math.max(8, box.top - 6), left = Math.max(8, box.left - 6);
+    spot = { top, left, width: Math.min(vw - 8 - left, box.right - box.left + 12), height: Math.min(vh * 0.5, box.bottom - box.top + 12) };
+    // Under what it points at when there is room, otherwise above it.
+    let cardTop = spot.top + spot.height + 14;
+    if (cardTop + ch > vh - 12) cardTop = spot.top - ch - 14;
+    if (cardTop < 12) cardTop = vh - ch - 12;
+    at = { top: cardTop, left: Math.min(Math.max(12, spot.left), vw - cw - 12) };
+  }
+  hole.style.cssText = `top:${spot.top}px;left:${spot.left}px;width:${spot.width}px;height:${spot.height}px`;
+  card.style.top = `${at.top}px`;
+  card.style.left = `${at.left}px`;
+}
+function showTourStep(n) {
+  const { ui, steps } = tour;
+  tour.n = n;
+  const step = steps[n];
+  ui.title.textContent = step.title;
+  ui.text.textContent = step.text;
+  ui.count.textContent = `${n + 1} of ${steps.length}`;
+  ui.back.hidden = n === 0;
+  ui.next.textContent = n === steps.length - 1 ? 'Done' : n === 0 ? 'Show me' : 'Next';
+  const box = step.fixed ? null : tourBox(step);
+  if (box && (box.top < 90 || box.bottom > window.innerHeight - 240)) window.scrollTo(0, Math.max(0, window.scrollY + box.top - 150));
+  placeTour();
+  // Once more when the top bar has finished changing shape.
+  setTimeout(placeTour, 80);
+  setTimeout(placeTour, 600);
+  ui.next.focus();
+}
+function endTour() {
+  if (!tour.open) return;
+  tour.open = false;
+  store.set('cm.toured', true);
+  window.removeEventListener('scroll', placeTour);
+  window.removeEventListener('resize', placeTour);
+  tour.ui.root.remove();
+  tour.ui = null;
+  document.getElementById('tab-todo').focus();
+}
+function startTour() {
+  if (tour.open || !data || data.needsSetup) return;
+  tour.open = true;
+  if (view !== 'todo') setView('todo');
+  window.scrollTo(0, 0);
+  // A step whose subject is not on the page (nothing to mark done, say) is left out.
+  tour.steps = TOUR_STEPS.filter((s) => !s.at || tourBox(s));
+  const ui = {};
+  ui.title = h('h2', { id: 'tour-title' });
+  ui.text = h('p', { id: 'tour-text' });
+  ui.count = h('span', { class: 'count' });
+  ui.skip = h('button', { class: 'linkish', type: 'button', onclick: endTour }, 'Skip');
+  ui.back = h('button', { class: 'btn', type: 'button', onclick: () => showTourStep(tour.n - 1) }, 'Back');
+  ui.next = h('button', { class: 'btn primary', type: 'button', onclick: () => (tour.n === tour.steps.length - 1 ? endTour() : showTourStep(tour.n + 1)) }, 'Next');
+  ui.hole = h('div', { class: 'tour-hole', 'aria-hidden': 'true' });
+  ui.card = h('div', { class: 'tour-card' }, ui.title, ui.text, h('div', { class: 'tour-foot' }, ui.count, ui.skip, ui.back, ui.next));
+  ui.root = h('div', { class: 'tour', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tour-title', 'aria-describedby': 'tour-text',
+    onkeydown: (e) => {
+      if (e.key === 'Escape') return endTour();
+      if (e.key === 'ArrowRight' && tour.n < tour.steps.length - 1) return showTourStep(tour.n + 1);
+      if (e.key === 'ArrowLeft' && tour.n > 0) return showTourStep(tour.n - 1);
+      if (e.key !== 'Tab') return;
+      // The keyboard stays with the card while it is up.
+      const stops = [ui.skip, ui.back, ui.next].filter((b) => !b.hidden);
+      const here = stops.indexOf(document.activeElement);
+      e.preventDefault();
+      stops[(here + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
+    } }, ui.hole, ui.card);
+  tour.ui = ui;
+  document.body.append(ui.root);
+  window.addEventListener('scroll', placeTour, { passive: true });
+  window.addEventListener('resize', placeTour);
+  showTourStep(0);
+}
+
 function setupCard(title) {
   const input = h('input', { id: 'setup-canvas', name: 'canvas', type: 'text', inputmode: 'url', placeholder: 'https://school.instructure.com', autocomplete: 'off', spellcheck: 'false', required: true, 'aria-describedby': 'setup-help' });
   const note = h('div', { class: 'form-error', role: 'alert', hidden: true });
@@ -951,7 +1096,7 @@ function renderSetup(app) {
   }
   // Drawn once and then left alone, so a refresh of the page's data does not wipe what is being typed.
   if (app.querySelector('#setup')) return;
-  app.replaceChildren(setupCard('Connect Easel to your Canvas'));
+  app.replaceChildren(welcome(), setupCard('Connect Easel to your Canvas'));
   app.querySelector('#setup-canvas').focus();
 }
 

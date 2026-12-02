@@ -2,12 +2,17 @@
 
 <img src="extension/icons/easel.svg" width="64" height="64" alt="Easel icon">
 
-Easel holds up your Canvas: a local dashboard of what is coming up in Canvas that is graded or extra credit.
+**The tool that holds up your Canvas.** Canvas spreads your coursework over modules, calendars,
+announcements and gradebooks. Easel clears away the clutter and shows what really needs to get
+done: a local dashboard of what is coming up that is graded or extra credit.
 Optional and 0-point items are filtered out (listed at the bottom of the To Do tab under "Not shown above" with the reason).
 
-The dashboard has three tabs: **To Do** (what is due, by day; click the circle on a row to mark it done yourself),
+The dashboard has three tabs: **To Do** (what is due, by day; when you know something is finished, click its circle or **Mark done**, on the row or inside the assignment, and Undo if you change your mind),
 **Classes** (the grade in Canvas next to the one Easel calculates from the syllabus, and the syllabus log) and **Updates** (announcements that mention
 dates, each with a short summary, and the activity log). It follows the light or dark setting of your Mac.
+
+The first time you open it, Easel says what it is and walks you around the page in six short
+steps. "Take the tour" at the foot of the To Do tab shows them again.
 
 Easel is an independent project, not affiliated with or endorsed by Instructure. Canvas is a
 trademark of Instructure, Inc.

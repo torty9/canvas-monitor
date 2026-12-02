@@ -2,7 +2,7 @@
   "name": "easel",
   "version": "1.0.0",
   "private": true,
-  "description": "Local dashboard of upcoming graded and extra-credit Canvas assignments",
+  "description": "Easel, the tool that holds up your Canvas: clears away the clutter and shows what really needs to get done",
   "scripts": {
     "test": "node --test",
     "setup": "node scripts/setup.js",
