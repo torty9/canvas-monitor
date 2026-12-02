@@ -9,9 +9,12 @@ cannot drift apart). Nothing here has been submitted; that step is yours.
 1. `node store/package.js` writes `store/build/easel-<version>.zip` and
    `store/build/privacy-policy.html`. It refuses if anything in the package would get the
    upload rejected.
-2. Publish `privacy-policy.html` at a public address, and keep the address. The simplest
-   place is the repository's own site (GitHub Pages); any page you control works. It is
-   the same page that ships inside the extension, so the two cannot disagree.
+2. The privacy policy is published at
+   <https://torty9.github.io/canvas-monitor/privacy.html> (since 2026-12-01). It is the
+   same page that ships inside the extension. It lives on the repository's `gh-pages`
+   branch, which holds that page and a one-line front page and nothing else; GitHub Pages
+   serves that branch. If the policy changes, see "When the privacy policy changes" at
+   the end.
 3. Search the store for "Easel" once more. If the name is taken in a way that would
    confuse, change `name` in `listing.json` and run the script again.
 
@@ -86,7 +89,7 @@ With the optional AI feature turned on by the student, it hands course text to C
 Code, a program on the student's own computer, which sends it to Anthropic under the
 student's own account. The description and the privacy policy both say so.
 
-**Privacy policy URL**: the address where you published `privacy-policy.html`.
+**Privacy policy URL**: `https://torty9.github.io/canvas-monitor/privacy.html`
 
 ## Distribution tab
 
@@ -113,6 +116,14 @@ Free. All regions, unless you want to limit it. Visibility as decided above.
   `node scripts/install-ai-helper.js --id <the store's id>`.
 - If you want an unpacked development copy with the same id as the published one, the
   developer dashboard shows the public key to put into a development-only manifest.
+
+## When the privacy policy changes
+
+Change `extension-only/pages/privacy.html` (and the date in it), build a new package, and
+put the same file on the `gh-pages` branch as `privacy.html`. From a checkout of that
+branch (`git worktree add ../easel-pages gh-pages` makes one without disturbing this one):
+copy the file over `privacy.html`, commit, and push `gh-pages`. The page updates a minute
+or so later. The address stays the same, so the listing needs no change.
 
 ## What has and has not been checked
 
