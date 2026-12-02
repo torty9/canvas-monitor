@@ -4,7 +4,7 @@ importScripts('assignment.js', 'materials.js');
 
 const DASHBOARD = 'http://localhost:4747';
 const PERIOD_MINUTES = 5;
-const LAUNCHER = 'com.easel.launcher'; // registered by `npm run install-launcher`
+const LAUNCHER = 'com.easel.launcher'; // the helper, registered with Chrome by `npm run setup`
 
 // With `linkBase`, links are kept as "label (address)" so instructions can still point at a file or page.
 function htmlToText(html, linkBase) {
@@ -332,26 +332,30 @@ async function mayRead(canvas) {
 
 // Why nothing can be read yet, as the error a sync reports; null when Canvas can be read.
 async function notReadable(canvas) {
-  if (!canvas) return { error: 'no_address', message: 'Easel did not say which Canvas to read. Restart Easel.' };
+  if (!canvas) return { error: 'no_address', message: "Easel didn't say which Canvas to read. Restart Easel." };
   if (await mayRead(canvas)) return null;
-  return { error: 'no_access', message: `Chrome has not allowed Easel Sync to read ${new URL(canvas).host} yet. Click the Easel Sync button in Chrome's toolbar to allow it.` };
+  return { error: 'no_access', message: `Chrome hasn't allowed Easel to read ${new URL(canvas).host} yet. Click Easel's button in Chrome's toolbar to allow it.` };
 }
 
-// Starts the dashboard server through the launcher if it is not already running.
+// Starts the dashboard server through the helper if it is not already running. When that fails,
+// `reason` is the code offline.html turns into the fix: 'helper' (not registered with Chrome, or
+// registered for a folder or a Node that has moved since), 'start' (the server did not come up) or
+// 'canvas' (no Canvas link yet). The helper answers before the server has read .env, so today a
+// missing link arrives here as 'start'; 'canvas' is passed on for a helper that can tell.
 async function ensureServer() {
   if (await ping()) return { ok: true };
   let answer;
   try {
     answer = await chrome.runtime.sendNativeMessage(LAUNCHER, { cmd: 'start' });
-  } catch (err) {
-    return { ok: false, error: `The launcher is not set up (${(err && err.message) || 'no answer'}).` };
+  } catch {
+    return { ok: false, reason: 'helper' };
   }
-  if (!answer || !answer.ok) return { ok: false, error: (answer && answer.error) || 'The launcher could not start Easel.' };
+  if (!answer || !answer.ok) return { ok: false, reason: answer && answer.reason === 'canvas' ? 'canvas' : 'start' };
   for (let i = 0; i < 40; i++) {
     if (await ping()) return { ok: true };
     await sleep(250);
   }
-  return { ok: false, error: 'Easel did not come up. See data/server.log in the project folder.' };
+  return { ok: false, reason: 'start' };
 }
 
 let inFlight = null;
@@ -414,7 +418,7 @@ function sync() {
     chrome.action.setBadgeBackgroundColor({ color: '#c0392b' });
     chrome.action.setBadgeText({ text: result.ok ? '' : '!' });
     chrome.action.setTitle({
-      title: result.ok ? 'Easel is on and synced. Click to open the dashboard.' : `Easel: ${result.error}`,
+      title: result.ok ? 'Easel is on and up to date. Click to open the dashboard.' : `Easel: ${result.error}`,
     });
     return result;
   })().finally(() => {
@@ -486,39 +490,53 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(packet), signal: AbortSignal.timeout(20000),
         });
         const answer = await res.json();
-        if (!res.ok) throw new Error(answer.error || 'Could not save the assignment materials.');
+        if (!res.ok) throw new Error(answer.error || "Couldn't save this assignment's files.");
         sendResponse({ ok: true });
       } catch (e) { sendResponse({ ok: false, error: e.message }); }
     })();
+    return true;
+  }
+  if (sender.id === chrome.runtime.id && msg?.type === 'start') {
+    // "Try again" on offline.html does what the toolbar button does. Only that page may ask.
+    if (!sender.tab || !String(sender.url || '').startsWith(chrome.runtime.getURL('offline.html'))) return;
+    startAndOpen(sender.tab.id).then(sendResponse);
     return true;
   }
   if (sender.id !== chrome.runtime.id || !msg || msg.type !== 'sync') return;
   sync().then(sendResponse);
   return true; // answer asynchronously
 });
-chrome.action.onClicked.addListener(async () => {
+
+// What the toolbar button does: starts Easel if it is off, then shows the dashboard. `fromTab` is
+// the tab of offline.html when its "Try again" asked; it is used instead of opening another tab,
+// and that page shows the reason itself when Easel still does not start.
+async function startAndOpen(fromTab) {
+  const show = (url) => (fromTab ? chrome.tabs.update(fromTab, { url }) : chrome.tabs.create({ url }));
   const up = await ensureServer();
   if (!up.ok) {
-    chrome.tabs.create({ url: chrome.runtime.getURL('offline.html') + '#' + encodeURIComponent(up.error) });
-    return;
+    if (!fromTab) show(chrome.runtime.getURL('offline.html') + '#' + up.reason);
+    return up;
   }
   // A school whose Canvas is not at instructure.com has to be allowed once. Chrome only asks
   // from a click on a page, so that happens on connect.html, which then opens the dashboard.
   const canvas = await canvasAddress(await ping());
   if (canvas && !(await mayRead(canvas))) {
-    chrome.tabs.create({ url: chrome.runtime.getURL('connect.html') });
-    return;
+    show(chrome.runtime.getURL('connect.html'));
+    return up;
   }
   // Reuse a dashboard tab that is already open (it may be showing an error from when Easel was off).
   const open = await chrome.tabs.query({ url: [DASHBOARD + '/*', 'http://127.0.0.1:4747/*'] }).catch(() => []);
   if (open.length) {
     await chrome.tabs.update(open[0].id, { active: true, url: DASHBOARD + '/' });
     chrome.windows.update(open[0].windowId, { focused: true });
+    if (fromTab) chrome.tabs.remove(fromTab);
   } else {
-    await chrome.tabs.create({ url: DASHBOARD + '/' });
+    await show(DASHBOARD + '/');
   }
   sync();
-});
+  return up;
+}
+chrome.action.onClicked.addListener(() => startAndOpen());
 
 // The preview of Easel without the local server (see standalone/worker.js). Not used by anything above.
 importScripts('standalone/worker.js');

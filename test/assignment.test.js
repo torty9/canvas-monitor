@@ -78,7 +78,7 @@ test('collector follows nested pages, deduplicates files, preserves bytes, and r
 
 test('partial context, locked assignments, stale data, and missing rubrics are explicit', () => {
   const result = buildAssignmentPrompt({ item, course, raw: { locked_for_user: true }, fetchedAt: '2020-01-01', syncError: 'Signed out' });
-  for (const expected of ['snapshot', 'instructions are unavailable', 'No rubric', 'locked', 'No syllabus', 'more than a day', 'Signed out']) assert.ok(result.warnings.some((w) => w.includes(expected)), expected);
+  for (const expected of ['have not been collected yet', 'instructions are unavailable', 'No rubric', 'locked', 'No syllabus', 'more than a day', 'Signed out']) assert.ok(result.warnings.some((w) => w.includes(expected)), expected);
   assert.match(result.prompt, /Do not invent experiences/);
 });
 

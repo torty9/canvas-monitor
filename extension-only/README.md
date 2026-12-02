@@ -16,10 +16,10 @@ is meant to be installed next to them, to compare the two.
 1. Open `chrome://extensions` and turn on "Developer mode" (top right).
 2. Click "Load unpacked" and choose this folder, `extension-only`. In the file picker,
    press ⌘⇧G to paste a path.
-3. A second card appears, "Easel (extension-only)", beside "Easel Sync". Pin it if you
-   like; its toolbar button opens its own dashboard.
-4. On the first page, paste the link to your Canvas dashboard and press "Read my Canvas".
-   Stay signed in to Canvas in the same Chrome.
+3. A second card appears, "Easel (extension-only)", beside "Easel Sync", and its dashboard
+   opens once by itself. Pin it if you like; its toolbar button opens the dashboard again.
+4. On the first page, paste the link to your Canvas. Stay signed in to Canvas in the same
+   Chrome.
 
 Your current Easel keeps running as before: its toolbar button, its dashboard at
 `http://localhost:4747`, its data. The two dashboards can be open in two tabs at once.
@@ -36,12 +36,12 @@ To Do, Classes and Updates tabs, marking done by hand, hand-added items, the syl
 prompt, collected materials and ZIP package.
 
 AI (summaries, the calculated grade, Ask Easel) is **off until you turn it on**, and runs
-on the student's own account with either of two services, chosen at the top of "AI
-settings": ChatGPT or Claude.
+on the student's own account with either of two services, chosen under AI in Settings
+(`pages/settings.html#ai`): ChatGPT or Claude.
 
 **ChatGPT** needs nothing installed. Press "Continue with ChatGPT": Chrome asks once
 whether Easel may reach OpenAI, ChatGPT's own sign-in page opens in a new tab, and when
-the student has signed in and allowed Easel to use their plan the page ends on "AI is on".
+the student has signed in and allowed Easel to use their plan the AI switch is on.
 This is OpenAI's "Sign in with ChatGPT" for open-source apps
 (developers.openai.com/siwc, "ChatGPT plan usage"), and all of it is in
 `lib/chatgpt.js`: the sign-in, the token set (kept apart from Easel's other data, never
@@ -53,31 +53,43 @@ account, the organization's); an account that may not gets a plain message sayin
 
 **Claude** runs on Claude Code on this computer, through the same helper the plan describes:
 
-1. Open "AI settings" (the link is at the foot of the dashboard and in the Ask Easel box).
-2. Press "Connect Claude". It copies one line and turns AI on.
-3. Open Terminal, paste, press Return. The line installs Easel's helper into
+1. Open Settings and go to AI.
+2. Press "Set up Claude". It copies the setup command and shows the two steps. AI is not
+   on yet: the page says "Waiting for Terminal…".
+3. Open Terminal, paste, press Return. The setup command installs Easel's helper into
    `~/.easel/helper`, a private copy of Node if the computer has none, and Claude Code if
    it is missing; then it opens Claude's own sign-in page if Claude Code is signed out.
    No administrator password, and no Easel folder or Node needed first.
 
-The page watches by itself and ends on "AI is on". There is no question from Chrome and no
-restart: Easel has the permission to talk to its helper from the start (it does nothing
-until the helper is there). If Claude Code is signed out later, the page has a "Sign in
-with Claude" button that opens the same sign-in.
+The page watches by itself, and AI turns on when all of it is there: the helper, Claude
+Code and its sign-in. After ten minutes it stops asking and says "Still waiting for
+Terminal." with a "Check again" button. "Not now" calls the setup off. There is no
+question from Chrome and no restart: Easel has the permission to talk to its helper from
+the start (it does nothing until the helper is there). If Claude Code is signed out later,
+the page has a "Sign in with Claude" button that opens the same sign-in.
 
-The line is `helper/connect.sh`, and what it downloads is built by `node helper/build.js`
-into `store/build/pages/`; both files there go on the project's web pages (the `gh-pages`
-branch) next to the privacy policy. **Until they are published there, the line on the page
-finds nothing to download.** Mac and Linux; on Windows the page still shows the developer
-command, `node scripts/install-ai-helper.js --id <id>`, run in the Easel folder.
+The setup command runs `helper/connect.sh`, and what it downloads is built by
+`node helper/build.js` into `store/build/pages/`; both files there go on the project's web
+pages (the `gh-pages` branch) next to the privacy policy. **Until they are published
+there, the setup command finds nothing to download**, and a change to `helper/connect.sh`
+reaches students only when it is built and published again. In Terminal it says
+"Connected to Chrome." for each browser it set up; add `--verbose` before the id to see
+where each browser's note was written. It ends with "Done. Go back to Easel." only when
+Claude Code is signed in, and with "Almost done." otherwise.
+
+The setup command is for Mac and Linux. On a Chromebook or on Windows the page says so in
+one sentence and offers ChatGPT, which works there. **Claude on Windows**, for whoever has
+this repository: with Node and Claude Code installed, run
+`node scripts/install-ai-helper.js --id <id>` in the Easel folder (the id is on the
+extension's card on `chrome://extensions`), then open Settings again.
 
 From then on the dashboard asks Claude Code, on your own Claude plan, for the same things
-the current Easel asks it for. The switch on that page stops that at once. The page's
-"Try it" button is one small real run.
+the current Easel asks it for. The AI switch stops that at once. "Test it" is one small
+real run.
 
 On a computer where the helper and Claude Code are already there and signed in, there is
-nothing to connect: "AI settings" shows one switch, AI on or off. It is off until the
-student moves it; finding the helper does not turn AI on.
+nothing to set up: AI in Settings shows one switch, on or off. It is off until the student
+moves it; finding the helper does not turn AI on.
 
 Not yet: reading a class's modules and files for Ask Easel (it answers from assignments,
 grades, announcements and syllabi), and the log of what AI has used.
@@ -86,14 +98,23 @@ Old Word files (`.doc`) and `.rtf` syllabi are not read; the class card says so.
 
 ## Your data, and the store
 
-"Your data" at the foot of the dashboard lists what Easel keeps in this browser, exports
-it as a ZIP and erases it. "Privacy" is the privacy policy, the same page that is
-published for the store listing.
+Settings (`pages/settings.html`) is one page with four parts, each with an address of its
+own: Canvas (`#canvas`: the Canvas link, and "Change" to connect a different one without
+erasing anything), AI (`#ai`), Your data (`#data`) and Help (`#help`: the tour and the
+privacy policy). The old `pages/ai.html` and `pages/data.html` only lead there.
+
+Your data lists what Easel keeps in this browser, exports it as a ZIP and erases it. That
+includes what the dashboard page keeps for itself (the Ask Easel conversation, the grade
+aimed for in each class, the tab it was left on, whether the tour was seen): "Erase
+everything" removes those too, so Easel really starts over. "Privacy" is the privacy
+policy; its words are the ones published for the store listing.
 
 `node store/package.js` (from the repository's folder) checks this folder and writes the
 ZIP that is uploaded to the Chrome Web Store, under the listing's name instead of "Easel
-(extension-only)". `../store/listing.md` goes through the developer dashboard field by
-field.
+(extension-only)": in the manifest, and in the tab titles of the pages. It refuses a
+package in which a page shows "extension-only", "localhost" or "Easel Sync" to the
+student. It also writes the privacy policy as it is published, standing alone.
+`../store/listing.md` goes through the developer dashboard field by field.
 
 ## For whoever works on it
 
@@ -104,4 +125,8 @@ field.
   answers the dashboard page from storage under the names of the current server's routes.
 - `pages/dashboard.html`, `dashboard.js` and `assignment-panel.js` are the current page
   and sheet with their requests pointed at `pages/bridge.js`.
+- `pages/settings.html` is drawn by `settings-page.js` (Canvas), `ai-page.js` (AI) and
+  `data-page.js` (Your data). `pages/todo.css` is the stylesheet of every page but the
+  dashboard, with the dashboard's colours and controls; `syllabus.html` shows one class's
+  saved syllabus (`syllabus.html?id=<course id>`).
 - The tests are in `../test/extension-only-*.test.js` and run with `npm test`.

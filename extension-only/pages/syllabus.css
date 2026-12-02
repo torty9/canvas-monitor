@@ -1,3 +1,7 @@
-/* The logged syllabus as plain text, the way the current Easel serves /syllabus/<id>. */
-body { margin: 0; padding: 20px; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
-pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* One class's syllabus as Easel saved it (syllabus.html). The page's tokens, header and
+   headings are todo.css; this is only the text itself: read as text, in the page's own
+   font, at a width a line can be followed across, with the line breaks it came with. */
+.syllabus-part { margin-top: 28px; }
+.syllabus-part h2 { font-size: 20px; margin-bottom: 8px; overflow-wrap: anywhere; }
+.syllabus-text { max-width: 72ch; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16px; line-height: 1.55; }
+.syllabus-empty { margin-top: 12px; color: var(--text-2); }

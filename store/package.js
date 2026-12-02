@@ -6,6 +6,9 @@
 //
 // Nothing here changes extension-only/ itself: the folder you load unpacked stays "Easel
 // (extension-only)", so it can sit next to the current Easel while the store has "Easel".
+// The same goes for the pages: a tab title that says "(extension-only)" in the folder says
+// plain "Easel" in the package, and no page of the package may use a developer's word for
+// the product (see problems()).
 // No dependencies: the ZIP is written here, with Node's own compression.
 const fs = require('fs');
 const path = require('path');
@@ -17,11 +20,61 @@ const LISTING = JSON.parse(fs.readFileSync(path.join(__dirname, 'listing.json'),
 // Not part of the extension: notes for people, not files Chrome needs.
 const LEFT_OUT = [/(^|\/)README\.md$/, /(^|\/)\.[^/]+$/, /\.map$/];
 
+// A page as the store's users get it: its tab title without the folder's "(extension-only)".
+// "Easel (extension-only)" becomes "Easel"; "Settings · Easel" stays as it is.
+function storePage(html) {
+  return html.replace(/<title>([^<]*)<\/title>/, (all, title) => `<title>${title.replace(/\s*\(extension-only\)/gi, '').trim() || 'Easel'}</title>`);
+}
+
 // Every file that goes into the package, as [name with forward slashes, bytes], sorted.
 function files() {
   return fs.readdirSync(SOURCE, { recursive: true }).map(String).map((f) => f.split(path.sep).join('/')).sort()
     .filter((name) => fs.statSync(path.join(SOURCE, name)).isFile() && !LEFT_OUT.some((re) => re.test(name)))
-    .map((name) => [name, name === 'manifest.json' ? Buffer.from(JSON.stringify(storeManifest(), null, 2) + '\n') : fs.readFileSync(path.join(SOURCE, name))]);
+    .map((name) => {
+      if (name === 'manifest.json') return [name, Buffer.from(JSON.stringify(storeManifest(), null, 2) + '\n')];
+      const bytes = fs.readFileSync(path.join(SOURCE, name));
+      return [name, /^pages\/[^/]+\.html$/.test(name) ? Buffer.from(storePage(bytes.toString('utf8'))) : bytes];
+    });
+}
+
+// What a person can read on a page: its title, its text, and the words held in attributes
+// that are shown or read out. Comments, scripts and styles are not part of it.
+function shownOnPage(html) {
+  const bare = html.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ');
+  const said = [...bare.matchAll(/\s(?:title|alt|placeholder|aria-label|content|value)="([^"]*)"/gi)].map((m) => m[1]);
+  return [bare.replace(/<[^>]+>/g, ' '), ...said].join(' ').replace(/\s+/g, ' ');
+}
+// The same for a page's script: everything but its comments. (A "//" inside a string is rare
+// enough here, and cutting such a line short only hides words, so this errs toward silence
+// on that one line and not toward a false alarm.)
+function shownByScript(js) {
+  return js.replace(/\/\*[\s\S]*?\*\//g, ' ').split('\n').map((line) => line.replace(/(^|\s)\/\/.*$/, '')).join('\n');
+}
+// Words for the two versions of Easel that mean something to its developers only.
+const DEVELOPER_WORDS = /extension-only|localhost|Easel Sync/i;
+
+// The privacy policy as it is published on the web, at the address the listing names: the
+// page that ships in the extension, standing alone. Inside the extension it has Easel's
+// header and stylesheet and links to Settings; published, there is nothing next to it to
+// load and nowhere inside the extension to go. The words are the same, to the letter.
+const POLICY_STYLE = `<style>
+  body { margin: 0 auto; max-width: 68ch; padding: 32px 20px 64px; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 32px 0 8px; }
+  p, li { margin: 8px 0; }
+  .date { opacity: .7; margin: 0 0 24px; }
+</style>
+`;
+function policyPage() {
+  return fs.readFileSync(path.join(SOURCE, 'pages', 'privacy.html'), 'utf8')
+    .replace(/<!--[\s\S]*?-->\n?/g, '')
+    .replace(/<link\b[^>]*>\n?/g, '')
+    .replace(/<header\b[\s\S]*?<\/header>\n?/, '')
+    .replace(/<\/?main\b[^>]*>\n?/g, '')
+    // A link to another page of the extension leads nowhere from the web: its words stay.
+    .replace(/<a href="(?![a-z][a-z0-9+.-]*:)[^"]*">([\s\S]*?)<\/a>/g, '$1')
+    .replace(/<title>[^<]*<\/title>/, '<title>Easel: privacy policy</title>')
+    .replace('</head>', `${POLICY_STYLE}</head>`);
 }
 
 // The manifest as uploaded: the folder's own, under the listing's name and summary.
@@ -67,6 +120,9 @@ function problems() {
     if (/api\.anthropic\.com|x-api-key|sk-ant-|sk-proj-|OPENAI_API_KEY/i.test(text)) out.push(`${name} names an AI service or a key.`);
     // OpenAI is named only by the file that signs in with ChatGPT and asks its models.
     if (/openai\.com/.test(text) && !['lib/chatgpt.js', 'pages/privacy.html'].includes(name)) out.push(`${name} names OpenAI; only lib/chatgpt.js talks to it.`);
+    // What the store's users read never calls Easel by a developer's name for it.
+    if (name.endsWith('.html') && DEVELOPER_WORDS.test(shownOnPage(text))) out.push(`${name} shows a developer's word (extension-only, localhost or Easel Sync) to the student.`);
+    if (/^(pages\/.+|worker)\.js$/.test(name) && DEVELOPER_WORDS.test(shownByScript(text))) out.push(`${name} uses a developer's word (extension-only, localhost or Easel Sync) outside its comments.`);
     // The store forbids code fetched from elsewhere: every script a page names must be in the package.
     if (name.endsWith('.html')) {
       if (/<script(?![^>]*\bsrc=)[^>]*>/.test(text)) out.push(`${name} has an inline script, which an extension page may not run.`);
@@ -77,6 +133,7 @@ function problems() {
     }
   }
   if (!names.has('pages/privacy.html')) out.push('The privacy policy page is missing.');
+  else if (/<script|<link|<img|src=|@import|url\(/i.test(policyPage())) out.push('The privacy policy as published would not stand alone: it names another file.');
   for (const [field, max] of [['name', 75], ['summary', 132], ['description', 16000]]) {
     if (!LISTING[field] || LISTING[field].length > max) out.push(`store/listing.json: "${field}" is missing or longer than ${max} characters.`);
   }
@@ -115,9 +172,9 @@ function build(outDir = path.join(__dirname, 'build')) {
   const all = files();
   const zipFile = path.join(outDir, `easel-${storeManifest().version}.zip`);
   fs.writeFileSync(zipFile, zipOf(all));
-  // The policy the listing links to is the very page that ships inside the extension.
+  // The policy the listing links to: the words of the page that ships inside the extension, standing alone.
   const policyFile = path.join(outDir, 'privacy-policy.html');
-  fs.copyFileSync(path.join(SOURCE, 'pages', 'privacy.html'), policyFile);
+  fs.writeFileSync(policyFile, policyPage());
   // The long description as plain text, ready to paste into the dashboard (in listing.json it is one JSON string).
   const descriptionFile = path.join(outDir, 'description.txt');
   fs.writeFileSync(descriptionFile, LISTING.description + '\n');
@@ -140,4 +197,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { files, storeManifest, problems, build, zipOf, LISTING };
+module.exports = { files, storeManifest, problems, build, zipOf, policyPage, shownOnPage, shownByScript, LISTING };

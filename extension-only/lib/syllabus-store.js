@@ -107,6 +107,13 @@ class SyllabusLog {
     return rec ? syllabusLogged(rec, rec.readAt, syllabusJoined(rec)) : null;
   }
 
+  // The same syllabus in parts, for the page that shows it (pages/syllabus.html): which class,
+  // when the text was saved, and the text without the heading text() puts above it. Or null.
+  saved(courseId) {
+    const rec = this.records.get(courseId);
+    return rec ? { code: rec.code, name: rec.name, savedAt: rec.readAt, body: syllabusJoined(rec) } : null;
+  }
+
   // What names this syllabus's content, for the grading scheme read from it (see grades.js).
   version(courseId) {
     const rec = this.records.get(courseId);

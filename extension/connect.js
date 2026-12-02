@@ -21,7 +21,7 @@ const openDashboard = () => {
   }
   if (!canvas) {
     host.textContent = 'unknown';
-    why.textContent = 'Easel is not running, or did not say which Canvas to read. Click the Easel Sync button in the toolbar again.';
+    why.textContent = "Easel isn't running, or doesn't know your Canvas yet. Click Easel's button in Chrome's toolbar again.";
     return;
   }
   const origins = [canvas + '/*'];
@@ -32,6 +32,6 @@ const openDashboard = () => {
   allow.addEventListener('click', async () => {
     const granted = await chrome.permissions.request({ origins }).catch(() => false);
     if (granted) return openDashboard();
-    why.textContent = 'Not allowed, so Easel cannot read your classes yet. Click the button to try again.';
+    why.textContent = "Not allowed, so Easel can't read your classes yet. Click the button to try again.";
   });
 })();

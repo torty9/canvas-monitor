@@ -5,7 +5,7 @@
 // Nothing in this file talks to the network.
 
 // AI is on when the student turned it on and what they chose is connected: the helper finds
-// Claude Code, or they are signed in to ChatGPT (see the AI settings page). The background
+// Claude Code, or they are signed in to ChatGPT (see AI in Settings). The background
 // script knows; with Claude, asking it starts the helper, so not too often.
 let EASEL_AI_ON = false;
 let EASEL_AI_CHECKED = 0;

@@ -33,6 +33,18 @@ async function looksLikeCanvas(address, fetchFn = fetch) {
   }
 }
 
+// Is anything at this address at all? Asked before Chrome's permission prompt, so a typo or a
+// username never produces a prompt that names a site which does not exist. Needs no permission:
+// the answer itself is not read. Resolves true, false, or null when it took too long to tell.
+async function somethingAt(address, fetchFn = fetch) {
+  try {
+    await fetchFn(address + '/', { mode: 'no-cors', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(2500) });
+    return true;
+  } catch (err) {
+    return err && err.name === 'TimeoutError' ? null : false;
+  }
+}
+
 class Refused extends Error {
   constructor(status, message) {
     super(message);
@@ -204,7 +216,7 @@ class EaselApi {
     const packet = validatePacket(collected);
     await this.refresh();
     const input = await this.assignmentInput(String(packet.assignmentId));
-    if (!input || input.item.courseId !== packet.courseId) throw new Error('Unknown assignment or course. Refresh the dashboard first.');
+    if (!input || input.item.courseId !== packet.courseId) throw new Error('Unknown assignment or class. Press Refresh first.');
     await this.storage.cache.set(packetKey(packet.courseId, packet.assignmentId), packet);
   }
 
@@ -297,14 +309,15 @@ class EaselApi {
     const syllabusPage = /^\/syllabus\/(\d+)$/.exec(path);
     if (method === 'GET' && syllabusPage) {
       const text = this.syllabi.text(Number(syllabusPage[1]));
-      if (text == null) throw new Refused(404, 'No syllabus logged for this class yet.');
-      return { body: { text } };
+      if (text == null) throw new Refused(404, 'No syllabus saved for this class yet.');
+      // `text` is the whole page as plain text, as the current Easel serves it; the rest is the same in parts.
+      return { body: { text, ...this.syllabi.saved(Number(syllabusPage[1])) } };
     }
     throw new Refused(404, 'not found');
   }
 }
 
-const api = { EaselApi, looksLikeCanvas };
+const api = { EaselApi, looksLikeCanvas, somethingAt };
 if (typeof module !== 'undefined') module.exports = api;
 else Object.assign(root, api);
 })(globalThis);

@@ -279,7 +279,7 @@ test('state: before the first sync the dashboard is told to set up', async () =>
   assert.deepEqual([view.items, view.courses, view.fetchedAt, view.activity, view.manualDone], [[], [], null, [], []]);
   // Nothing can be read before Easel knows which Canvas, and only an https address is one.
   await assert.rejects(state.accept(collected()), /which Canvas/);
-  await assert.rejects(state.setCanvas('http://canvas.example.edu'), /does not look like a Canvas address/);
+  await assert.rejects(state.setCanvas('http://canvas.example.edu'), /does not look like a Canvas link/);
   await state.setCanvas('  canvas.example.edu/courses/10?x=1 ');
   assert.equal(state.payload().baseUrl, CANVAS);
   assert.equal(state.payload().needsSetup, true);
@@ -428,8 +428,8 @@ test('state: a class leaving Canvas is logged, a new one is marked new', async (
   let view = state.payload();
   assert.deepEqual(view.courses.map((c) => [c.code, c.isNew]), [['ART 110', true]]);
   assert.deepEqual(view.activity.slice(0, 2).map((a) => [a.type, a.courseId]), [['class-removed', 10], ['class-added', 20]]);
-  assert.match(view.activity[1].message, /^New class in Canvas: ART 110 \(Art History\)\./);
-  assert.equal(view.activity[0].message, 'BIO 101 is no longer in your active Canvas courses.');
+  assert.equal(view.activity[1].message, 'New class in Canvas: ART 110 (Art History).');
+  assert.equal(view.activity[0].message, 'BIO 101 is no longer in your Canvas classes.');
   assert.ok(Date.now() - Date.parse(view.activity[0].at) < 5000);
   // The mark is kept: the class may only have been unreachable for one sync.
   assert.deepEqual(view.manualDone, [100]);
@@ -440,7 +440,7 @@ test('state: a class leaving Canvas is logged, a new one is marked new', async (
 
   await state.accept(collected());
   view = state.payload();
-  assert.deepEqual(view.activity.slice(0, 2).map((a) => a.message), ['ART 110 is no longer in your active Canvas courses.', 'BIO 101 is back in your active Canvas courses.']);
+  assert.deepEqual(view.activity.slice(0, 2).map((a) => a.message), ['ART 110 is no longer in your Canvas classes.', 'BIO 101 is back in your Canvas classes.']);
   assert.equal(view.courses[0].isNew, false, 'known from the first sync, so never new');
 
   // The log holds 300 lines and no more.

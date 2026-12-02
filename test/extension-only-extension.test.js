@@ -147,6 +147,7 @@ async function background(routes, { allowed = () => true, openai = null } = {}) 
   const indexedDB = fakeIndexedDB();
   const onMessage = [];
   const onClicked = [];
+  const onInstalled = [];
   const onConnect = [];
   const native = [];
   const nativePorts = []; // the helper as a long-lived connection, for Ask Easel
@@ -163,6 +164,7 @@ async function background(routes, { allowed = () => true, openai = null } = {}) 
   const chrome = {
     runtime: { id: 'easel-only', getURL: (p) => `chrome-extension://easel-only/${p}`, onMessage: { addListener: (fn) => onMessage.push(fn) },
       onConnect: { addListener: (fn) => onConnect.push(fn) },
+      onInstalled: { addListener: (fn) => onInstalled.push(fn) },
       connectNative: (name) => { const port = makePort({ name }); nativePorts.push(port); return port; },
       sendNativeMessage: async (name, message) => { native.push([name, message]); if (!chrome.helper) throw new Error('Specified native messaging host not found.'); return chrome.helper(message); } },
     action: { onClicked: { addListener: (fn) => onClicked.push(fn) } },
@@ -208,7 +210,7 @@ async function background(routes, { allowed = () => true, openai = null } = {}) 
   // A page opens a port to the background script, as the dashboard does for Ask Easel.
   const connect = (name, sender = page) => { const port = makePort({ name, sender }); onConnect.forEach((fn) => fn(port)); return port; };
   const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
-  return { calls, send, connect, settle, storage, local, session, chrome, native, nativePorts, tabs, onClicked, page, api: () => new EaselApi(storage), names: [...defined.keys()] };
+  return { calls, send, connect, settle, storage, local, session, chrome, native, nativePorts, tabs, onClicked, onInstalled, page, api: () => new EaselApi(storage), names: [...defined.keys()] };
 }
 
 // What the settings page is told about ChatGPT where it was never connected.
@@ -248,7 +250,9 @@ test('the background script is a module made of the files it names, and they loa
   for (const name of ['collectSnapshot', 'collectSyllabus', 'collectAssignment', 'EaselState', 'SyllabusLog', 'readSyllabi', 'EaselApi', 'fileText', 'buildItems', 'acceptSnapshot']) assert.ok(ext.names.includes(name), name);
   // Listening from the first moment, for its own pages and the toolbar button; and there is no timer.
   assert.equal(ext.onClicked.length, 1);
-  assert.doesNotMatch(read('worker.js'), /alarms|setInterval|onInstalled|onStartup/);
+  // The one thing it does unasked is open the dashboard once, on install (tested with the toolbar button below).
+  assert.equal(ext.onInstalled.length, 1);
+  assert.doesNotMatch(read('worker.js'), /alarms|setInterval|onStartup/);
 });
 
 test('a sync asked for by the dashboard: Canvas is read, kept in the browser, and shown; then the syllabus, PDF and all', async () => {
@@ -317,7 +321,7 @@ test('an assignment\'s materials are gathered by the background script and found
   const ext = await background(canvasRoutes());
   await ext.api().request('/api/canvas', { method: 'POST', body: { canvas: CANVAS } });
   await ext.send({ type: 'sync' });
-  assert.match((await ext.api().request('/api/assignments/100/prompt')).body.warnings.join(' '), /dashboard snapshot/);
+  assert.match((await ext.api().request('/api/assignments/100/prompt')).body.warnings.join(' '), /have not been collected yet/);
   assert.deepEqual(await ext.send({ type: 'assignment-materials', courseId: 10, assignmentId: 100 }), { ok: true });
   const view = (await ext.api().request('/api/assignments/100/prompt')).body;
   assert.match(view.prompt, /Full instructions\. Use the template/);
@@ -340,18 +344,18 @@ test('only this extension\'s own pages may ask the background script for anythin
   const strangers = [{ id: 'easel-only', url: 'http://localhost:4747/' }, { id: 'mhhimjnhhlhmpedeiflakccigpopicpo', url: ext.page.url }, { id: 'easel-only', url: 'https://school.instructure.com/' },
     { id: 'easel-only', url: 'chrome-extension://easel-only/manifest.json' }, { id: 'easel-only' }];
   for (const sender of strangers) {
-    for (const type of ['sync', 'read-syllabi', 'ai-status', 'ai-try', 'ai-sign-in', 'ai-provider', 'chatgpt-begin', 'chatgpt-finish', 'chatgpt-cancel', 'chatgpt-sign-out', 'chatgpt-welcomed']) assert.equal(await ext.send({ type }, sender), undefined, `${type} from ${sender.url}`);
+    for (const type of ['sync', 'read-syllabi', 'ai-status', 'ai-try', 'ai-sign-in', 'ai-provider', 'ai-setup', 'ai-set', 'chatgpt-begin', 'chatgpt-finish', 'chatgpt-cancel', 'chatgpt-sign-out', 'chatgpt-welcomed']) assert.equal(await ext.send({ type }, sender), undefined, `${type} from ${sender.url}`);
     assert.equal(await ext.send({ type: 'assignment-materials', courseId: 10, assignmentId: 100 }, sender), undefined);
   }
   assert.deepEqual([ext.calls, ext.native], [[], []]);
   for (const msg of [{ type: 'nothing-known' }, { type: 'standalone-sync', canvas: CANVAS }, {}, null, 'sync']) assert.equal(await ext.send(msg), undefined);
-  // Its other pages may: the AI settings page asks about the helper.
-  const settings = { id: 'easel-only', url: 'chrome-extension://easel-only/pages/ai.html' };
+  // Its other pages may: Settings asks about the helper.
+  const settings = { id: 'easel-only', url: 'chrome-extension://easel-only/pages/settings.html' };
   const models = { summary: 'haiku', grades: 'sonnet', chat: 'sonnet' };
   // No helper on this computer: said, and nothing else happens.
   assert.deepEqual(await ext.send({ type: 'ai-status' }, settings), { provider: 'claude', claudeCode: { installed: false, claude: false }, chatgpt: NO_CHATGPT, on: false, connected: false, models });
   assert.deepEqual(ext.native.map(([name, m]) => [name, m.cmd]), [['com.easel.ai', 'status']]);
-  assert.deepEqual((await ext.send({ type: 'ai-try' }, settings)).tried, { ok: false, error: 'The helper did not answer. Run the install command again, then reload this page.' });
+  assert.deepEqual((await ext.send({ type: 'ai-try' }, settings)).tried, { ok: false, error: 'The helper did not answer. Run the setup command again, then reload this page.' });
 
   // The helper set up, and Claude Code found: one made-up announcement, when asked.
   ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 1, claude: true } : { ok: true, json: { 1: 'Exam 3 is Friday at 2 pm in WEL 2.224.' } });
@@ -375,7 +379,7 @@ test('signing in to Claude: the helper starts Claude Code\'s own sign-in, and Ea
   const ext = await background(canvasRoutes());
   await ext.api().request('/api/canvas', { method: 'POST', body: { canvas: CANVAS } });
   await ext.send({ type: 'sync' });
-  const settings = { id: 'easel-only', url: 'chrome-extension://easel-only/pages/ai.html' };
+  const settings = { id: 'easel-only', url: 'chrome-extension://easel-only/pages/settings.html' };
   let account = { signedIn: false, plan: null };
   ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 2, claude: true, ...account, email: 'student@example.edu' } : { ok: false });
 
@@ -496,7 +500,7 @@ test('Ask Easel: the question and Easel\'s export go to the helper, and its even
   let port = ext.connect('chat');
   port.messageListeners.forEach((fn) => fn({ message: 'What is due?' }));
   await ext.settle();
-  assert.deepEqual([port.posted, port.disconnected, ext.nativePorts.length], [[{ type: 'error', message: 'Ask Easel is off. Open AI settings to turn it on.' }], true, 0]);
+  assert.deepEqual([port.posted, port.disconnected, ext.nativePorts.length], [[{ type: 'error', message: 'Ask Easel is off. Open Settings to turn on AI.' }], true, 0]);
 
   await ext.send({ type: 'ai-set', on: true });
   port = ext.connect('chat');
@@ -556,7 +560,7 @@ test('AI on ChatGPT instead: chosen and signed in on the settings page, and then
   await ext.api().request('/api/canvas', { method: 'POST', body: { canvas: CANVAS } });
   await ext.send({ type: 'sync' });
   await ext.send({ type: 'read-syllabi' });
-  const settings = { id: 'easel-only', url: 'chrome-extension://easel-only/pages/ai.html' };
+  const settings = { id: 'easel-only', url: 'chrome-extension://easel-only/pages/settings.html' };
   const stranger = { id: 'easel-only', url: 'https://school.instructure.com/' };
   // A helper that would answer, to show it is left alone from the moment ChatGPT is the choice.
   ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 2, claude: true, signedIn: true } : { ok: true, json: { summary: 'From Claude.', steps: [], headsUp: '' } });
@@ -676,6 +680,80 @@ test('the toolbar button opens the dashboard, or goes to it when it is open', as
   ext.tabs.open.push({ id: 7, windowId: 1 });
   await ext.onClicked[0]();
   assert.deepEqual([ext.tabs.created.length, plain(ext.tabs.updated)], [1, [[7, { active: true }]]]);
+});
+
+test('right after Easel is added to Chrome the dashboard opens once; not on an update, not when the browser starts', async () => {
+  const ext = await background(canvasRoutes());
+  // An update of the extension, of Chrome, or of a shared module opens nothing.
+  for (const details of [{ reason: 'update', previousVersion: '1.0.0' }, { reason: 'chrome_update' }, { reason: 'shared_module_update' }, {}, undefined]) await ext.onInstalled[0](details);
+  await ext.settle();
+  assert.deepEqual([ext.tabs.created, ext.tabs.updated], [[], []]);
+  await ext.onInstalled[0]({ reason: 'install' });
+  await ext.settle();
+  assert.deepEqual(ext.tabs.created, ['chrome-extension://easel-only/pages/dashboard.html']);
+  // Opening the page is all: Canvas is not read and no helper is asked before the student has done anything.
+  assert.deepEqual([ext.calls, ext.native, [...ext.local.held.keys()]], [[], [], []]);
+});
+
+test('"Set up Claude" turns nothing on by itself: AI comes on when the helper, Claude Code and its sign-in are all there', async () => {
+  const withCanvas = async () => {
+    const made = await background(canvasRoutes());
+    await made.api().request('/api/canvas', { method: 'POST', body: { canvas: CANVAS } });
+    await made.send({ type: 'sync' });
+    return made;
+  };
+  const ext = await withCanvas();
+  const settings = { id: 'easel-only', url: 'chrome-extension://easel-only/pages/settings.html' };
+  const kept = () => JSON.parse(ext.local.held.get('easel.ai'));
+  // Pressed with nothing on this computer yet: the page is told the setup is under way, and AI is off.
+  let status = await ext.send({ type: 'ai-setup', start: true }, settings);
+  assert.deepEqual([status.on, status.connected, status.settingUp, status.claudeCode], [false, false, true, { installed: false, claude: false }]);
+  assert.deepEqual(kept(), { on: false, settingUp: true });
+  // Asked again while the student is in Terminal: still waiting, still off.
+  status = await ext.send({ type: 'ai-status' }, settings);
+  assert.deepEqual([status.on, status.settingUp], [false, true]);
+  // The helper is there but Claude Code is signed out: not yet.
+  let account = { signedIn: false, plan: null };
+  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 2, claude: true, ...account } : { ok: false });
+  status = await ext.send({ type: 'ai-status' }, settings);
+  assert.deepEqual([status.on, status.connected, status.settingUp, status.claudeCode.signedIn], [false, false, true, false]);
+  assert.deepEqual((await ext.send({ type: 'api', path: '/api/assignments/100/summary', body: {} })).body, { unavailable: true });
+  // Signed in: the setup is finished, and the press on "Set up Claude" was the yes.
+  account = { signedIn: true, plan: 'pro' };
+  status = await ext.send({ type: 'ai-status' }, settings);
+  assert.deepEqual([status.on, status.connected, status.settingUp], [true, true, undefined]);
+  assert.deepEqual(kept(), { on: true }, 'kept as the plain switch it is from here on');
+
+  // The switch, moved off, stays off: a finished setup is not finished a second time.
+  await ext.send({ type: 'ai-set', on: false }, settings);
+  status = await ext.send({ type: 'ai-status' }, settings);
+  assert.deepEqual([status.on, status.settingUp, kept()], [false, undefined, { on: false }]);
+
+  // "Not now" calls the setup off, and a helper that turns up later turns nothing on.
+  const other = await background(canvasRoutes());
+  await other.send({ type: 'ai-setup', start: true }, settings);
+  status = await other.send({ type: 'ai-setup', start: false }, settings);
+  assert.deepEqual([status.on, status.settingUp, JSON.parse(other.local.held.get('easel.ai'))], [false, undefined, { on: false }]);
+  other.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 2, claude: true, signedIn: true, plan: 'pro' } : { ok: false });
+  status = await other.send({ type: 'ai-status' }, settings);
+  assert.deepEqual([status.on, status.connected], [false, true]);
+  // Choosing ChatGPT in the middle of it drops the setup as well.
+  await other.send({ type: 'ai-setup', start: true }, settings);
+  other.chrome.helper = null;
+  await other.send({ type: 'ai-setup', start: true }, settings);
+  status = await other.send({ type: 'ai-provider', provider: 'chatgpt' }, settings);
+  assert.deepEqual([status.provider, status.on, status.settingUp, JSON.parse(other.local.held.get('easel.ai'))], ['chatgpt', false, undefined, { on: false, provider: 'chatgpt' }]);
+  // With ChatGPT chosen there is no setup in Terminal to start.
+  status = await other.send({ type: 'ai-setup', start: true }, settings);
+  assert.deepEqual([status.settingUp, JSON.parse(other.local.held.get('easel.ai'))], [undefined, { on: false, provider: 'chatgpt' }]);
+
+  // AI left on from before, with no helper on this computer (an older Easel turned it on at
+  // the first press): the page is told the same thing, that the setup command has to be run.
+  const older = await withCanvas();
+  await older.storage.kept.set('ai', { on: true });
+  status = await older.send({ type: 'ai-status' }, settings);
+  assert.deepEqual([status.on, status.connected, status.settingUp], [true, false, true]);
+  assert.deepEqual((await older.send({ type: 'api', path: '/api/assignments/100/summary', body: {} })).body, { unavailable: true });
 });
 
 // ----- the pages -----

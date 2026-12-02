@@ -295,7 +295,7 @@ test('assignment package: preview text first, the original files only in the ZIP
 
   const snapshotOnly = (await call('/api/assignments/100/prompt')).json;
   assert.match(snapshotOnly.prompt, /# Lab report[\s\S]*Write up the enzyme lab\./);
-  assert.ok(snapshotOnly.warnings.some((w) => w.includes('dashboard snapshot')));
+  assert.ok(snapshotOnly.warnings.some((w) => w.includes('have not been collected yet')));
   assert.equal(snapshotOnly.files, undefined);
 
   const bytes = Buffer.from([0, 1, 2, 255, 254, 128]);

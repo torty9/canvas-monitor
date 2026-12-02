@@ -7,6 +7,7 @@
 //   assignment-materials  gather one assignment's full instructions and linked files
 //   ai-status, ai-try     what AI is set up (Claude through the helper, or ChatGPT), and one trial run
 //   ai-provider           which of the two Easel's AI runs on: Claude or ChatGPT
+//   ai-setup              "Set up Claude" was pressed (or "Not now"): AI comes on when the setup is finished
 //   ai-sign-in            have Claude Code open its own sign-in page in the browser, or stop waiting for it
 //   chatgpt-begin, chatgpt-finish, chatgpt-cancel, chatgpt-sign-out, chatgpt-welcomed
 //                         the sign-in with ChatGPT, from the button to the token set, and back out
@@ -16,10 +17,11 @@
 //   (a port named "chat") one question for Ask Easel, answered as a stream of events
 //
 // Canvas is read when the dashboard is opened and when Refresh is pressed, and at no other
-// time: there is no timer here. Loaded by background.js after the files it uses.
+// time: there is no timer here. The one thing done unasked is opening the dashboard once,
+// right after Easel is added to Chrome. Loaded by background.js after the files it uses.
 (function (root) {
 const DASHBOARD_PAGE = 'pages/dashboard.html';
-const AI_HELPER = 'com.easel.ai'; // registered by the line on the AI settings page (helper/connect.sh), or scripts/install-ai-helper.js
+const AI_HELPER = 'com.easel.ai'; // registered by the setup command in Settings (helper/connect.sh), or scripts/install-ai-helper.js
 // The names the helper understands. It never runs the largest model, whatever is asked for.
 const AI_HELPER_MODELS = { summary: 'haiku', grades: 'sonnet', chat: 'sonnet' };
 
@@ -44,7 +46,7 @@ function sync() {
     const state = await new EaselState(easelStorage()).load();
     if (!state.canvas) return { ok: false, error: 'Easel does not know which Canvas to read yet.' };
     if (!(await mayRead(state.canvas))) {
-      await state.fail(`Chrome has not allowed Easel to read ${new URL(state.canvas).host} yet. Type the address again on the Easel page to allow it.`);
+      await state.fail(`Chrome has not allowed Easel to read ${new URL(state.canvas).host} yet. Open Settings and connect your Canvas link again to allow it.`);
       return { ok: false, error: state.status.error };
     }
     try {
@@ -137,7 +139,7 @@ async function helperTry() {
   try {
     answer = await chrome.runtime.sendNativeMessage(AI_HELPER, { id: 'try', cmd: 'ask', model: AI_HELPER_MODELS.summary, system: TRY_SYSTEM, prompt: TRY_PROMPT });
   } catch (err) {
-    return { ok: false, error: 'The helper did not answer. Run the install command again, then reload this page.' };
+    return { ok: false, error: 'The helper did not answer. Run the setup command again, then reload this page.' };
   }
   const text = answer && answer.ok && answer.json && typeof answer.json[1] === 'string' ? answer.json[1].slice(0, 500) : null;
   return text ? { ok: true, text } : { ok: false, error: String((answer && answer.error) || 'Claude Code gave no answer.').slice(0, 400) };
@@ -164,27 +166,51 @@ const chatgpt = new ChatGPT({
   fetch: (...args) => fetch(...args),
 });
 
-// AI is off until the student turns it on, on the AI settings page: having the helper set up,
-// or having signed in to ChatGPT once, is not a yes. The choice, and which of the two AI runs
-// on, is kept with the student's other choices. Claude unless the student chose ChatGPT.
+// AI is off until the student turns it on, in Settings: having the helper set up, or having
+// signed in to ChatGPT once, is not a yes. The choice, and which of the two AI runs on, is
+// kept with the student's other choices. Claude unless the student chose ChatGPT.
+// settingUp: the student pressed "Set up Claude" and the setup in Terminal is not finished
+// yet. That press is their yes, but AI is not on before there is something to run it.
 const aiChoice = async () => {
   const kept = (await easelStorage().kept.get('ai')) || {};
-  return { on: Boolean(kept.on), provider: kept.provider === 'chatgpt' ? 'chatgpt' : 'claude' };
+  const provider = kept.provider === 'chatgpt' ? 'chatgpt' : 'claude';
+  return { on: Boolean(kept.on), provider, settingUp: provider === 'claude' && kept.settingUp === true };
 };
 const aiSwitch = async () => (await aiChoice()).on;
-const aiKeep = (choice) => easelStorage().kept.set('ai', choice.provider === 'chatgpt' ? choice : { on: choice.on });
+const aiKeep = ({ on, provider, settingUp }) => easelStorage().kept.set('ai',
+  { on: Boolean(on), ...(provider === 'chatgpt' ? { provider } : settingUp ? { settingUp: true } : {}) });
 const claudeReady = () => Boolean(lastHelper.status.claude && lastHelper.status.signedIn !== false);
 
 // connected: the chosen one is set up and signed in, so AI can run once it is switched on.
 async function aiStatus(extra = {}) {
-  const { on, provider } = await aiChoice();
+  let { on, provider, settingUp } = await aiChoice();
   // The helper is asked only when Claude is the choice: asking starts it. While a sign-in is
   // open the helper is busy with it, and what it said just before still holds.
   if (provider === 'claude' && !signingIn) lastHelper = { at: Date.now(), status: await helperStatus() };
+  if (settingUp && claudeReady()) {
+    // The setup is finished: the helper, Claude Code and its sign-in are all there. Looked at
+    // again first, because "Not now" may have been pressed while the helper was being asked.
+    const now = await aiChoice();
+    if (now.settingUp) await aiKeep({ on: true, provider: 'claude' });
+    on = now.settingUp || now.on;
+    settingUp = false;
+  }
+  // AI left on from before, with the helper no longer (or not yet) on this computer, is the
+  // same thing to the student: the setup command has to be run.
+  const waiting = provider === 'claude' && !lastHelper.status.installed && (settingUp || on);
   const gpt = await chatgpt.status();
   return { provider, claudeCode: lastHelper.status, chatgpt: gpt, on, connected: provider === 'chatgpt' ? gpt.planUse : claudeReady(),
     models: provider === 'chatgpt' && gpt.models ? gpt.models : AI_HELPER_MODELS,
+    ...(settingUp || waiting ? { settingUp: true } : {}),
     ...(signingIn ? { signingIn: true } : {}), ...(signInFailed && !signingIn && lastHelper.status.signedIn === false ? { signIn: { ok: false, error: signInFailed } } : {}), ...extra };
+}
+
+// "Set up Claude" (start) or "Not now". Nothing is turned on here: aiStatus() does that once
+// the setup command has done its work. "Not now" is a no to AI until the student says otherwise.
+async function aiSetup(start) {
+  const choice = await aiChoice();
+  if (choice.provider === 'claude') await aiKeep(start ? { on: choice.on, provider: 'claude', settingUp: true } : { on: false, provider: 'claude' });
+  return aiStatus();
 }
 
 // Claude or ChatGPT. AI stays on across the change only if the one changed to is already
@@ -201,7 +227,7 @@ async function aiProvider(asked) {
   return { ...status, on: true };
 }
 
-// The sign-in with ChatGPT. The settings page opens OpenAI's page in a tab and watches that
+// The sign-in with ChatGPT. The Settings page opens OpenAI's page in a tab and watches that
 // tab come back; it hands the address it came back to over here, where it is checked.
 async function chatgptBegin(msg) {
   try {
@@ -223,7 +249,7 @@ async function chatgptFinish(address) {
 async function chatgptSignOut(everything) {
   const out = await chatgpt.signOut({ everything });
   const choice = await aiChoice();
-  if (choice.provider === 'chatgpt') await aiKeep({ ...choice, on: false });
+  if (choice.provider === 'chatgpt') await aiKeep({ on: false, provider: 'chatgpt' });
   return aiStatus({ chatgptSignedOut: out });
 }
 
@@ -241,7 +267,7 @@ function startSignIn() {
   try {
     port = chrome.runtime.connectNative(AI_HELPER);
   } catch {
-    signInFailed = 'The helper did not answer. Run the install command again, then reload this page.';
+    signInFailed = 'The helper did not answer. Run the setup command again, then reload this page.';
     return;
   }
   signingIn = port;
@@ -266,7 +292,7 @@ function stopSignIn() {
   lastHelper.at = 0;
   try { port.disconnect(); } catch { /* already gone */ }
 }
-// Asked for by a click on the settings page, and only when Claude Code is there and signed out.
+// Asked for by a click in Settings, and only when Claude Code is there and signed out.
 async function aiSignIn(stop) {
   if (stop) stopSignIn();
   else if (!signingIn) {
@@ -296,7 +322,7 @@ async function helperAsk(prompt, { system, model, think, kind }) {
     answer = await chrome.runtime.sendNativeMessage(AI_HELPER, { id: kind || 'ask', cmd: 'ask', prompt, system, model, think: Boolean(think), kind });
   } catch {
     lastHelper.at = 0;
-    throw new Error('The helper for Claude Code did not answer. Open AI settings to see what is set up.');
+    throw new Error('The helper for Claude Code did not answer. Open Settings to see what is set up.');
   }
   if (!answer || !answer.ok || !answer.json) throw new Error(String((answer && answer.error) || 'Claude Code gave no answer.').slice(0, 400));
   return answer.json;
@@ -347,9 +373,9 @@ chrome.runtime.onConnect.addListener((port) => {
     if (taken || over) return;
     taken = true;
     try {
-      if (!(await aiReady())) return fail('Ask Easel is off. Open AI settings to turn it on.');
+      if (!(await aiReady())) return fail('Ask Easel is off. Open Settings to turn on AI.');
       const api = await new EaselApi(easelStorage()).refresh();
-      if (!api.state.data) return fail('There is no Canvas data to ask about yet. Wait for the first sync.');
+      if (!api.state.data) return fail('There is nothing from Canvas to ask about yet. Press Refresh first.');
       const { files, overview } = api.chatExport();
       if (over) return;
       if ((await aiChoice()).provider === 'chatgpt') {
@@ -391,7 +417,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   else if (msg.type === 'ai-try') answer = aiTry().then((tried) => aiStatus({ tried }));
   else if (msg.type === 'ai-provider') answer = aiProvider(msg.provider);
   else if (msg.type === 'ai-sign-in') answer = aiSignIn(msg.stop === true);
-  else if (msg.type === 'ai-set') answer = aiChoice().then((choice) => aiKeep({ ...choice, on: msg.on === true })).then(() => aiStatus());
+  else if (msg.type === 'ai-setup') answer = aiSetup(msg.start === true);
+  else if (msg.type === 'ai-set') answer = aiChoice().then((choice) => aiKeep({ on: msg.on === true, provider: choice.provider })).then(() => aiStatus());
   else if (msg.type === 'chatgpt-begin') answer = chatgptBegin(msg);
   else if (msg.type === 'chatgpt-finish') answer = chatgptFinish(msg.url);
   else if (msg.type === 'chatgpt-cancel') answer = chatgpt.cancel().then(() => aiStatus());
@@ -406,9 +433,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   return true; // answer asynchronously
 });
 
-// ----- the toolbar button -----
+// ----- the toolbar button, and the first time -----
 
-chrome.action.onClicked.addListener(async () => {
+async function openDashboard() {
   const url = chrome.runtime.getURL(DASHBOARD_PAGE);
   // Reuse the dashboard if it is already open. A page of this extension can be found without the "tabs" permission.
   const open = await chrome.tabs.query({ url: url + '*' }).catch(() => []);
@@ -418,5 +445,12 @@ chrome.action.onClicked.addListener(async () => {
   } else {
     await chrome.tabs.create({ url });
   }
+}
+chrome.action.onClicked.addListener(openDashboard);
+// Right after Easel is added to Chrome there is nothing to see: the toolbar icon is often
+// hidden behind the puzzle piece. So the dashboard opens once, by itself. Not on an update,
+// not when the browser starts.
+chrome.runtime.onInstalled.addListener((details) => {
+  if (details && details.reason === 'install') openDashboard();
 });
 })(globalThis);

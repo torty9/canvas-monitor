@@ -3,7 +3,7 @@
 // hold is what test/server.test.js asks of the server's routes.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { EaselApi, looksLikeCanvas } = require('../extension-only/lib/api');
+const { EaselApi, looksLikeCanvas, somethingAt } = require('../extension-only/lib/api');
 const { memoryStorage } = require('../extension-only/lib/storage');
 const { unzip } = require('../extension-only/lib/unzip');
 
@@ -41,7 +41,7 @@ test('api: before anything is known the page is told to set up, and the address 
   let { status, body } = await api.request('/api/data');
   assert.deepEqual([status, body.needsSetup, body.baseUrl, body.items, body.courses, body.chatReady], [200, true, '', [], [], false]);
   ({ status, body } = await api.request('/api/canvas', { method: 'POST', body: { canvas: 'http://canvas.example.edu' } }));
-  assert.deepEqual([status, body], [400, { error: 'That does not look like a Canvas address.' }]);
+  assert.deepEqual([status, body], [400, { error: 'That does not look like a Canvas link.' }]);
   ({ status, body } = await api.request('/api/canvas', { method: 'POST', body: { canvas: `${CANVAS}/courses/10?x=1` } }));
   assert.deepEqual([status, body.baseUrl, body.needsSetup], [200, CANVAS, true]);
   // And taken back: the first page again.
@@ -61,6 +61,16 @@ test('api: Canvas is recognised by how it answers without a login', async () => 
   assert.equal(await looksLikeCanvas(CANVAS, answer(200, 'text/html')), false);
   assert.equal(await looksLikeCanvas(CANVAS, answer(401, 'text/html')), false);
   assert.equal(await looksLikeCanvas(CANVAS, async () => { throw new TypeError('Failed to fetch'); }), null);
+});
+
+test('api: whether anything is at an address, asked before Chrome\'s permission prompt', async () => {
+  const seen = [];
+  const there = async (url, options) => { seen.push([url, options.mode, options.credentials]); return new Response(''); };
+  assert.equal(await somethingAt(CANVAS, there), true);
+  assert.deepEqual(seen, [[`${CANVAS}/`, 'no-cors', 'omit']]); // no permission needed and no cookie sent
+  assert.equal(await somethingAt('https://john.smith', async () => { throw new TypeError('Failed to fetch'); }), false);
+  // Too slow to tell: the student is asked rather than told the address is wrong.
+  assert.equal(await somethingAt(CANVAS, async () => { throw new DOMException('timed out', 'TimeoutError'); }), null);
 });
 
 test('api: the view, marks and hand-added items, with the server\'s answers', async () => {
@@ -218,7 +228,7 @@ test('api: an assignment\'s prompt from the snapshot, then from what the backgro
 
   const snapshotOnly = (await get('/api/assignments/100/prompt')).body;
   assert.match(snapshotOnly.prompt, /# Lab report[\s\S]*Write up the enzyme lab\./);
-  assert.ok(snapshotOnly.warnings.some((w) => w.includes('dashboard snapshot')));
+  assert.ok(snapshotOnly.warnings.some((w) => w.includes('have not been collected yet')));
   assert.equal(snapshotOnly.files, undefined);
 
   const bytes = Buffer.from([0, 1, 2, 255, 254, 128]);
@@ -226,8 +236,8 @@ test('api: an assignment\'s prompt from the snapshot, then from what the backgro
     assignment: { id: 100, name: 'Lab report', description: 'Full instructions with the template.', rubric: [] },
     resources: [{ name: '../template.docx', url: `${CANVAS}/files/3`, status: 'included', data: bytes.toString('base64') }],
     pages: [{ title: 'Lab safety', url: `${CANVAS}/courses/10/pages/safety`, text: 'Wear goggles.', extra: 'dropped' }] };
-  await assert.rejects(api.savePacket({ ...packet, courseId: 11 }), /Unknown assignment or course/);
-  await assert.rejects(api.savePacket({ ...packet, assignmentId: 424242, assignment: { id: 424242 } }), /Unknown assignment or course/);
+  await assert.rejects(api.savePacket({ ...packet, courseId: 11 }), /Unknown assignment or class/);
+  await assert.rejects(api.savePacket({ ...packet, assignmentId: 424242, assignment: { id: 424242 } }), /Unknown assignment or class/);
   await assert.rejects(api.savePacket({ ...packet, resources: [{ url: 'javascript:alert(1)' }] }), /Invalid resource/);
   await api.savePacket(packet);
   assert.deepEqual((await storage.cache.keys()).sort(), ['packet.10-100', 'raw']);
@@ -253,11 +263,14 @@ test('api: an assignment\'s prompt from the snapshot, then from what the backgro
 
 test('api: the logged syllabus as a page of text', async () => {
   const { api, get } = await synced();
-  assert.deepEqual(plain(await get('/syllabus/10')), { status: 404, body: { error: 'No syllabus logged for this class yet.' } });
+  assert.deepEqual(plain(await get('/syllabus/10')), { status: 404, body: { error: 'No syllabus saved for this class yet.' } });
   await api.syllabi.save({ id: 10, code: 'BIO 101', name: 'Intro Biology' }, { bodyText: 'The final exam is on December 14 at 9 am.', pages: [], files: [] });
   const { status, body } = await get('/syllabus/10');
   assert.equal(status, 200);
   assert.match(body.text, /^BIO 101 — Intro Biology\nSyllabus as logged [\s\S]*The final exam is on December 14 at 9 am\./);
+  // The same in parts, for the page that shows it: the class, when it was saved, and the text under its own headings.
+  assert.deepEqual([body.code, body.name, body.body], ['BIO 101', 'Intro Biology', '===== Canvas syllabus page =====\nThe final exam is on December 14 at 9 am.']);
+  assert.ok(Date.now() - Date.parse(body.savedAt) < 5000, body.savedAt);
   assert.deepEqual((await get('/api/data')).body.courses[0].syllabus.highlights, ['The final exam is on December 14 at 9 am.']);
   assert.equal((await get('/syllabus/x')).status, 404);
 });

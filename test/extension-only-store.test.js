@@ -1,5 +1,6 @@
 // Store preparation for the extension-only Easel (store/, see store/listing.md): the package
 // that would be uploaded, the listing's texts, the privacy policy, and "Your data".
+// (The pages themselves, Settings among them, are in extension-only-settings.test.js.)
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -14,6 +15,8 @@ const { EaselState } = require('../extension-only/lib/state');
 
 const ROOT = path.join(__dirname, '..');
 const EXT = path.join(ROOT, 'extension-only');
+// The words of a page, without its markup: what a reader of the privacy policy reads.
+const wordsOf = (html) => html.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(style|head|header)\b[\s\S]*?<\/\1>/g, ' ').replace(/<\/?a\b[^>]*>/g, '').replace(/<[^>]+>/g, ' ').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim();
 
 test('the package: fit to upload, complete, and nothing in it that should not ship', (t) => {
   assert.deepEqual(store.problems(), []);
@@ -25,7 +28,7 @@ test('the package: fit to upload, complete, and nothing in it that should not sh
   assert.ok(made.bytes < 5 * 1024 * 1024, `${made.bytes} bytes`);
   const listed = execFileSync('/usr/bin/unzip', ['-Z1', made.zipFile]).toString().trim().split('\n').sort();
   assert.equal(listed.length, made.count);
-  for (const name of ['manifest.json', 'background.js', 'worker.js', 'pages/dashboard.html', 'pages/privacy.html', 'pages/data.html', 'pages/ai.html', 'lib/api.js', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/LICENSE', 'icons/icon-128.png']) {
+  for (const name of ['manifest.json', 'background.js', 'worker.js', 'pages/dashboard.html', 'pages/settings.html', 'pages/privacy.html', 'pages/syllabus.html', 'pages/data.html', 'pages/ai.html', 'pages/moved.js', 'pages/todo.css', 'lib/api.js', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/LICENSE', 'icons/icon-128.png']) {
     assert.ok(listed.includes(name), name);
   }
   // Notes for people, and anything of the current Easel, stay out.
@@ -46,8 +49,36 @@ test('the package: fit to upload, complete, and nothing in it that should not sh
   }
   // Built twice, it is the same file: nothing of the day or the computer goes into it.
   assert.ok(fs.readFileSync(made.zipFile).equals(store.zipOf(store.files())));
-  // The policy to publish is the page that ships.
-  assert.ok(fs.readFileSync(made.policyFile).equals(fs.readFileSync(path.join(EXT, 'pages', 'privacy.html'))));
+  // The policy to publish has the words of the page that ships, to the letter, and stands alone
+  // wherever it is put: the page in the extension loads Easel's stylesheet and header, which a
+  // page on the web has no way to load.
+  const published = fs.readFileSync(made.policyFile, 'utf8');
+  assert.equal(published, store.policyPage());
+  assert.equal(wordsOf(published), wordsOf(fs.readFileSync(path.join(EXT, 'pages', 'privacy.html'), 'utf8')));
+  assert.doesNotMatch(published, /<script|<link|<img|<header|src=|@import|url\(|href="(?!https:\/\/)/i, 'it stands alone, wherever it is published');
+  assert.match(published, /<title>Easel: privacy policy<\/title>/);
+});
+
+test('the package, as a store user gets it: no page calls Easel by a developer\'s name for it', () => {
+  const packaged = new Map(store.files().map(([name, bytes]) => [name, bytes.toString('utf8')]));
+  // Tab titles: "Easel" and "<Page> · Easel", whatever the folder's own pages say.
+  const title = (name) => /<title>([^<]*)<\/title>/.exec(packaged.get(name))[1];
+  assert.deepEqual(['dashboard', 'settings', 'privacy', 'syllabus', 'ai', 'data'].map((page) => title(`pages/${page}.html`)),
+    ['Easel', 'Settings · Easel', 'Privacy · Easel', 'Syllabus · Easel', 'Settings · Easel', 'Settings · Easel']);
+  const developerWords = /extension-only|localhost|Easel Sync/i;
+  for (const [name, text] of packaged) {
+    // What a page shows: its title, its text, its tooltips and labels. And what its script can put there.
+    if (/^pages\/.+\.html$/.test(name)) assert.doesNotMatch(store.shownOnPage(text), developerWords, name);
+    if (/^(pages\/.+|worker)\.js$/.test(name)) assert.doesNotMatch(store.shownByScript(text), developerWords, name);
+    // The pill that named the version in the header of the secondary pages, and its tooltip, are gone.
+    if (/^pages\/.+\.html$/.test(name) && name !== 'pages/dashboard.html') assert.doesNotMatch(text, /class="pill"|\stitle="/, name);
+  }
+  // The check is one the packaging script makes itself, so a build with such a word is refused, not shipped.
+  assert.match(store.shownOnPage('<title>Easel (extension-only)</title><p>x</p>'), /extension-only/);
+  assert.match(store.shownOnPage('<span title="It does not use the dashboard on localhost.">x</span>'), /localhost/);
+  assert.doesNotMatch(store.shownOnPage('<!-- separate from Easel Sync --><script>// localhost</script><p>Easel</p>'), developerWords);
+  assert.doesNotMatch(store.shownByScript('// The dashboard of the extension-only Easel\nconst a = 1; // not Easel Sync\n/* localhost */'), developerWords);
+  assert.match(store.shownByScript("say('Keep Chrome open with the Easel Sync extension turned on.');"), developerWords);
 });
 
 test('the listing: within the store\'s limits, and saying what the extension does and does not do', () => {
@@ -55,8 +86,16 @@ test('the listing: within the store\'s limits, and saying what the extension doe
   assert.ok(name.length <= 75 && summary.length <= 132 && description.length <= 16000, `${name.length}/${summary.length}/${description.length}`);
   assert.match(name, /^Easel\b/);
   assert.match(description, /not affiliated with or endorsed by Instructure/);
-  // What is promised is what is so: read-only, kept on the computer, AI off until turned on, no key.
-  for (const claim of [/only reads/, /never sees your password/, /no account, no server, no analytics and no ads/, /off until you turn it on/, /holds no API key/]) assert.match(description, claim);
+  // What is promised is what is so: read-only, kept on the computer, AI off until turned on.
+  for (const claim of [/only reads/, /never sees your password/, /no account, no server, no analytics and no ads/, /off until you turn it on/]) assert.match(description, claim);
+  // It opens with what Easel does and with how to start, not with the slogan the summary already has.
+  assert.ok(description.startsWith('Every graded assignment from all your Canvas classes on one page, sorted by day, with how each grade is built.\n\nTo start, click the Easel icon in Chrome\'s toolbar and paste the link to your Canvas. That is the whole setup.\n\n'));
+  assert.match(description, /What a score would do to your grade/);
+  // The AI block: short, naming Ask Easel, and plain about what each choice needs.
+  const ai = description.split('\n\n').find((block) => block.startsWith('OPTIONAL: AI'));
+  assert.ok(ai.split('\n').slice(1).join(' ').split(/\s+/).length <= 60, ai);
+  for (const said of [/Ask Easel/, /ChatGPT needs nothing installed/, /Claude needs one Terminal step on a Mac or Linux/]) assert.match(ai, said);
+  assert.doesNotMatch(description, /API key|\.docx|\.rtf|helper program/);
   // Plain text, as the store wants it.
   assert.doesNotMatch(description + summary, /<[a-z][^>]*>|\*\*|\]\(/);
   // The guide names every permission the manifest asks for, with its justification.
@@ -66,6 +105,10 @@ test('the listing: within the store\'s limits, and saying what the extension doe
     assert.ok(guide.includes(`\`${permission}\``), `${permission} has no justification in store/listing.md`);
   }
   assert.ok(guide.includes(`${summary.length} characters`), 'the guide states the summary\'s real length');
+  // What the reviewer is told is what is so: both install-time permissions, a helper for Claude only, and no button that is not there.
+  assert.match(guide, /`storage` and `nativeMessaging` as the\s+install-time permissions/);
+  assert.match(guide.replace(/\n> /g, ' '), /with ChatGPT, after a sign-in on OpenAI's own page and with nothing installed; with Claude, through a separate helper program/);
+  assert.doesNotMatch(guide, /Look for Claude Code|AI settings page|`storage` as the only/);
   // The screenshots the guide names exist and are the size the store takes.
   for (const file of fs.readdirSync(path.join(ROOT, 'store', 'screenshots')).filter((f) => f.endsWith('.png'))) {
     const png = fs.readFileSync(path.join(ROOT, 'store', 'screenshots', file));
@@ -77,8 +120,10 @@ test('the listing: within the store\'s limits, and saying what the extension doe
 
 test('the privacy policy: one page, with no script, that says what the code does', () => {
   const policy = fs.readFileSync(path.join(EXT, 'pages', 'privacy.html'), 'utf8');
-  assert.doesNotMatch(policy, /<script|<link|<img|src=|@import|url\(/i, 'it stands alone, wherever it is published');
-  const text = policy.replace(/<style>[\s\S]*?<\/style>/, '').replace(/<[^>]+>/g, ' ').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ');
+  // Inside the extension it has Easel's header and stylesheet and no script; the copy that is published stands alone (see the package's test).
+  assert.doesNotMatch(policy, /<script|@import|url\(/i);
+  assert.doesNotMatch(store.policyPage(), /<script|<link|<img|src=|@import|url\(/i, 'it stands alone, wherever it is published');
+  const text = wordsOf(policy);
   for (const said of ['never sees, asks for or stores your password', 'It only ever reads', 'when you open its dashboard and when you press Refresh', 'receive nothing',
     'off until you turn them on', 'holds no API key', 'not your scores', 'Erase everything', 'not affiliated with or endorsed by Instructure']) {
     assert.ok(text.includes(said), said);
@@ -88,9 +133,13 @@ test('the privacy policy: one page, with no script, that says what the code does
   for (const file of ['lib/canvas.js', 'assignment.js', 'materials.js']) {
     assert.doesNotMatch(fs.readFileSync(path.join(EXT, file), 'utf8'), /method:\s*['"](POST|PUT|PATCH|DELETE)/i, file);
   }
-  // It is reachable from the dashboard, next to the page that lists and erases what is kept.
-  const dashboard = fs.readFileSync(path.join(EXT, 'pages', 'dashboard.html'), 'utf8');
-  for (const page of ['ai.html', 'data.html', 'privacy.html']) assert.ok(dashboard.includes(`<a href="${page}">`), page);
+  // It is reachable from the dashboard and from Settings, and leads to where what is kept is listed and erased.
+  // (The dashboard links to Settings, or to the old pages that now only lead there.)
+  const dashboard = ['dashboard.html', 'dashboard.js'].map((file) => fs.readFileSync(path.join(EXT, 'pages', file), 'utf8')).join('\n');
+  assert.match(dashboard, /privacy\.html/);
+  assert.match(dashboard, /settings\.html|ai\.html/);
+  assert.match(fs.readFileSync(path.join(EXT, 'pages', 'settings.html'), 'utf8'), /<a [^>]*href="privacy\.html"/);
+  assert.match(policy, /<a href="settings\.html#data">Your data<\/a>/);
 });
 
 test('your data: everything kept is listed, exported as readable files, and erased', async () => {
@@ -112,7 +161,7 @@ test('your data: everything kept is listed, exported as readable files, and eras
   const list = await dataInventory(storage);
   assert.deepEqual(list.map((x) => `${x.place}/${x.key}`).sort(), ['cache/../odd key', 'cache/packet.10-100', 'cache/raw', 'cache/syllabus.10', 'kept/ai', 'kept/canvas', 'kept/classes', 'kept/custom', 'kept/overrides', 'kept/status']);
   assert.ok(list.every((x) => x.bytes > 0 && x.what.length > 10));
-  assert.equal(list.find((x) => x.key === 'syllabus.10').what, 'One class’s syllabus, as logged');
+  assert.equal(list.find((x) => x.key === 'syllabus.10').what, 'One class’s syllabus, as saved');
   assert.ok(list[0].bytes >= list.at(-1).bytes, 'largest first');
 
   const { bytes, count } = await exportData(storage);
@@ -125,11 +174,67 @@ test('your data: everything kept is listed, exported as readable files, and eras
   const read = async (name) => new TextDecoder().decode(await entries.get(name)());
   assert.deepEqual(JSON.parse(await read('kept/overrides.json')).done[100] !== undefined, true);
   assert.equal(JSON.parse(await read('cache/raw.json')).snapshot[0].as[0].description, 'Write up the enzyme lab.');
-  assert.match(await read('README.txt'), /kept\/custom\.json {2}\(\d+ bytes\) {2}Items you added by hand/);
+  assert.match(await read('README.txt'), /kept\/custom\.json {2}\(\d+ bytes\) {2}Items you added/);
 
   await eraseData(storage);
   assert.deepEqual([await storage.kept.keys(), await storage.cache.keys()], [[], []]);
   // Back to the first page.
   assert.equal((await new EaselState(storage).load()).payload().needsSetup, true);
   assert.equal((await new EaselState(storage).load()).payload().baseUrl, '');
+});
+
+test('your data: what the dashboard page keeps for itself is listed, exported and erased too', async () => {
+  // The page's own storage (localStorage), as the dashboard leaves it.
+  const held = new Map();
+  const page = { get length() { return held.size; }, key: (i) => [...held.keys()][i] ?? null, getItem: (k) => (held.has(k) ? held.get(k) : null), setItem: (k, v) => held.set(k, String(v)), removeItem: (k) => held.delete(k) };
+  const storage = memoryStorage();
+  await storage.kept.set('canvas', 'https://canvas.example.edu');
+  // Nothing of the page's yet: the list is the same with and without it.
+  assert.deepEqual(await dataInventory(storage, page), await dataInventory(storage));
+
+  const chat = { messages: [{ role: 'user', text: 'When is the final?' }, { role: 'assistant', text: 'December 14 at 9 am.' }], sessionId: 'abc' };
+  page.setItem('cm.chat', JSON.stringify(chat));
+  page.setItem('cm.targets', JSON.stringify({ 10: 93 }));
+  page.setItem('cm.toured', 'true');
+  page.setItem('cm.view', '"classes"');
+  page.setItem('cm.hiddenCourses', '[20]');
+  page.setItem('cm.calc.10', 'true');
+  page.setItem('not Easel\'s', 'left alone');
+
+  const list = await dataInventory(storage, page);
+  const lines = Object.fromEntries(list.filter((x) => x.place === 'page').map((x) => [x.what, x.bytes]));
+  assert.deepEqual(Object.keys(lines).sort(), ['How you left the dashboard: the tab you were on, classes you hid, what was open', 'The grade you are aiming for in each class', 'Your Ask Easel conversation']);
+  assert.equal(lines['Your Ask Easel conversation'], Buffer.byteLength(JSON.stringify(chat)));
+  assert.equal(lines['The grade you are aiming for in each class'], Buffer.byteLength('{"10":93}'));
+  assert.ok(list.every((x) => x.bytes > 0 && !('value' in x)), 'sizes, and never the content itself, in the list');
+
+  // The export: each as a readable file of its own, under a name Easel made.
+  const { bytes, count } = await exportData(storage, Date.parse('2026-12-02T12:00:00Z'), page);
+  assert.equal(count, 4);
+  const entries = unzip(bytes);
+  assert.deepEqual([...entries.keys()].sort(), ['README.txt', 'kept/canvas.json', 'page/ask-easel-conversation.json', 'page/dashboard-view.json', 'page/grade-targets.json']);
+  const read = async (name) => new TextDecoder().decode(await entries.get(name)());
+  assert.deepEqual(JSON.parse(await read('page/ask-easel-conversation.json')), chat);
+  assert.match(await read('page/ask-easel-conversation.json'), /\n "messages": \[\n/, 'laid out to be read');
+  assert.deepEqual(JSON.parse(await read('page/grade-targets.json')), { 10: 93 });
+  assert.deepEqual(JSON.parse(await read('page/dashboard-view.json')), { 'cm.calc.10': true, 'cm.hiddenCourses': [20], 'cm.toured': true, 'cm.view': 'classes' });
+  assert.match(await read('README.txt'), /page\/ask-easel-conversation\.json {2}\(\d+ bytes\) {2}Your Ask Easel conversation/);
+
+  // An empty conversation and no targets are not things kept; they still go when everything is erased.
+  page.setItem('cm.chat', JSON.stringify({ messages: [], sessionId: null }));
+  page.setItem('cm.targets', '{}');
+  assert.deepEqual((await dataInventory(storage, page)).filter((x) => x.place === 'page').map((x) => x.key), ['dashboard-view']);
+  // Something that is not JSON is kept as the text it is, and does not stop the export.
+  page.setItem('cm.odd', '{not json');
+  assert.equal(JSON.parse(await new TextDecoder().decode(await unzip((await exportData(storage, Date.now(), page)).bytes).get('page/dashboard-view.json')()))['cm.odd'], '{not json');
+
+  // Erase everything: the conversation, the targets, the tour-seen mark and the last tab go with the rest.
+  page.setItem('cm.chat', JSON.stringify(chat));
+  await eraseData(storage, page);
+  assert.deepEqual([...held.keys()], ['not Easel\'s'], 'every name of Easel\'s is gone, and nothing else is touched');
+  assert.deepEqual([await storage.kept.keys(), await storage.cache.keys(), await dataInventory(storage, page)], [[], [], []]);
+  // Without the page's storage (the background script has none) the rest is erased as before.
+  await storage.kept.set('canvas', 'https://canvas.example.edu');
+  await eraseData(storage);
+  assert.deepEqual(await storage.kept.keys(), []);
 });

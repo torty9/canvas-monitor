@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>Settings · Easel</title>
+<link rel="icon" href="../icons/icon-32.png">
+<link rel="stylesheet" href="todo.css">
+<body>
+<header class="top">
+  <span class="brand"><img src="../icons/icon-32.png" width="24" height="24" alt="">Easel</span>
+  <span class="spacer"></span>
+  <a class="btn" href="dashboard.html">Back to dashboard</a>
+</header>
+<main>
+  <h1>Settings</h1>
+
+  <section id="canvas" aria-labelledby="canvas-title">
+    <h2 id="canvas-title">Canvas</h2>
+    <div id="canvas-app" aria-live="polite"></div>
+  </section>
+
+  <section id="ai" aria-labelledby="ai-title">
+    <h2 id="ai-title">AI</h2>
+    <div id="ai-app" aria-live="polite"></div>
+  </section>
+
+  <section id="data" aria-labelledby="data-title">
+    <h2 id="data-title">Your data</h2>
+    <div id="data-app" aria-live="polite"></div>
+  </section>
+
+  <section id="help" aria-labelledby="help-title">
+    <h2 id="help-title">Help</h2>
+    <div class="card">
+      <div class="set">
+        <div class="set-text">
+          <span class="set-name">Tour</span>
+          <span class="set-note">A short walk around the dashboard.</span>
+        </div>
+        <a class="btn" id="tour" href="dashboard.html#tour">Take the tour</a>
+      </div>
+      <div class="set">
+        <div class="set-text">
+          <span class="set-name">Privacy</span>
+          <span class="set-note">What Easel reads, where it is kept, and what leaves this computer.</span>
+        </div>
+        <a class="btn" id="privacy" href="privacy.html">Read it</a>
+      </div>
+    </div>
+  </section>
+</main>
+<!-- The libraries the dashboard loads, in its order: the Canvas section uses what the dashboard's first page uses. -->
+<script src="../lib/classify.js"></script>
+<script src="../lib/raw.js"></script>
+<script src="../lib/hash.js"></script>
+<script src="../lib/grades.js"></script>
+<script src="../lib/zip.js"></script>
+<script src="../lib/assignment-prompt.js"></script>
+<script src="../lib/syllabus-text.js"></script>
+<script src="../lib/summaries.js"></script>
+<script src="../lib/storage.js"></script>
+<script src="../lib/state.js"></script>
+<script src="../lib/canvas.js"></script>
+<script src="../lib/unzip.js"></script>
+<script src="../lib/docx-text.js"></script>
+<script src="../lib/pptx-text.js"></script>
+<script src="../lib/file-text.js"></script>
+<script src="../lib/syllabus-store.js"></script>
+<script src="../lib/connections.js"></script>
+<script src="../lib/api.js"></script>
+<script src="../lib/your-data.js"></script>
+<script src="settings-page.js"></script>
+<script src="ai-page.js"></script>
+<script src="data-page.js"></script>
+</body>
+</html>

@@ -86,7 +86,12 @@ test('one line: the helper is installed, the browser is told, and it answers Eas
   const at = home('signed-in');
   const run = connect(at, [ID]);
   assert.equal(run.code, 0, run.out);
-  assert.match(run.out, /using the one on this computer[\s\S]*Claude Code\n {2}already on this computer[\s\S]*Claude Code is signed in[\s\S]*Done\. Go back to Easel/);
+  assert.match(run.out, /using the one on this computer[\s\S]*Claude Code\n {2}already on this computer[\s\S]*Connected to Chrome\.[\s\S]*Claude Code is signed in[\s\S]*\nDone\. Go back to Easel\.\n$/);
+  // What the student reads has no path of the browser's in it; --verbose adds them.
+  assert.doesNotMatch(run.out, /NativeMessagingHosts|Almost done/);
+  const verbose = connect(at, ['--verbose', ID]);
+  assert.equal(verbose.code, 0, verbose.out);
+  assert.ok(verbose.out.includes(`  Connected to Chrome.\n    ${path.join(hostsDir(at), 'com.easel.ai.json')}\n`), verbose.out);
   const manifest = manifestOf(at);
   assert.deepEqual({ ...manifest, path: null }, { name: 'com.easel.ai', description: 'Lets the Easel extension use Claude Code on this computer', path: null, type: 'stdio', allowed_origins: [`chrome-extension://${ID}/`] });
   assert.equal(manifest.path, path.join(at, '.easel', 'helper', 'easel-ai-host'));
@@ -131,7 +136,7 @@ test('one line, on a computer with nothing: Node and Claude Code are fetched, an
 
   const run = connect(at, [ID], { ...bare, EASEL_NODE_SHA: nodeSha });
   assert.equal(run.code, 0, run.out);
-  assert.match(run.out, /downloading a private copy from nodejs\.org[\s\S]*not here yet: running Anthropic's installer[\s\S]*Its sign-in page is opening in your browser[\s\S]*Done\./);
+  assert.match(run.out, /downloading a private copy from nodejs\.org[\s\S]*not here yet: running Anthropic's installer[\s\S]*Its sign-in page is opening in your browser[\s\S]*\nDone\. Go back to Easel\.\n/);
   assert.equal(fs.readFileSync(path.join(at, '.fake-claude-auth.log'), 'utf8'), 'login\n', 'Claude Code\'s own sign-in, once');
   // The helper runs on the private copy, finds Claude Code where the installer put it, and sees it signed in.
   assert.match(fs.readFileSync(manifestOf(at).path, 'utf8'), new RegExp(`for node in "${path.join(at, '.easel', 'helper', 'node', 'bin', 'node').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`));
@@ -152,12 +157,16 @@ test('one line: a wrong id, a missing id or a damaged download installs nothing'
   }
   const damaged = connect(at, [ID], { EASEL_HELPER_SHA: '0'.repeat(64) });
   assert.notEqual(damaged.code, 0);
-  assert.match(damaged.out, /is not the one this line expects\. Nothing was installed\./);
+  assert.match(damaged.out, /is not the one the setup command expects\. Nothing was installed\./);
   assert.ok(!fs.existsSync(path.join(at, '.easel', 'helper', 'app')) && !fs.existsSync(hostsDir(at)));
   // A sign-in the student does not finish is not a failure: the settings page has the button.
   const out = home('signed-out', { claude: 'out' });
   fs.writeFileSync(path.join(out, '.local', 'bin', 'claude'), fakeClaude.replace('echo in > "$auth"', 'true'), { mode: 0o755 });
   const unfinished = connect(out, [ID]);
   assert.equal(unfinished.code, 0, unfinished.out);
-  assert.match(unfinished.out, /The sign-in was not finished\. That is fine[\s\S]*"Sign in with Claude"[\s\S]*Done\./);
+  assert.match(unfinished.out, /The sign-in was not finished\. That is fine[\s\S]*"Sign in with Claude"[\s\S]*\nAlmost done\. Finish signing in under AI in Easel's Settings\.\n$/);
+  // Only a setup with nothing left to do says "Done."
+  assert.doesNotMatch(unfinished.out, /Done\./);
+  // No wording of the script calls the command "the line".
+  assert.doesNotMatch(fs.readFileSync(made.connect, 'utf8').split('\n').filter((line) => !line.startsWith('#')).join('\n'), /\b(this|the|whole) line\b|AI settings/);
 });

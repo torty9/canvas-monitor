@@ -33,12 +33,12 @@ function trackClasses(classes, courses, now) {
     if (!known) {
       // Whatever is there on the very first run is the starting point, not news.
       out[c.id] = { code: c.code, name: c.name, firstSeen: now, baseline: firstRun };
-      if (!firstRun) events.push({ type: 'class-added', courseId: c.id, message: `New class in Canvas: ${c.code} (${c.name}). Reading its syllabus on this sync.` });
+      if (!firstRun) events.push({ type: 'class-added', courseId: c.id, message: `New class in Canvas: ${c.code} (${c.name}).` });
       changed = true;
     } else if (known.gone) {
       const { gone, ...back } = known;
       out[c.id] = back;
-      events.push({ type: 'class-added', courseId: c.id, message: `${c.code} is back in your active Canvas courses.` });
+      events.push({ type: 'class-added', courseId: c.id, message: `${c.code} is back in your Canvas classes.` });
       changed = true;
     }
   }
@@ -46,7 +46,7 @@ function trackClasses(classes, courses, now) {
   for (const [id, known] of Object.entries(out)) {
     if (!present.has(id) && !known.gone) {
       out[id] = { ...known, gone: now };
-      events.push({ type: 'class-removed', courseId: Number(id), message: `${known.code} is no longer in your active Canvas courses.` });
+      events.push({ type: 'class-removed', courseId: Number(id), message: `${known.code} is no longer in your Canvas classes.` });
       changed = true;
     }
   }
@@ -197,7 +197,7 @@ class EaselState {
   // The school's Canvas address, as typed or pasted. Throws if it is not an https address.
   async setCanvas(input) {
     const canvas = canvasFromInput(input);
-    if (!canvas) throw new Error('That does not look like a Canvas address.');
+    if (!canvas) throw new Error('That does not look like a Canvas link.');
     await this.kept.set('canvas', canvas);
     return this.load();
   }

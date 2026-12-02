@@ -20,7 +20,7 @@ fs.rmSync(path.join(ROOT, 'host', 'canvas-monitor-host'), { force: true });
 if (process.argv.includes('--remove')) {
   fs.rmSync(MANIFEST, { force: true });
   fs.rmSync(WRAPPER, { force: true });
-  console.log(`Removed ${MANIFEST}`);
+  console.log(`Removed Easel's helper: ${MANIFEST}`);
   process.exit(0);
 }
 
@@ -45,6 +45,6 @@ fs.writeFileSync(
     2
   ) + '\n'
 );
-console.log(`Installed ${MANIFEST}`);
+console.log(`Registered Easel's helper with Chrome: ${MANIFEST}`);
 console.log(`Helper:   ${WRAPPER}`);
 console.log(`Allowed:  chrome-extension://${extensionId}/`);

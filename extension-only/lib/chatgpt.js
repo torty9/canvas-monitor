@@ -31,7 +31,7 @@ const KEYS = `${AUTH}/.well-known/jwks.json`;
 const API = 'https://api.openai.com/v1';
 const USAGE_PAGE = 'https://chatgpt.com/settings/usage';
 // OpenAI sends the browser back to an address on this computer, and takes no other kind. Nothing
-// listens there: the AI settings page sees the tab arrive at it and hands the address over.
+// listens there: the Settings page sees the tab arrive at it and hands the address over.
 const CALLBACK_HOST = 'http://127.0.0.1';
 const CALLBACK_PATH = '/auth/callback';
 // What Chrome is asked to allow when the student presses the button: OpenAI's sign-in, its API,
@@ -67,7 +67,7 @@ const SAID = {
   subscription_sharing_usage_limit_exceeded: `You have reached a ChatGPT usage limit: your plan’s, or the one set for Easel. See ${USAGE_PAGE}`,
   subscription_sharing_usage_unavailable: 'ChatGPT could not check your usage just now. Try again in a minute.',
   subscription_sharing_user_unavailable: 'ChatGPT could not look up your account just now. Try again in a minute.',
-  subscription_sharing_invalid_user: 'ChatGPT did not accept the sign-in. Open AI settings and sign in again.',
+  subscription_sharing_invalid_user: 'ChatGPT did not accept the sign-in. Open Settings and sign in again.',
 };
 
 // What OpenAI answered when it refused, as one error. `body` is the JSON it sent, if any.
@@ -79,7 +79,7 @@ function refusal(status, body) {
   const at = { code, status, limit: code === 'subscription_sharing_usage_limit_exceeded' || status === 429, signIn: code === 'subscription_sharing_invalid_user' };
   if (code && SAID[code]) return new ChatGPTError(SAID[code], at);
   if (status === 429) return new ChatGPTError(SAID.subscription_sharing_usage_limit_exceeded, at);
-  if (status === 401) return new ChatGPTError('ChatGPT did not accept the sign-in. Open AI settings and sign in again.', { ...at, signIn: true });
+  if (status === 401) return new ChatGPTError('ChatGPT did not accept the sign-in. Open Settings and sign in again.', { ...at, signIn: true });
   if (status === 403) return new ChatGPTError(`ChatGPT does not allow this for your account${detail ? `: ${detail}` : '.'}`, at);
   if (status >= 500) return new ChatGPTError('ChatGPT is not answering right now. Try again in a minute.', at);
   return new ChatGPTError(`ChatGPT refused the request${code ? ` (${code}${param})` : ''}${detail ? `: ${detail}` : '.'}`, at);
@@ -225,7 +225,7 @@ class ChatGPT {
       const tokens = await this.form(TOKEN, { grant_type: 'authorization_code', client_id: clientId, code, code_verifier: attempt.verifier, redirect_uri: attempt.redirect, resource: API });
       const who = await this.identity(tokens.id_token, clientId, attempt.nonce);
       if (attempt.subject && who.sub !== attempt.subject) {
-        return { ok: false, error: 'That is a different ChatGPT account from the one Easel was connected to. To switch, choose “Use a different account”.' };
+        return { ok: false, error: 'That is a different ChatGPT account from the one Easel was connected to. To switch, choose “Use a different ChatGPT account”.' };
       }
       const before = attempt.clientId ? await this.kept.get('account') : null;
       await this.kept.set('account', { ...this.tokenSet(tokens), email: short(who.email, 200) || null, subject: who.sub, client_id: clientId, id_token: tokens.id_token,
@@ -301,19 +301,19 @@ class ChatGPT {
   // requests at once share one renewal: the renewal token works once.
   async token(force = false) {
     const account = await this.kept.get('account');
-    if (!account || !account.refresh_token) throw new ChatGPTError('ChatGPT is not connected. Open AI settings to connect it.', { signIn: true });
+    if (!account || !account.refresh_token) throw new ChatGPTError('ChatGPT is not connected. Open Settings to connect it.', { signIn: true });
     if (!force && account.expires_at - this.now() > 120000) return account.access_token;
     if (!this.renewing) {
       this.renewing = (async () => {
         const now = await this.kept.get('account'); // as it is this moment, not as it was a line ago
-        if (!now || !now.refresh_token) throw new ChatGPTError('ChatGPT is not connected. Open AI settings to connect it.', { signIn: true });
+        if (!now || !now.refresh_token) throw new ChatGPTError('ChatGPT is not connected. Open Settings to connect it.', { signIn: true });
         let tokens;
         try {
           tokens = await this.form(TOKEN, { grant_type: 'refresh_token', client_id: now.client_id, refresh_token: now.refresh_token, resource: API });
         } catch (err) {
           if (!SPENT.has(err.code)) throw err; // a bad connection is no reason to forget the sign-in
           await this.forget(now);
-          throw new ChatGPTError('The ChatGPT sign-in has run out. Open AI settings and sign in again.', { code: err.code, signIn: true });
+          throw new ChatGPTError('The ChatGPT sign-in has run out. Open Settings and sign in again.', { code: err.code, signIn: true });
         }
         const next = { ...now, ...this.tokenSet(tokens), ...(typeof tokens.id_token === 'string' ? { id_token: tokens.id_token } : {}) };
         await this.kept.set('account', next);

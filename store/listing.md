@@ -13,8 +13,10 @@ assistant's included, read or click on Web Store pages. Everything below is read
    `store/build/privacy-policy.html`. It refuses if anything in the package would get the
    upload rejected.
 2. The privacy policy is published at
-   <https://torty9.github.io/canvas-monitor/privacy.html> (since 2026-12-01). It is the
-   same page that ships inside the extension. It lives on the repository's `gh-pages`
+   <https://torty9.github.io/canvas-monitor/privacy.html> (since 2026-12-01). It has the
+   same words as the page that ships inside the extension: the script writes it to
+   `store/build/privacy-policy.html` from that page, without the header and the links
+   into the extension, so that it stands alone. It lives on the repository's `gh-pages`
    branch, which holds that page and a one-line front page and nothing else; GitHub Pages
    serves that branch. If the policy changes, see "When the privacy policy changes" at
    the end.
@@ -50,7 +52,7 @@ assistant's included, read or click on Web Store pages. Everything below is read
 | Category | Education |
 | Language | English |
 | Store icon | `extension-only/icons/icon-128.png` |
-| Screenshots | `store/screenshots/1-to-do.png` to `5-ask-easel.png`, 1280×800, taken from the extension itself running against made-up classes: no real names or grades, no Canvas logo. Pictures 2, 4 and 5 show the optional AI features turned on (the calculated grade, an assignment's summary, Ask Easel); the sentences in them were written for the pictures. If you would rather show only what works without Claude Code, use 1 and 3 |
+| Screenshots | `store/screenshots/1-to-do.png` to `5-ask-easel.png`, 1280×800, taken from the extension itself running against made-up classes: no real names or grades, no Canvas logo. Pictures 2, 4 and 5 show the optional AI features turned on (the calculated grade, an assignment's summary, Ask Easel); the sentences in them were written for the pictures. If you would rather show only what works without AI, use 1 and 3 |
 | Small promo tile | `store/screenshots/promo-440x280.png` (optional) |
 | Homepage URL | The repository, or leave empty |
 | Support URL | The repository's issue page, or leave empty |
@@ -70,7 +72,7 @@ assistant's included, read or click on Web Store pages. Everything below is read
 | Host permission `https://*.inscloudgate.net/*` | Canvas serves file downloads (a syllabus PDF, an assignment's template) from this domain. |
 | Optional host permission `https://*/*` | Some schools run Canvas on their own domain, for example canvas.school.edu. The student types that address once and the extension asks for access to that one site. A student who chooses to run the optional AI features on their own ChatGPT plan presses "Continue with ChatGPT", and the extension asks for access to OpenAI's sign-in and API (auth.openai.com and api.openai.com), where it sends the course text to be summarized under the student's own account. It never requests access to all sites. |
 | Optional host permission `http://127.0.0.1/*` | Asked for together with the two OpenAI sites, and only when the student presses "Continue with ChatGPT". OpenAI's sign-in for open-source apps finishes by sending the browser to an address on the student's own computer, and accepts no other kind. The extension needs this permission to see that the sign-in tab has arrived there and read the answer from its address. It requests nothing from that address and nothing listens there. |
-| `nativeMessaging` | Lets a student who uses Claude Code have it write summaries and answer questions on their own computer, through a small helper program the student installs themselves with one command shown on the AI settings page. The extension only ever talks to that one helper (`com.easel.ai`), which accepts this extension alone. Without the helper the permission does nothing, and the extension works fully without it. It is a required permission, not an optional one, so that connecting takes the student one step: asked for later, Chrome needs a second prompt and a restart of the extension before it takes effect. |
+| `nativeMessaging` | Lets a student who uses Claude Code have it write summaries and answer questions on their own computer, through a small helper program the student installs themselves with one setup command shown under AI in Settings. The extension only ever talks to that one helper (`com.easel.ai`), which accepts this extension alone. Without the helper the permission does nothing, and the extension works fully without it. It is a required permission, not an optional one, so that connecting takes the student one step: asked for later, Chrome needs a second prompt and a restart of the extension before it takes effect. |
 
 **Are you using remote code?** No. Every script is in the package, including pdf.js
 (Mozilla's published build, unmodified, under `vendor/pdfjs/` with its license).
@@ -81,7 +83,7 @@ Tick **Website content** (the student's course pages, assignments and grades are
 and kept on their device). Tick **Personally identifiable information** and
 **Authentication information** as well: a student who connects ChatGPT has their name
 and email address, and the sign-in token OpenAI issues, kept in the browser on their
-device (the email is shown on the AI settings page; the token is what keeps them signed
+device (the email is shown under AI in Settings; the token is what keeps them signed
 in). Nothing else applies: no health, financial, location, web history or activity data,
 and no personal communications.
 
@@ -108,44 +110,72 @@ Free. All regions, unless you want to limit it. Visibility as decided above.
 
 ## Notes for the reviewer (the "test instructions" box)
 
-> Easel needs a Canvas login to show data. Without one, the first page ("Connect Easel to
-> your Canvas") is what appears: it asks for the address of a Canvas site and reads
-> nothing until one is given. A free Canvas account at canvas.instructure.com ("Free for
-> Teacher") is enough to see it work: sign in there, create a course and enrol a student
-> account, then open the extension and enter https://canvas.instructure.com.
+> Easel needs a Canvas login to show data. Its dashboard opens once by itself right after
+> installing, and from the toolbar icon after that. Without a Canvas login, the first page
+> is what appears: it asks for the link to a Canvas site and reads nothing until one is
+> given. A free Canvas account at canvas.instructure.com ("Free for Teacher") is enough to
+> see it work: sign in there, create a course and enrol a student account, then open the
+> extension and enter https://canvas.instructure.com.
 > The extension only issues GET requests to that Canvas site and to
 > *.inscloudgate.net, where Canvas serves files. The optional AI features are off by
-> default and require a separate helper program on the user's computer; they are not
-> needed to review the extension.
+> default and are not needed to review the extension. They run on the user's own account:
+> with ChatGPT, after a sign-in on OpenAI's own page and with nothing installed; with
+> Claude, through a separate helper program that the user installs on their own computer
+> (the reason for the nativeMessaging permission).
 
 ## After approval
 
 - Install it from the store in a Chrome profile without the unpacked folder, and go
   through the first page once with your own Canvas.
-- The store's id differs from the unpacked folder's. The AI helper answers only the ids
-  it was set up for, so set it up again with the store's id:
-  `node scripts/install-ai-helper.js --id <the store's id>`.
+- The store's id differs from the unpacked folder's. The helper for Claude answers only
+  the ids it was set up for, so set it up again with the store's id: in the installed
+  copy, open Settings, press "Set up Claude" and run the setup command it shows (the
+  command carries that copy's id), or run
+  `node scripts/install-ai-helper.js --id <the store's id>` in this folder.
 - If you want an unpacked development copy with the same id as the published one, the
   developer dashboard shows the public key to put into a development-only manifest.
 
 ## When the privacy policy changes
 
-Change `extension-only/pages/privacy.html` (and the date in it), build a new package, and
-put the same file on the `gh-pages` branch as `privacy.html`. From a checkout of that
-branch (`git worktree add ../easel-pages gh-pages` makes one without disturbing this one):
-copy the file over `privacy.html`, commit, and push `gh-pages`. The page updates a minute
-or so later. The address stays the same, so the listing needs no change.
+Change `extension-only/pages/privacy.html` (and the date in it), build a new package with
+`node store/package.js`, and put `store/build/privacy-policy.html` on the `gh-pages` branch
+as `privacy.html`. That file, not the page from the folder: the page in the folder loads
+Easel's stylesheet and header, which the published one has no way to load. From a
+checkout of that branch (`git worktree add ../easel-pages gh-pages` makes one without
+disturbing this one): copy the file over `privacy.html`, commit, and push `gh-pages`. The
+page updates a minute or so later. The address stays the same, so the listing needs no
+change.
+
+The page inside the extension changed on 2026-12-02 in one line that the published page
+still has in its old form: under "Contact", the link now reads "Easel's GitHub page" and
+no longer spells out the repository's old name. The address it leads to is the same.
+Publish the new file when the next package is uploaded.
 
 ## What has and has not been checked
 
 Checked in Chromium 153 with the folder loaded as it is: the store-shaped manifest (its
-content security policy, the minimum version, `storage` as the only install-time
-permission), every page, a full run against a stand-in Canvas, and the package built by
-this script loaded as an unpacked folder.
+content security policy, the minimum version, `storage` and `nativeMessaging` as the
+install-time permissions), every page, a full run against a stand-in Canvas, and the
+package built by this script loaded as an unpacked folder.
 
 Not checked, and worth one try in your own Chrome before you submit: Chrome's own
 permission prompts cannot be clicked in an automated run. That is the prompt for a
-school's own domain on the first page, the prompt behind "Look for Claude Code" on
-the AI settings page, and the prompt behind "Continue with ChatGPT". Also not checked:
-a real Canvas login, Windows and Linux, a real run of Claude Code, and a real sign-in
-with ChatGPT (it needs a ChatGPT account to press the button with).
+school's own domain (on the first page, and behind "Change" under Canvas in Settings)
+and the prompt behind "Continue with ChatGPT". Claude has no prompt of its own:
+`nativeMessaging` is granted at install. Also not checked: a real Canvas login, Windows
+and Linux, a real run of Claude Code, the setup command run from the published address,
+and a real sign-in with ChatGPT (it needs a ChatGPT account to press the button with).
+
+Changed on 2026-12-02, after that run: Settings (one page for Canvas, AI, Your data and
+Help), the privacy and syllabus pages' header, "Set up Claude", the dashboard opening once
+after install, and "Erase everything" also clearing what the dashboard page keeps. These
+were looked at in Chrome for Testing 153, headless, with the folder loaded as it is and a
+fresh profile: the dashboard opened by itself on install; Settings, Privacy and the
+syllabus page drew in light and dark with no error in the console; "Set up Claude" showed
+the two steps and "Waiting for Terminal…" with AI still off; "Not now" took it back;
+erase left nothing in either storage; the two old pages led on to Settings. Not part of
+that look: a Canvas to connect to (so "Change" was only tried as far as its refusal of an
+email address), the helper and Claude Code, ChatGPT, the export's download, and the
+dashboard's own links to Settings, which are another change. The screenshots in
+`store/screenshots/` are from before these changes.
+

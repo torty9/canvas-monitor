@@ -5,7 +5,7 @@ function collectAssignmentViaExtension(item) {
     const receive = (e) => {
       if (e.source === window && e.origin === location.origin && e.data?.type === 'cm-assignment-materials-result' && e.data.requestId === requestId) done(e.data);
     };
-    const timer = setTimeout(() => done({ ok: false, error: 'Collection timed out. Check your Canvas login and try Refresh materials again.' }), 140000);
+    const timer = setTimeout(() => done({ ok: false, error: 'Collecting took too long. Check that Chrome is signed in to Canvas, then press Refresh files.' }), 140000);
     window.addEventListener('message', receive);
     window.postMessage({ type: 'cm-assignment-materials', requestId, courseId: item.courseId, assignmentId: item.id }, location.origin);
   });
@@ -18,22 +18,28 @@ const SUBMISSION_LABELS = {
   on_paper: 'On paper', none: 'Nothing online', not_graded: 'Not graded', wiki_page: 'Page',
 };
 
-// The sheet behind an assignment row: first what it is and what to do, then, one click further, the AI prompt and files.
+// The sheet behind an assignment row: what it is and what to do first, then, each one click further, the smaller
+// details, what a score would do to the grade, and the prompt for the student's own AI. The way to Canvas and the
+// done mark sit in a foot that stays in view.
 async function openAssignment(item, course) {
-  const previousFocus = document.activeElement;
   let packet = null, busy = false, summaryShown = false;
   const titleId = 'assignment-title-' + item.id;
 
   // ----- At a glance -----
   const facts = h('div', { class: 'facts' });
   const more = h('div', { class: 'facts-more' });
+  // A part that opens on a click and is found the way it was left the next time a sheet is opened.
+  const disclosure = (key, name, title, sub, inner) => h('details', { class: 'disclose', hidden: true, ontoggle: (e) => store.set(key, e.target.open), open: store.get(key, false) },
+    h('summary', {}, h('span', { class: 'orb' }, icon(name)), h('span', { class: 'spacer' }, h('span', { class: 'ttl' }, title), sub ? h('span', { class: 'sub' }, sub) : null), icon('chevron', 'chev')),
+    h('div', { class: 'inner' }, inner));
+  const moreBox = disclosure('cm.sheet.more', 'info', 'More details', null, more);
   function showFacts() {
     const f = packet?.facts || {};
     const now = Date.now();
     const due = item.due ? new Date(item.due) : null;
     const points = f.points ?? item.points;
     const manual = isManual(item);
-    const status = manual ? 'Marked done by you' : { submitted: 'Submitted', graded: 'Graded', excused: 'Excused' }[item.status]
+    const status = manual ? 'Marked done' : { submitted: 'Submitted', graded: 'Graded', excused: 'Excused' }[item.status]
       || (item.inPerson ? 'Nothing to submit online' : due && due < now ? 'Overdue' : 'Not submitted');
     const types = (f.submission || []).map((t) => SUBMISSION_LABELS[t] || t.replace(/_/g, ' ')).join(', ');
     const tile = (label, value, sub, cls) => h('div', { class: 'fact' }, h('div', { class: 'k' }, label), h('div', { class: 'v ' + (cls || '') }, value), sub ? h('div', { class: 's' }, sub) : null);
@@ -59,6 +65,7 @@ async function openAssignment(item, course) {
     if (item.found) lines.push(foundNote(item, now));
     if (item.note) lines.push(item.note);
     more.replaceChildren(...lines.map((line) => h('div', {}, line)));
+    moreBox.hidden = !lines.length;
   }
 
   // ----- What a score would do to the grade -----
@@ -66,33 +73,34 @@ async function openAssignment(item, course) {
   // and, where the syllabus has been read, Easel's own calculation. For work that is graded the
   // number takes the place of the real score. Nothing is saved, and nothing goes to Canvas.
   const whatIf = h('div', { class: 'whatif' });
+  const whatIfBox = disclosure('cm.sheet.whatIf', 'calendar', 'What would a score do to my grade?', null, whatIf);
   async function askWhatIf(score) {
     const res = await fetch(`/api/assignments/${encodeURIComponent(item.id)}/what-if`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ score }) });
     const body = await res.json();
-    if (!res.ok) throw new Error(res.status === 404 && body.error === 'not found' ? 'restart' : body.error || 'Easel refused it.');
+    if (!res.ok) throw new Error(res.status === 404 && body.error === 'not found' ? 'restart' : body.error || 'Easel couldn’t do that.');
     return body.whatIf;
   }
   async function loadWhatIf() {
-    if (item.custom) return; // added by hand: not a column of the gradebook
+    if (item.custom) return; // added by the student: not a column of the gradebook
     let base;
     try { base = await askWhatIf(null); }
     catch (e) {
-      if (e.message === 'restart' && dialog.open) whatIf.replaceChildren(h('h3', {}, 'What a score would do to your grade'), h('p', { class: 'hint' }, 'Restart Easel to turn this on.'));
+      if (e.message === 'restart' && dialog.open) { whatIf.replaceChildren(h('p', { class: 'hint' }, 'Restart Easel to turn this on.')); whatIfBox.hidden = false; }
       return;
     }
     if (!base || !dialog.open) return;
+    whatIfBox.hidden = false;
     const full = base.points;
     const percent = (n) => `${amount(n)}%`;
     const points = (n) => (full > 0 ? `${amount(n)} of ${amount(full)} ${full === 1 ? 'point' : 'points'}` : `${amount(n)} bonus ${n === 1 ? 'point' : 'points'}`);
-    const title = h('h3', {}, 'What a score would do to your grade');
     if (!base.counts) {
-      return whatIf.replaceChildren(title, h('p', { class: 'hint' }, 'No score on this one would move your grade in ', h('b', {}, course.code),
+      return whatIf.replaceChildren(h('p', { class: 'hint' }, 'No score on this one would move your grade in ', h('b', {}, course.code),
         ' right now: it is not counted, or it would be dropped as one of the lowest scores.'));
     }
     // The grades to show: Canvas's (or, where Canvas shows none, its scores added up the way Canvas does), then Easel's own.
     const grades = [
       [base.canvas.shown ? 'Canvas grade' : 'Your Canvas scores, added up', base.canvas, null],
-      ['Easel’s calculation', base.calculated, (r) => [r.letterNow, r.letterThen]],
+      ['Calculated by Easel', base.calculated, (r) => [r.letterNow, r.letterThen]],
     ].filter(([, g]) => g && (g.now != null || g.low != null));
 
     const out = h('div', { class: 'wi-out', 'aria-live': 'polite' });
@@ -122,7 +130,7 @@ async function openAssignment(item, course) {
     }
     function showResult(score, then, typed) {
       const rows = grades.map(([label, , letters]) => {
-        const g = label === 'Easel’s calculation' ? then.calculated : then.canvas;
+        const g = label === 'Calculated by Easel' ? then.calculated : then.canvas;
         const [was, will] = letters ? letters(g) : [];
         const d = g.now != null && g.then != null ? Math.round((g.then - g.now) * 100) / 100 : null;
         const change = d == null ? '' : !d ? 'no change' : `${d > 0 ? '+' : '−'}${amount(Math.abs(d))}`;
@@ -148,14 +156,14 @@ async function openAssignment(item, course) {
         const then = await askWhatIf(typed.score);
         if (mine === turn && then && dialog.open) showResult(typed.score, then, typed);
       } catch (e) {
-        if (mine === turn) out.replaceChildren(note(`Could not work that out: ${e.message}`));
+        if (mine === turn) out.replaceChildren(note(`Couldn’t work that out: ${e.message}`));
       }
     }
     let timer;
     const input = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', placeholder: base.graded ? amount(base.score) : 'Score',
       'aria-label': `A score for ${item.name}, in points or as a percentage`, oninput: () => { clearTimeout(timer); timer = setTimeout(update, 160); } });
     const quick = (label, value) => h('button', { class: 'btn small', type: 'button', onclick: () => { input.value = value; clearTimeout(timer); update(); } }, label);
-    whatIf.replaceChildren(title,
+    whatIf.replaceChildren(
       h('p', { class: 'hint' }, base.graded ? 'See what a different score here would have meant for your grade in ' : 'Try a score to see where it would put your grade in ', h('b', {}, course.code), '. Nothing is saved or sent to Canvas.'),
       h('div', { class: 'wi-in' }, input, h('span', { class: 'unit' }, full > 0 ? `of ${amount(full)} ${full === 1 ? 'point' : 'points'}, or a %` : 'bonus points'),
         full > 0 ? [quick('100%', '100%'), quick('90%', '90%'), quick('80%', '80%'), quick('70%', '70%'), quick('0', '0')] : null),
@@ -203,7 +211,7 @@ async function openAssignment(item, course) {
     // replaceChildren() would write the word "null" for a part that is not there.
     todo.replaceChildren(...[
       text ? h('p', { class: 'plain-text' }, text.length >= 1500 ? text + ' …' : text)
-        : h('p', { class: 'hint' }, item.custom ? 'You added this by hand, so there are no Canvas instructions for it.'
+        : h('p', { class: 'hint' }, item.custom ? 'You added this item, so Canvas has no instructions for it.'
           : told ? 'The assignment itself has no instructions in Canvas. What the class says about it elsewhere is below.'
             : 'Canvas has no instructions for this one. Open it in Canvas to check for an outside tool or locked content.'),
       why ? h('div', { class: 'ai-note' }, icon('info'), h('span', {}, why, retry ? ' ' : null, retry ? h('button', { class: 'linkish', type: 'button', onclick: () => loadSummary() }, 'Try again') : null)) : null].filter(Boolean));
@@ -216,7 +224,7 @@ async function openAssignment(item, course) {
     try {
       const res = await fetch(`/api/assignments/${encodeURIComponent(item.id)}/summary`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       s = await res.json();
-      if (!res.ok) s = { error: res.status === 404 && s.error === 'not found' ? 'restart' : s.error || 'Easel refused it.' };
+      if (!res.ok) s = { error: res.status === 404 && s.error === 'not found' ? 'restart' : s.error || 'Easel couldn’t do that.' };
     } catch { s = { error: 'Could not reach Easel.' }; }
     if (!dialog.open) return;
     if (s.summary) {
@@ -226,50 +234,47 @@ async function openAssignment(item, course) {
         s.steps?.length ? h('ol', { class: 'steps' }, s.steps.map((step) => h('li', {}, step))) : null,
         s.headsUp ? h('div', { class: 'callout' }, icon('alert'), h('div', {}, s.headsUp)) : null,
         h('div', { class: 'ai-note' }, icon('sparkle'), packet?.connections?.used
-          ? (packet.connections.own ? 'Summary written by Claude from the Canvas instructions and from what the class says elsewhere, listed below. Open Canvas for the full wording.'
-            : 'Summary written by Claude from what the class says about this assignment elsewhere, listed below. The assignment itself is empty in Canvas.')
-          : 'Summary written by Claude from the Canvas instructions. Open Canvas for the full wording.'),
+          ? (packet.connections.own ? 'Summary written by AI from the Canvas instructions and from what the class says elsewhere, listed below. Open Canvas for the full wording.'
+            : 'Summary written by AI from what the class says about this assignment elsewhere, listed below. The assignment itself is empty in Canvas.')
+          : 'Summary written by AI from the Canvas instructions. Open Canvas for the full wording.'),
       ].filter(Boolean));
     } else if (summaryShown) {
       // Keep the summary that is already up rather than replacing it with an error.
     } else if (s.empty) showPlain();
-    else if (s.unavailable) showPlain('Summaries are written by the Claude CLI, which was not found on this computer. Showing the instructions as they are.');
+    else if (s.unavailable) showPlain(aiLink('Turn on AI for a short summary'));
     else if (s.error === 'restart') showPlain('Restart Easel to turn on summaries. Showing the instructions as they are.');
-    else showPlain(`Could not write a summary: ${s.error || 'no answer.'}`, true);
+    else showPlain(`Couldn’t write a summary: ${s.error || 'no answer.'}`, true);
   }
 
-  // ----- AI prompt and materials (opened on request) -----
+  // ----- Prompt for your own AI (opened on request): the assignment handed to an AI tool of the student's choice -----
   const status = h('div', { class: 'sheet-status', role: 'status', 'aria-live': 'polite' }, 'Loading assignment…');
   const warnings = h('div', {});
   const materials = h('div', {});
-  const prompt = h('textarea', { class: 'prompt', readonly: true, 'aria-label': 'AI assignment prompt', spellcheck: 'false' });
+  const prompt = h('textarea', { class: 'prompt', readonly: true, 'aria-label': 'Prompt for your own AI', spellcheck: 'false' });
   const copy = h('button', { class: 'btn primary', type: 'button', disabled: true, onclick: async () => {
-    try { await navigator.clipboard.writeText(prompt.value); status.textContent = 'Prompt copied. Attach the files listed below, or use the extracted package in Claude Code.'; }
-    catch { prompt.focus(); prompt.select(); status.textContent = 'Clipboard access was unavailable. The prompt is selected; press ⌘C or Ctrl+C to copy.'; }
+    try { await navigator.clipboard.writeText(prompt.value); status.textContent = 'Copied. Paste it into your AI and attach the files below.'; }
+    catch { prompt.focus(); prompt.select(); status.textContent = 'Couldn’t copy it for you. The prompt is selected: press ⌘C or Ctrl+C.'; }
   } }, icon('copy'), 'Copy prompt');
   const download = h('button', { class: 'btn', type: 'button', disabled: true, title: 'Prompt and collected files as a .zip', onclick: async () => {
     download.disabled = true;
     try {
       const res = await fetch(`/api/assignments/${encodeURIComponent(item.id)}/package`);
-      if (!res.ok) throw new Error((await res.json()).error || 'Could not download the package.');
+      if (!res.ok) throw new Error((await res.json()).error || 'Couldn’t download the .zip.');
       const url = URL.createObjectURL(await res.blob());
       const anchor = h('a', { href: url, download: packet.filename });
       document.body.append(anchor); anchor.click(); anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-      status.textContent = 'Package downloaded. Extract the ZIP, open that folder in Claude Code, and ask it to follow PROMPT.md. Check MATERIALS.md for anything still missing.';
+      status.textContent = 'Downloaded. Unzip it, open the folder in your AI tool, and ask it to follow PROMPT.md.';
     } catch (e) { status.textContent = e.message; }
     finally { download.disabled = busy || !packet; }
   } }, icon('download'), 'Download .zip');
-  const refresh = h('button', { class: 'btn', type: 'button', onclick: () => refreshMaterials() }, icon('refresh'), 'Refresh materials');
-  const promptBox = h('details', { class: 'disclose' },
-    h('summary', {},
-      h('span', { class: 'orb' }, icon('sparkle')),
-      h('span', { class: 'spacer' }, h('span', { class: 'ttl' }, 'AI prompt and materials'), h('span', { class: 'sub' }, 'A ready-to-paste prompt and the assignment’s files, for working on this with an AI.')),
-      icon('chevron', 'chev')),
-    h('div', { class: 'inner' },
-      h('div', { class: 'sheet-actions' }, copy, download, refresh),
-      status, warnings, h('h3', {}, 'Files and other materials'), materials,
-      h('h3', {}, 'Your prompt'), prompt));
+  const refresh = h('button', { class: 'btn', type: 'button', onclick: () => refreshMaterials() }, icon('refresh'), 'Refresh files');
+  // Not Easel's own AI, so not its sparkle: this hands the assignment to whatever AI the student uses.
+  const promptBox = disclosure('cm.sheet.prompt', 'copy', 'Prompt for your own AI', 'A prompt to paste, with the assignment’s files.', [
+    h('div', { class: 'sheet-actions' }, copy, download, refresh),
+    status, warnings, h('h3', {}, 'Files'), materials,
+    h('h3', {}, 'The prompt'), prompt]);
+  promptBox.hidden = false;
 
   // Marking done by hand, offered where Canvas itself still says "not done".
   const markBtn = canvasDone(item) ? null : h('button', { class: 'btn', type: 'button', onclick: async () => {
@@ -279,26 +284,29 @@ async function openAssignment(item, course) {
     showMark();
     showFacts();
   } });
-  const showMark = () => { if (markBtn) markBtn.replaceChildren(...(isManual(item) ? ['Undo mark as done'] : [icon('check'), 'Mark as done'])); };
+  const showMark = () => { if (markBtn) markBtn.replaceChildren(...(isManual(item) ? ['Undo'] : [icon('check'), 'Mark done'])); };
   showMark();
 
   const meta = [h('span', { class: 'cdot', style: `--c:${course.color};display:inline-block;margin-right:7px` }), h('span', { class: 'code' }, course.code)];
   if (item.kind === 'extra') meta.push(' · Extra credit');
+  // The title takes the keyboard when the sheet opens (no ring: it is not a control), so Tab goes on to the first one.
+  const title = h('h2', { id: titleId, tabindex: '-1' }, item.name);
   const dialog = h('dialog', { class: 'sheet', 'aria-labelledby': titleId },
     h('div', { class: 'sheet-head' },
-      h('div', { class: 'spacer' }, h('div', { class: 'meta' }, meta), h('h2', { id: titleId }, item.name)),
-      h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Close assignment', title: 'Close', onclick: () => dialog.close() }, icon('x'))),
+      h('div', { class: 'spacer' }, h('div', { class: 'meta' }, meta), title),
+      h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Close', title: 'Close', onclick: () => dialog.close() }, icon('x'))),
     h('div', { class: 'sheet-body' },
-      facts, more,
-      whatIf,
+      facts,
       h('h3', {}, 'What you need to do'), todo,
       elsewhere,
-      h('div', { class: 'sheet-actions' }, h('a', { class: 'btn primary', href: item.url, target: '_blank', rel: 'noopener' }, 'Open in Canvas', icon('out')), markBtn),
-      promptBox));
+      h('div', { class: 'more-parts' }, moreBox, whatIfBox, promptBox)),
+    h('div', { class: 'sheet-foot' }, markBtn, item.url ? h('a', { class: 'btn primary', href: item.url, target: '_blank', rel: 'noopener' }, 'Open in Canvas', icon('out')) : null));
   dialog.addEventListener('close', () => {
     dialog.remove();
-    if (previousFocus?.isConnected) previousFocus.focus();
-    else document.getElementById('refresh').focus();
+    // Back to the row this came from. The page may have drawn itself again meanwhile, so the row is found by the item's id.
+    const row = [...document.querySelectorAll('[data-item]')].find((el) => el.dataset.item === String(item.id));
+    const back = row && row.querySelector('.link, .row-btn');
+    (back || document.getElementById('tab-' + view) || document.body).focus();
   }, { once: true });
   // A click on the dimmed area around the sheet closes it.
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
@@ -306,59 +314,61 @@ async function openAssignment(item, course) {
   waiting('Reading the assignment…');
   document.body.append(dialog);
   dialog.showModal();
+  title.focus();
 
   function showPacket() {
     prompt.value = packet.prompt;
     showFacts();
     showElsewhere();
     warnings.replaceChildren(...(packet.warnings.length ? [h('details', { class: 'checks' },
-      h('summary', {}, icon('alert'), `${packet.warnings.length} context check${packet.warnings.length === 1 ? '' : 's'} to review before using`),
+      h('summary', {}, icon('alert'), `${packet.warnings.length} ${packet.warnings.length === 1 ? 'thing' : 'things'} to check first`),
       h('ul', {}, packet.warnings.map((w) => h('li', {}, w))))] : []));
     const included = packet.resources.filter((r) => r.status === 'included').length;
+    const inCanvas = (url) => Boolean(data && data.baseUrl && String(url || '').startsWith(data.baseUrl));
     materials.replaceChildren(
-      h('p', { class: 'hint' }, `${included} original file${included === 1 ? '' : 's'} included · ${packet.missingCount} linked resource${packet.missingCount === 1 ? '' : 's'} to review manually. The full syllabus and recent announcements are in the .zip, not in the prompt.`),
+      h('p', { class: 'hint' }, `${plural(included, 'file')} attached. ${packet.missingCount ? `${plural(packet.missingCount, 'link')} to open yourself. ` : ''}The .zip also holds the syllabus and recent announcements.`),
       packet.resources.length ? h('ul', { class: 'files' }, packet.resources.map((r) => {
         const missing = r.status === 'missing';
         return h('li', {},
           h('span', { class: 'st' + (missing ? ' missing' : '') }, icon(missing ? 'alert' : 'check')),
           h('div', { class: 'body' },
             h('div', { class: 'name' }, r.name),
-            h('div', { class: 'meta' }, r.status === 'included' ? 'File included' : r.status === 'context' ? 'Text included' : 'Needs your attention', ' · ',
-              r.path ? `${r.path} · ${Math.ceil(r.size / 1024)} KB` : r.error || 'See course-context.md')),
-          h('a', { class: 'open', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open source'));
+            h('div', { class: 'meta', title: missing ? r.error || null : null }, missing ? `Not attached. Open it${inCanvas(r.url) ? ' in Canvas' : ''}.`
+              : `${r.status === 'context' ? 'Its text is in the prompt' : 'Attached'}${r.size ? ` · ${Math.ceil(r.size / 1024)} KB` : ''}`)),
+          h('a', { class: 'open', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, inCanvas(r.url) ? 'Open in Canvas' : 'Open link'));
       }))
-        : h('p', { class: 'meta', style: 'margin-top:8px' }, 'No linked files collected. Check the instructions for any reports, personal information, or other materials you need to supply.'));
+        : h('p', { class: 'meta', style: 'margin-top:8px' }, 'No files were linked. Check the instructions for anything you have to supply yourself.'));
     copy.disabled = download.disabled = busy;
   }
   async function loadPacket() {
     const res = await fetch(`/api/assignments/${encodeURIComponent(item.id)}/prompt`);
     const body = await res.json();
-    if (!res.ok) throw new Error(body.error || 'Could not load this assignment.');
+    if (!res.ok) throw new Error(body.error || 'Couldn’t load this assignment.');
     if (!dialog.open) return;
     packet = body;
     showPacket();
   }
   async function refreshMaterials() {
     if (busy || !dialog.open) return;
-    if (item.custom) { status.textContent = 'This item was added by hand. Open its course in Canvas and supply the assignment instructions and files yourself.'; return; }
+    if (item.custom) { status.textContent = 'You added this item, so Canvas has no files for it. Add the instructions and files yourself.'; return; }
     if (!document.documentElement.dataset.cmAssignmentMaterials) {
-      status.textContent = 'Material collection needs the updated Easel Sync extension. Click the dashboard’s Refresh button, then reload this page after the extension updates. You can still download the available context.';
+      status.textContent = 'Collecting files needs a newer Easel Sync. Press Refresh, then reload this page.';
       return;
     }
     busy = true;
     refresh.disabled = copy.disabled = download.disabled = true;
     refresh.classList.add('busy');
-    status.textContent = 'Reading full instructions and rubric, following linked Canvas pages, and gathering original files…';
+    status.textContent = 'Collecting the instructions, the rubric and the linked files…';
     try {
       const result = await collectAssignmentViaExtension(item);
       if (!dialog.open) return;
-      if (!result.ok) throw new Error(result.error || 'Could not collect the materials.');
+      if (!result.ok) throw new Error(result.error || 'no answer.');
       await loadPacket();
-      status.textContent = `Materials checked ${new Date(packet.collectedAt).toLocaleString()}. ${packet.missingCount ? 'Review the missing resources below before using the prompt.' : 'Review the checklist, then copy the prompt or download the package.'}`;
+      status.textContent = `Files collected ${fmtShortTime.format(new Date(packet.collectedAt))}.${packet.missingCount ? ' Some could not be attached: see below.' : ''}`;
       // The full instructions may say more than the snapshot did; this answers from the file when they do not.
       loadSummary();
     } catch (e) {
-      if (dialog.open) status.textContent = `Could not refresh materials: ${e.message} ${packet ? 'The preview and download still use previously collected context.' : ''}`;
+      if (dialog.open) status.textContent = `Couldn’t collect the files: ${e.message}${packet ? ' The prompt still uses what was collected before.' : ''}`;
     } finally {
       busy = false;
       refresh.disabled = false;

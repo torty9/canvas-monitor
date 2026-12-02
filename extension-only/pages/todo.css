@@ -1,110 +1,258 @@
-/* The same tokens as the dashboard in public/index.html; light and dark are a pair. */
+/* Easel's shared stylesheet, for every page that is not the dashboard: Settings, Privacy and
+   the saved syllabus. The tokens and the basic controls (buttons, switch, inputs, dialog,
+   focus ring) are the dashboard's own, value for value (see the style block of dashboard.html),
+   so a change there is made here too. Light and dark are a pair.
+   Nothing in this file loads anything: no font, no image, no second stylesheet. */
 :root {
   color-scheme: light dark;
-  --bg: #f5f5f7; --surface: #fff; --fill: rgba(118, 118, 128, .12); --hover: rgba(0, 0, 0, .035);
-  --text: #1d1d1f; --text-2: #6e6e73; --text-3: #8e8e93; --sep: rgba(60, 60, 67, .13);
-  --accent: #0071e3; --on-accent: #fff; --link: #0066cc; --accent-soft: rgba(0, 113, 227, .1);
-  --red: #d70015; --red-soft: rgba(255, 59, 48, .1); --orange: #b25000; --orange-soft: rgba(255, 149, 0, .14);
-  --green: #1f7a35; --green-soft: rgba(52, 199, 89, .16); --purple: #8944ab; --purple-soft: rgba(175, 82, 222, .12);
+  --bg: #f5f5f7;
+  --surface: #fff;
+  --fill: rgba(118, 118, 128, .12);
+  --fill-strong: rgba(118, 118, 128, .2);
+  --hover: rgba(0, 0, 0, .035);
+  --text: #1d1d1f;
+  --text-2: #636366;
+  --text-3: #8e8e93;
+  --sep: rgba(60, 60, 67, .13);
+  --edge: #86868b;
+  --accent: #0071e3;
+  --accent-hover: #0068d6;
+  --on-accent: #fff;
+  --link: #0062c4;
+  --accent-soft: rgba(0, 113, 227, .1);
+  --red: #c40013;
+  --red-soft: rgba(255, 59, 48, .1);
+  --orange: #a34900;
+  --orange-soft: rgba(255, 149, 0, .14);
+  --green: #1f7a35;
+  --green-soft: rgba(52, 199, 89, .16);
+  --purple: #8944ab;
+  --switch-on: #248a3d;
   --card-shadow: 0 0 0 .5px rgba(0, 0, 0, .05), 0 1px 2px rgba(0, 0, 0, .04), 0 6px 20px rgba(0, 0, 0, .04);
+  --pop-shadow: 0 0 0 .5px rgba(0, 0, 0, .08), 0 14px 44px rgba(0, 0, 0, .2);
+  --backdrop: rgba(0, 0, 0, .32);
+  --r-s: 8px;
+  --r-m: 10px;
+  --r-l: 16px;
+  --r-xl: 22px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #000; --surface: #1c1c1e; --fill: rgba(118, 118, 128, .24); --hover: rgba(255, 255, 255, .05);
-    --text: #f5f5f7; --text-2: #a1a1a6; --text-3: #8e8e93; --sep: rgba(84, 84, 88, .5);
-    --accent: #0a84ff; --link: #2997ff; --accent-soft: rgba(10, 132, 255, .18);
-    --red: #ff453a; --red-soft: rgba(255, 69, 58, .16); --orange: #ff9f0a; --orange-soft: rgba(255, 159, 10, .16);
-    --green: #30d158; --green-soft: rgba(48, 209, 88, .18); --purple: #bf5af2; --purple-soft: rgba(191, 90, 242, .18);
+    --bg: #000;
+    --surface: #1c1c1e;
+    --fill: rgba(118, 118, 128, .24);
+    --fill-strong: rgba(118, 118, 128, .36);
+    --hover: rgba(255, 255, 255, .05);
+    --text: #f5f5f7;
+    --text-2: #a1a1a6;
+    --text-3: #6e6e73;
+    --sep: rgba(84, 84, 88, .6);
+    --edge: #7c7c80;
+    /* The accent stays the light one: white text on the brighter dark-mode blue is too faint to read. */
+    --link: #409cff;
+    --accent-soft: rgba(10, 132, 255, .2);
+    --red: #ff6961;
+    --red-soft: rgba(255, 69, 58, .16);
+    --orange: #ff9f0a;
+    --orange-soft: rgba(255, 159, 10, .16);
+    --green: #30d158;
+    --green-soft: rgba(48, 209, 88, .18);
+    --purple: #da8fff;
+    --switch-on: #248a3d;
     --card-shadow: 0 0 0 .5px rgba(255, 255, 255, .08);
+    --pop-shadow: 0 0 0 .5px rgba(255, 255, 255, .14), 0 14px 44px rgba(0, 0, 0, .6);
+    --backdrop: rgba(0, 0, 0, .55);
   }
 }
+
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 16px; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.47 var(--font);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
 h1, h2, h3, p { margin: 0; }
-a { color: var(--link); }
+/* A link standing by itself is told apart by where it is; inside a sentence it is underlined,
+   so it does not differ from the words around it by colour alone. */
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+p a:not(.btn), li a:not(.btn) { text-decoration: underline; }
+/* Every focus ring is this one. Rules further down only move it (outline-offset), so the one
+   dark value below holds for every control. */
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-color-scheme: dark) { :focus-visible { outline-color: #409cff; } }
 [hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.bar { display: flex; align-items: center; gap: 10px; max-width: 860px; margin: 0 auto; padding: 14px 16px 6px; flex-wrap: wrap; }
-.brand { font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
-.pill { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; background: var(--accent-soft); color: var(--link); white-space: nowrap; }
+/* ----- The header every page but the dashboard has: Easel, and the way back ----- */
+.top { display: flex; align-items: center; gap: 10px; max-width: 800px; margin: 0 auto; padding: 14px 20px 6px; }
+.brand { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
+.brand img { display: block; border-radius: 6px; }
 .spacer { flex: 1 1 auto; }
-.status { color: var(--text-2); font-size: 13px; }
-.btn { font: inherit; font-weight: 600; font-size: 14px; color: var(--text); background: var(--fill); border: 0; border-radius: 10px; padding: 7px 14px; cursor: pointer; }
-a.btn { text-decoration: none; display: inline-block; }
-.btn.primary { color: var(--on-accent); background: var(--accent); }
-.btn:disabled { opacity: .5; cursor: default; }
-main { max-width: 860px; margin: 0 auto; padding: 0 16px 48px; }
+main { max-width: 800px; margin: 0 auto; padding: 0 20px 96px; }
 
-.banner { border-radius: 16px; padding: 12px 14px; margin: 10px 0 0; font-size: 14px; overflow-wrap: anywhere; }
-.banner.warn { background: var(--orange-soft); color: var(--orange); }
-.banner.bad { background: var(--red-soft); color: var(--red); }
-.banner a { color: inherit; font-weight: 600; }
+/* ----- Type ----- */
+h1 { font-size: 34px; line-height: 1.12; font-weight: 700; letter-spacing: -.022em; margin: 18px 0 6px; text-wrap: balance; overflow-wrap: anywhere; }
+h2 { font-size: 22px; line-height: 1.2; font-weight: 700; letter-spacing: -.015em; }
+h3 { font-size: 17px; line-height: 1.3; font-weight: 600; letter-spacing: -.01em; }
+.eyebrow { font-size: 13px; font-weight: 600; color: var(--text-2); margin-top: 18px; }
+.eyebrow + h1 { margin-top: 2px; }
+.sub { color: var(--text-2); }
+.lede { color: var(--text-2); max-width: 64ch; }
+.fine { color: var(--text-2); font-size: 13px; }
+code { font: 13px/1.4 var(--mono); background: var(--fill); border-radius: 6px; padding: 2px 6px; overflow-wrap: anywhere; }
 
-.card { background: var(--surface); border-radius: 22px; box-shadow: var(--card-shadow); padding: 28px; margin-top: 28px; }
-.card h1 { font-size: 26px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; margin-bottom: 10px; }
-.card p { color: var(--text-2); margin-bottom: 14px; }
-.card form { display: flex; gap: 10px; flex-wrap: wrap; }
-.card input { flex: 1 1 260px; min-width: 0; font: inherit; color: var(--text); background: var(--fill); border: 0; border-radius: 10px; padding: 9px 12px; }
-.card .why { color: var(--orange); margin: 12px 0 0; }
-.card .why:empty { display: none; }
+/* ----- Buttons ----- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: 13px; font-weight: 600;
+  color: var(--text); background: var(--fill); border: 0; border-radius: 999px; min-height: 32px; padding: 0 14px;
+  cursor: pointer; white-space: nowrap; text-decoration: none; transition: background-color .15s, transform .15s var(--ease), opacity .15s;
+}
+.btn:hover { background: var(--fill-strong); text-decoration: none; }
+.btn:active { transform: scale(.97); }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.btn.primary { background: var(--accent); color: var(--on-accent); }
+.btn.primary:hover { background: var(--accent-hover); }
+.btn.primary:disabled { background: var(--accent); }
+.btn.small { min-height: 28px; padding: 0 11px; font-size: 13px; }
+/* The one thing a card is there for. */
+.btn.big { min-height: 40px; padding: 0 20px; font-size: 15px; }
+/* "Continue with ChatGPT", in ChatGPT's own black and white. */
+.btn.gpt, .btn.gpt:hover { background: #000; color: #fff; }
+@media (prefers-color-scheme: dark) { .btn.gpt, .btn.gpt:hover { background: #fff; color: #000; } }
+.linkish { font: inherit; font-weight: 500; color: var(--link); background: none; border: 0; padding: 0; cursor: pointer; }
+.linkish:hover { text-decoration: underline; }
+p .linkish { text-decoration: underline; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
-.hero { margin: 22px 0; }
-.eyebrow { color: var(--text-2); font-size: 13px; font-weight: 600; }
-.hero-title { font-size: 34px; line-height: 1.12; font-weight: 700; letter-spacing: -.022em; margin: 2px 0 6px; }
-.hero-sub { font-size: 17px; color: var(--text-2); overflow-wrap: anywhere; }
-.hero-sub b { color: var(--text); font-weight: 600; }
+/* ----- Switch ----- */
+.switch { display: inline-flex; align-items: center; cursor: pointer; user-select: none; min-height: 30px; flex: none; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+/* Off, the track is a faint grey on a near-white card: the ring is what shows where the switch is. */
+.switch .track { position: relative; width: 36px; height: 22px; border-radius: 999px; background: var(--fill-strong); box-shadow: inset 0 0 0 1.5px var(--edge); transition: background-color .2s; flex: none; }
+.switch .track::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .3s var(--ease);
+}
+.switch input:checked + .track { background: var(--switch-on); box-shadow: none; }
+.switch input:checked + .track::after { transform: translateX(14px); }
+.switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+.switch input:disabled + .track { opacity: .45; }
+@media (prefers-color-scheme: dark) { .switch input:focus-visible + .track { outline-color: #409cff; } }
 
-.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 8px; }
-.stat { background: var(--surface); border-radius: 16px; padding: 14px 16px; box-shadow: var(--card-shadow); }
-.stat .n { font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.stat .l { color: var(--text-2); font-size: 13px; margin-top: 3px; }
-.stat.alert .n { color: var(--red); }
-.stat.ec .n { color: var(--purple); }
-.stat.zero .n { color: var(--text-3); }
-@media (max-width: 560px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hero-title { font-size: 28px; } }
+/* ----- Inputs ----- */
+.form { display: grid; gap: 12px; }
+.field { display: grid; gap: 6px; min-width: 0; }
+.field label { font-size: 13px; font-weight: 600; }
+.field .help { font-size: 13px; color: var(--text-2); }
+/* The fill alone is too faint to show where the field is: the ring is its edge. */
+.field input {
+  font: inherit; width: 100%; min-width: 0; height: 40px; padding: 0 12px; color: var(--text); background: var(--fill);
+  border: 0; border-radius: var(--r-m); box-shadow: inset 0 0 0 1px var(--edge); -webkit-appearance: none; appearance: none;
+}
+.field input::placeholder { color: var(--text-2); opacity: 1; }
+.field input:focus-visible { outline-offset: 0; }
+.form-error, .card p.form-error { color: var(--red); font-size: 13px; }
+.form-error:empty { display: none; }
 
-section { margin-top: 28px; }
-h2 { font-size: 22px; font-weight: 700; letter-spacing: -.015em; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 12px; }
-h2 .count { font-size: 15px; font-weight: 400; letter-spacing: 0; color: var(--text-2); }
-h2.danger { color: var(--red); }
-h3 { font-size: 15px; font-weight: 600; margin: 20px 4px 8px; display: flex; gap: 8px; align-items: baseline; }
-h3 .sub { font-weight: 400; color: var(--text-2); }
-h3 .tag { color: var(--link); }
-.hint { color: var(--text-2); font-size: 14px; margin: -6px 0 12px; }
-.empty { background: var(--surface); border-radius: 16px; box-shadow: var(--card-shadow); padding: 22px; color: var(--text-2); text-align: center; }
+/* ----- Cards, and the rows of a settings card ----- */
+section { margin-top: 34px; scroll-margin-top: 12px; }
+section > h2 { margin-bottom: 12px; }
+.card { background: var(--surface); border-radius: var(--r-l); padding: 20px; box-shadow: var(--card-shadow); min-width: 0; }
+.card + .card { margin-top: 12px; }
+.card > * + * { margin-top: 12px; }
+.card p { color: var(--text-2); max-width: 68ch; }
+.card p b { color: var(--text); font-weight: 600; }
+.set { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
+.set-text { flex: 1 1 200px; min-width: 0; display: grid; }
+.set-name { font-weight: 600; color: var(--text); }
+.set-note { font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+.set-note a { text-decoration: underline; }
+/* Two settings in one card: a hairline between them. */
+.card > .set + .set { padding-top: 12px; border-top: 1px solid var(--sep); }
+.why { color: var(--orange); }
+.why:empty { display: none; }
+.status-line { display: flex; align-items: center; gap: 9px; color: var(--text-2); }
+.pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
 
-.list { background: var(--surface); border-radius: 16px; box-shadow: var(--card-shadow); overflow: hidden; }
-.row { position: relative; display: flex; align-items: flex-start; }
-.row + .row::after { content: ""; position: absolute; top: 0; left: 46px; right: 0; height: 1px; background: var(--sep); }
-.row:hover { background: var(--hover); }
-.lead { flex: none; width: 46px; min-height: 46px; display: grid; place-items: center; padding: 0; margin: 0; background: none; border: 0; color: var(--text-2); }
-.cdot { width: 9px; height: 9px; border-radius: 50%; background: var(--c, var(--text-3)); }
-.tick { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; }
-.ic { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.lead > .ic { width: 18px; height: 18px; stroke-width: 2; }
-.tick.canvas { background: var(--green-soft); color: var(--green); }
-button.check { cursor: pointer; border-radius: 50%; }
-button.check .tick { box-shadow: inset 0 0 0 1.75px var(--c); color: transparent; }
-button.check:hover .tick { color: var(--c); }
-button.check.on .tick { background: var(--c); color: #fff; }
-.row .link { flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px 12px 0; color: inherit; text-decoration: none; }
-.main { flex: 1 1 auto; min-width: 0; }
-.title { font-size: 15px; font-weight: 600; letter-spacing: -.005em; overflow-wrap: anywhere; }
-.meta, .note { color: var(--text-2); font-size: 13px; margin-top: 1px; overflow-wrap: anywhere; }
-.meta .code { font-weight: 600; }
-.badge { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 1px 8px; margin-left: 6px; vertical-align: 1px; white-space: nowrap; background: var(--fill); color: var(--text-2); }
-.badge.ec { background: var(--purple-soft); color: var(--purple); }
-.badge.done { background: var(--green-soft); color: var(--green); }
-.when { flex: none; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.when .t { font-size: 15px; font-weight: 500; }
-.when .r { color: var(--text-2); font-size: 13px; }
-.when .r.soon { color: var(--orange); font-weight: 600; }
-.when .r.late { color: var(--red); font-weight: 600; }
-.row.done .title, .row.done .when .t { color: var(--text-2); font-weight: 500; }
-.row.muted .title { font-weight: 500; }
+/* ----- Something more, one click away ----- */
+summary { list-style: none; cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+details.more > summary { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; color: var(--link); font-weight: 500; border-radius: var(--r-s); }
+details.more > summary:hover { text-decoration: underline; }
+/* The chevron is drawn, not loaded: this file names no other file. */
+details.more > summary::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg); transition: transform .2s var(--ease); }
+details.more[open] > summary::after { transform: rotate(135deg); }
+details.more > .inner { margin-top: 8px; display: grid; gap: 10px; color: var(--text-2); max-width: 68ch; }
+details.more > .inner ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 
-details.more { margin-top: 28px; }
-details.more summary { cursor: pointer; color: var(--text-2); font-weight: 600; margin: 0 4px 10px; }
-footer { color: var(--text-2); font-size: 13px; margin: 28px 4px 0; }
+/* ----- AI: Claude or ChatGPT ----- */
+.picker { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0 12px; }
+.pick { font: inherit; text-align: left; color: var(--text); background: var(--surface); border: 0; border-radius: var(--r-l); box-shadow: var(--card-shadow); padding: 14px 18px; cursor: pointer; display: grid; gap: 2px; min-width: 0; }
+.pick[aria-checked="true"] { box-shadow: var(--card-shadow), inset 0 0 0 2px var(--accent); }
+.pick:disabled { cursor: default; }
+.pick-name { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.pick-how { font-size: 13px; color: var(--text-2); }
+/* What Claude needs, each with whether it is there. */
+.checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.checks li { display: flex; gap: 10px; align-items: baseline; color: var(--text-2); }
+.checks li.ok { color: var(--text); }
+.checks .mark { flex: 0 0 1.2em; text-align: center; font-weight: 700; }
+.checks li.ok .mark { color: var(--green); }
+/* The steps in Terminal, and the setup command. */
+ol.steps { list-style: none; counter-reset: step; padding: 0; margin: 0; display: grid; gap: 12px; max-width: 68ch; }
+.card > ol.steps { margin-top: 12px; }
+ol.steps li { counter-increment: step; position: relative; padding-left: 36px; min-height: 24px; }
+ol.steps li::before {
+  content: counter(step); position: absolute; left: 0; top: -1px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--link); font-size: 13px; font-weight: 700;
+}
+ol.steps li > * + * { margin-top: 8px; }
+/* A step reads the same whether it is one line or a line with the command under it. */
+.card ol.steps li > p { color: inherit; }
+.cmd { display: flex; gap: 10px; align-items: center; background: var(--fill); border-radius: var(--r-m); padding: 10px 10px 10px 14px; }
+.cmd code { flex: 1 1 auto; min-width: 0; background: none; padding: 0; color: var(--text); user-select: all; }
+.cmd .btn { flex: none; background: var(--surface); }
+
+/* ----- Dialog ----- */
+dialog {
+  width: min(460px, calc(100vw - 24px)); padding: 24px; border: 0; border-radius: var(--r-xl);
+  background: var(--surface); color: var(--text); box-shadow: var(--pop-shadow);
+}
+dialog[open] { animation: sheet-in .3s var(--ease); }
+dialog::backdrop { background: var(--backdrop); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: fade-in .2s ease-out; }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+@keyframes fade-in { from { opacity: 0; } }
+dialog h2 { font-size: 20px; }
+dialog p { color: var(--text-2); margin: 8px 0 18px; }
+dialog .actions { justify-content: flex-end; }
+
+/* ----- A page of reading: the privacy policy ----- */
+.prose > * { max-width: 72ch; }
+.prose h2 { font-size: 20px; margin: 32px 0 8px; }
+.prose p, .prose li { margin: 8px 0; }
+.prose ul { padding-left: 22px; }
+.prose .date { color: var(--text-2); margin: 0 0 24px; }
+
+@media (max-width: 560px) {
+  h1 { font-size: 28px; }
+  .picker { grid-template-columns: 1fr; }
+  /* Under 16px, Safari on a phone zooms the page when a field is tapped. */
+  .field input { font-size: 16px; }
+}
+@media (pointer: coarse) {
+  .btn, .field input, details.more > summary { min-height: 44px; }
+  .field input { height: 44px; }
+  .switch { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

@@ -9,7 +9,8 @@ const base = 'https://canvas.example.edu';
 const source = fs.readFileSync(path.join(__dirname, '..', 'extension', 'background.js'), 'utf8');
 
 // routes: path (with query) -> body, or a function returning a Response.
-function load(routes) {
+// extra: anything the sandbox should see instead of the real thing (a timer that does not wait).
+function load(routes, extra = {}) {
   const calls = [];
   const listener = () => ({ addListener() {} });
   const chrome = {
@@ -25,12 +26,13 @@ function load(routes) {
     const answer = routes[route];
     return typeof answer === 'function' ? answer() : new Response(JSON.stringify(answer), { headers: { 'Content-Type': 'application/json' } });
   };
-  const context = vm.createContext({ chrome, fetch, importScripts() {}, URL, Response, console, setTimeout, AbortSignal, btoa, Uint8Array });
+  const context = vm.createContext({ chrome, fetch, importScripts() {}, URL, Response, console, setTimeout, AbortSignal, btoa, Uint8Array, ...extra });
   vm.runInContext(source, context);
   // Values made inside the sandbox have their own Object and Array; copy them out as plain data.
   const plain = (promise) => promise.then((value) => JSON.parse(JSON.stringify(value)));
   return { calls, collectSnapshot: (...a) => plain(context.collectSnapshot(...a)), collectSyllabus: (...a) => plain(context.collectSyllabus(...a)), htmlToText: context.htmlToText,
-    canvasAddress: context.canvasAddress, notReadable: (...a) => plain(context.notReadable(...a)), chrome };
+    canvasAddress: context.canvasAddress, notReadable: (...a) => plain(context.notReadable(...a)), chrome,
+    ensureServer: () => plain(context.ensureServer()), startAndOpen: (...a) => plain(context.startAndOpen(...a)) };
 }
 
 const coursesPath = '/api/v1/courses?enrollment_state=active&include[]=term&include[]=total_scores&per_page=100';
@@ -163,6 +165,124 @@ test('the Canvas address comes from the dashboard, and only an allowed https add
   assert.deepEqual(asked, ['https://school.instructure.com/*', base + '/*']);
 });
 
+test('when Easel cannot start, the page gets a short reason code and Try again does not open more tabs', async () => {
+  const noWait = { setTimeout: (fn) => setTimeout(fn, 0) };
+  const off = () => {
+    const ext = load({}, noWait); // nothing answers on localhost: Easel is off
+    const opened = [];
+    ext.chrome.runtime.getURL = (file) => 'chrome-extension://easel/' + file;
+    ext.chrome.tabs = { create: async ({ url }) => opened.push(['new', url]), update: async (id, { url }) => opened.push([id, url]), remove: async (id) => opened.push([id, 'closed']), query: async () => [] };
+    return { ext, opened };
+  };
+
+  // The helper is not registered with Chrome: sending to it throws.
+  const none = off();
+  none.ext.chrome.runtime.sendNativeMessage = async () => { throw new Error('Specified native messaging host not found.'); };
+  assert.deepEqual(await none.ext.ensureServer(), { ok: false, reason: 'helper' });
+  assert.deepEqual(await none.ext.startAndOpen(), { ok: false, reason: 'helper' });
+  assert.deepEqual(none.opened, [['new', 'chrome-extension://easel/offline.html#helper']]);
+  // Asked by the page's Try again (tab 7): the page shows the reason itself, no tab is opened.
+  assert.deepEqual(await none.ext.startAndOpen(7), { ok: false, reason: 'helper' });
+  assert.equal(none.opened.length, 1);
+
+  // The helper answered, but Easel never came up; or the helper could not start it.
+  const down = off();
+  down.ext.chrome.runtime.sendNativeMessage = async () => ({ ok: true, started: true });
+  assert.deepEqual(await down.ext.ensureServer(), { ok: false, reason: 'start' });
+  down.ext.chrome.runtime.sendNativeMessage = async () => ({ ok: false, error: 'spawn node ENOENT' });
+  assert.deepEqual(await down.ext.startAndOpen(), { ok: false, reason: 'start' });
+  assert.deepEqual(down.opened, [['new', 'chrome-extension://easel/offline.html#start']]);
+  down.ext.chrome.runtime.sendNativeMessage = async () => ({ ok: false, reason: 'canvas' });
+  assert.deepEqual(await down.ext.ensureServer(), { ok: false, reason: 'canvas' });
+
+  // Easel is already on: the helper is not asked, and Try again takes its own tab where the click would go.
+  const on = (canvas, allowed, tabs = []) => {
+    const ext = load({ 'http://localhost:4747/api/ping': { ok: true, app: 'easel', canvas } }, noWait);
+    const went = [];
+    ext.chrome.runtime.sendNativeMessage = async () => assert.fail('the helper is only asked while Easel is off');
+    ext.chrome.runtime.getURL = (file) => 'chrome-extension://easel/' + file;
+    ext.chrome.tabs = { create: async ({ url }) => went.push(['new', url]), update: async (id, { url }) => went.push([id, url]), remove: async (id) => went.push([id, 'closed']), query: async () => tabs };
+    ext.chrome.windows = { update() {} };
+    ext.chrome.permissions = { contains: async () => allowed };
+    ext.chrome.action.setBadgeText = ext.chrome.action.setTitle = ext.chrome.action.setBadgeBackgroundColor = () => {};
+    ext.chrome.storage = { local: { set: async () => {} } };
+    return { ext, went };
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20)); // the sync that follows is not waited for
+  const fresh = on('https://school.instructure.com', true);
+  assert.deepEqual(await fresh.ext.startAndOpen(7), { ok: true });
+  assert.deepEqual(fresh.went, [[7, 'http://localhost:4747/']]);
+  await settle();
+  const second = on('https://school.instructure.com', true, [{ id: 3, windowId: 1 }]);
+  assert.deepEqual(await second.ext.startAndOpen(7), { ok: true });
+  assert.deepEqual(second.went, [[3, 'http://localhost:4747/'], [7, 'closed']]);
+  await settle();
+  const ownAddress = on('https://canvas.example.edu', false);
+  assert.deepEqual(await ownAddress.ext.startAndOpen(), { ok: true });
+  assert.deepEqual(ownAddress.went, [['new', 'chrome-extension://easel/connect.html']]);
+});
+
+// The two pages the toolbar button can open instead of the dashboard.
+const page = (name) => fs.readFileSync(path.join(__dirname, '..', 'extension', name), 'utf8');
+
+function loadOffline(hash, answer) {
+  const el = () => ({ textContent: '', disabled: false, children: [], listeners: {},
+    replaceChildren(...kids) { this.children = kids; this.textContent = kids.map((k) => (typeof k === 'string' ? k : k.textContent)).join(''); },
+    addEventListener(type, fn) { this.listeners[type] = fn; } });
+  const els = { fix: el(), retry: el(), why: el() };
+  const location = { hash };
+  const sent = [];
+  const context = vm.createContext({
+    document: { getElementById: (id) => els[id], createElement: (tag) => ({ tag, textContent: '' }) },
+    location,
+    history: { replaceState: (a, b, to) => (location.hash = to) },
+    chrome: { runtime: { lastError: null, sendMessage: (msg, done) => (sent.push(msg), done(answer)) } },
+  });
+  vm.runInContext(page('offline.js'), context);
+  return { ...els, location, sent: () => JSON.parse(JSON.stringify(sent)) };
+}
+
+test('"Easel could not start" gives the fix for the reason it was opened with', () => {
+  const helper = loadOffline('#helper');
+  assert.equal(helper.fix.textContent, "Easel's helper isn't set up. In Terminal, in the Easel folder, run npm run setup.");
+  assert.deepEqual(helper.fix.children.filter((k) => typeof k !== 'string').map((k) => [k.tag, k.textContent]), [['code', 'npm run setup']]);
+  assert.equal(loadOffline('#canvas').fix.textContent, "Easel doesn't know your Canvas yet. Run npm run setup.");
+  const start = "Easel didn't start. Run npm start in the Easel folder to see why. If you have not run npm run setup yet, do that first.";
+  assert.equal(loadOffline('#start').fix.textContent, start);
+  // Anything else after the "#" is not shown; the page falls back to the general text.
+  for (const hash of ['', '#', '#toString', '#The%20launcher%20is%20not%20set%20up', '#<b>x</b>']) assert.equal(loadOffline(hash).fix.textContent, start, hash);
+
+  // Try again asks the background script to start Easel, and shows the reason it comes back with.
+  const again = loadOffline('#helper', { ok: false, reason: 'start' });
+  again.retry.listeners.click();
+  assert.deepEqual(again.sent(), [{ type: 'start' }]);
+  assert.equal(again.fix.textContent, start);
+  assert.equal(again.location.hash, '#start');
+  assert.equal(again.why.textContent, "Easel still didn't start.");
+  assert.deepEqual([again.retry.textContent, again.retry.disabled], ['Try again', false]);
+  // When it worked, the background script moves this tab on; the page only waits.
+  const worked = loadOffline('#helper', { ok: true });
+  worked.retry.listeners.click();
+  assert.deepEqual([worked.retry.textContent, worked.retry.disabled, worked.why.textContent], ['Starting…', true, '']);
+});
+
+test('the connect and "could not start" pages: one name, the accent button, a focus ring', () => {
+  for (const name of ['connect.html', 'offline.html', 'connect.js', 'offline.js']) {
+    const text = page(name);
+    assert.doesNotMatch(text, /Easel Sync|launcher|Canvas address/i, name);
+  }
+  for (const name of ['connect.html', 'offline.html']) {
+    const css = page(name);
+    assert.match(css, /--accent: #0071e3/, name);
+    assert.match(css, /button \{[^}]*color: #fff; background: var\(--accent\);[^}]*border-radius: 999px; min-height: 36px;/, name);
+    assert.match(css, /:focus-visible \{ outline: 2px solid var\(--ring\); outline-offset: 2px; \}/, name);
+    assert.match(css, /\[hidden\] \{ display: none !important; \}/, name);
+    // The accent is the same in dark, where the link blue would be too light under white text.
+    assert.doesNotMatch(css.slice(css.indexOf('prefers-color-scheme: dark')).split('}')[0], /--accent/, name);
+  }
+  assert.match(page('offline.html'), /<button id="retry" type="button">Try again<\/button>/);
+  assert.match(page('connect.html'), /Wrong Canvas\? Run <code>npm run setup<\/code> in the Easel folder to change it\./);
+});
 
 // The materials reader lives in its own file, next to the assignment reader it builds on.
 function loadMaterials(routes) {

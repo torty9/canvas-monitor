@@ -1,16 +1,36 @@
 // The parts of "npm run setup" that need no keyboard, and the usage log's arithmetic.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { canvasAddress, looksLikeCanvas, withCanvas, canvasIn } = require('../lib/setup');
+const { isEmail, canvasAddress, whyNotCanvas, looksLikeCanvas, withCanvas, canvasIn } = require('../lib/setup');
 const { Usage } = require('../lib/usage');
 
-test('a Canvas address is read however it was typed or pasted', () => {
+test('a Canvas link is read however it was typed or pasted', () => {
   assert.equal(canvasAddress('utexas.instructure.com'), 'https://utexas.instructure.com');
   assert.equal(canvasAddress('  https://canvas.school.edu/courses/123?x=1  '), 'https://canvas.school.edu');
   assert.equal(canvasAddress('HTTPS://School.Instructure.com/'), 'https://school.instructure.com');
-  for (const bad of ['', '   ', 'http://school.instructure.com', 'localhost', 'javascript:alert(1)', 'not a url']) {
+  // Chrome reads Canvas over https only, so http:// is read as https://.
+  assert.equal(canvasAddress('http://school.instructure.com'), 'https://school.instructure.com');
+  assert.equal(canvasAddress('HTTP://canvas.school.edu/login'), 'https://canvas.school.edu');
+  for (const bad of ['', '   ', 'localhost', 'javascript:alert(1)', 'ftp://school.instructure.com', 'not a url', 'https://name:secret@school.edu']) {
     assert.equal(canvasAddress(bad), null, bad);
   }
+});
+
+test('an email typed at the Canvas link question is caught, not turned into a website', () => {
+  const email = "That's an email address. Paste the link to your Canvas instead, like https://school.instructure.com.";
+  for (const typed of ['name@school.edu', '  Jane.Doe+canvas@students.school.edu ', 'mailto:name@school.edu']) {
+    assert.equal(isEmail(typed), true, typed);
+    assert.equal(canvasAddress(typed), null, typed);
+    assert.equal(whyNotCanvas(typed), email, typed);
+  }
+  // A link is not an email, with or without an @ somewhere in its path.
+  for (const link of ['school.instructure.com', 'http://school.instructure.com', 'https://canvas.school.edu/courses/1/users/me@school.edu']) {
+    assert.equal(isEmail(link), false, link);
+    assert.equal(whyNotCanvas(link), null, link);
+  }
+  assert.equal(canvasAddress('https://canvas.school.edu/courses/1/users/me@school.edu'), 'https://canvas.school.edu');
+  // Anything else that is not a link gets the other answer, and an empty line too.
+  for (const typed of ['', 'not a url', 'john', 'name@school']) assert.match(whyNotCanvas(typed), /^That doesn't look like a link\./, typed);
 });
 
 test('Canvas is recognised by how it answers without a login', async () => {

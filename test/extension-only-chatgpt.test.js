@@ -202,7 +202,7 @@ test('the token is renewed before it runs out: once for everyone waiting, and ne
   clock.pass(61 * 60e3);
   ai.tokenError = 'refresh_token_expired';
   err = await refused(gpt.token());
-  assert.deepEqual([err.message, err.signIn, err.code], ['The ChatGPT sign-in has run out. Open AI settings and sign in again.', true, 'refresh_token_expired']);
+  assert.deepEqual([err.message, err.signIn, err.code], ['The ChatGPT sign-in has run out. Open Settings and sign in again.', true, 'refresh_token_expired']);
   account = await kept.get('account');
   assert.deepEqual([account.access_token, account.refresh_token, account.email, typeof account.id_token], [undefined, undefined, 'student@example.edu', 'string']);
   const status = await gpt.status();
@@ -276,7 +276,7 @@ test('a token OpenAI no longer takes is renewed once and the request sent again;
   const real = ai.fetch;
   gpt.fetch = (url, init) => (url.endsWith('/responses') ? (ai.requests.push({ url }), Promise.resolve(json({ error: { message: 'no' } }, 401))) : real(url, init));
   const err = await refused(gpt.ask('x', { model: 'haiku' }));
-  assert.deepEqual([err.message, err.signIn, err.status, ai.of('/responses').length], ['ChatGPT did not accept the sign-in. Open AI settings and sign in again.', true, 401, 2]);
+  assert.deepEqual([err.message, err.signIn, err.status, ai.of('/responses').length], ['ChatGPT did not accept the sign-in. Open Settings and sign in again.', true, 401, 2]);
 });
 
 test('what OpenAI refuses is said in the student\'s words', async () => {
@@ -312,7 +312,7 @@ test('what OpenAI refuses is said in the student\'s words', async () => {
   // Not signed in at all: said before anything is sent.
   const out = setup();
   const err = await refused(out.gpt.ask('x', {}));
-  assert.deepEqual([err.message, err.signIn, out.ai.requests.length], ['ChatGPT is not connected. Open AI settings to connect it.', true, 0]);
+  assert.deepEqual([err.message, err.signIn, out.ai.requests.length], ['ChatGPT is not connected. Open Settings to connect it.', true, 0]);
 });
 
 test('signing out tells OpenAI and removes the token set; "erase everything" leaves nothing at all', async () => {
@@ -429,7 +429,7 @@ test('Ask Easel on ChatGPT: lookups end, impossible dates are sent back once, an
   s = await signedIn();
   s.ai.reply(json({ error: { code: 'subscription_sharing_usage_limit_exceeded' } }, 429));
   assert.match((await chat(s))[0].message, /reached a ChatGPT usage limit/);
-  assert.deepEqual(await chat(setup()), [{ type: 'error', message: 'ChatGPT is not connected. Open AI settings to connect it.' }]);
+  assert.deepEqual(await chat(setup()), [{ type: 'error', message: 'ChatGPT is not connected. Open Settings to connect it.' }]);
   s = await signedIn();
   assert.deepEqual([await chat(s, { message: '   ' }), s.ai.requests.length], [[{ type: 'error', message: 'Type a question first.' }], 0]);
   s.ai.reply([{ type: 'response.completed', response: {} }]);

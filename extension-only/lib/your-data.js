@@ -1,49 +1,95 @@
 // Everything Easel keeps in this browser, as something the student can take away or throw
-// away: the "Export my data" and "Erase everything" of its "Your data" page. In the current
+// away: the "Export my data" and "Erase everything" of "Your data" in Settings. In the current
 // Easel the same things are plain files in data/; here this is how they are looked at.
 //
-// Plain JavaScript with nothing from Node and nothing of chrome.*: the storage is handed in.
+// Two places are looked at. `storage` is where Easel keeps what it read and what the student
+// marked and added (storage.js). `page` is what the dashboard page keeps for itself in the
+// extension's localStorage, under names that start with "cm.": the Ask Easel conversation, the
+// grade aimed for in each class, and how the page was left (the tab, hidden classes, what was
+// open, whether the tour was seen). It is optional, so the logic also runs where there is none.
+//
+// Plain JavaScript with nothing from Node and nothing of chrome.*: both are handed in.
 (function (root) {
 const { zip } = typeof module !== 'undefined' ? require('./zip') : root;
 
 const WHAT = {
-  canvas: 'The address of your school’s Canvas',
+  canvas: 'Your Canvas link',
   classes: 'Every class Easel has seen, so a new one can be recognised',
   activity: 'The log shown under Updates',
-  custom: 'Items you added by hand',
-  overrides: 'Assignments you marked done by hand',
-  status: 'How the last look at Canvas went',
+  custom: 'Items you added',
+  overrides: 'Assignments you marked done',
+  status: 'How the last Refresh went',
   ai: 'Whether you turned AI on, and whether it runs on Claude or ChatGPT',
   'grade-schemes': 'How each syllabus builds the grade, as the AI read it',
   summaries: 'Summaries the AI wrote',
-  usage: 'What the AI features have used',
+  usage: 'What AI has used',
   raw: 'The last thing Canvas said: your classes, assignments, scores, announcements, calendar',
 };
-const describe = (key) => WHAT[key] || (/^syllabus\.\d+$/.test(key) ? 'One class’s syllabus, as logged' : /^packet\./.test(key) ? 'One assignment’s collected instructions and files' : 'Kept by Easel');
+const describe = (key) => WHAT[key] || (/^syllabus\.\d+$/.test(key) ? 'One class’s syllabus, as saved' : /^packet\./.test(key) ? 'One assignment’s collected instructions and files' : 'Kept by Easel');
+
+const bytesOf = (text) => new TextEncoder().encode(text).length;
+
+// What the dashboard page keeps for itself, as up to three things: [{ place: 'page', key, what, bytes, value }].
+// The conversation and the grades aimed for each get a line of their own when there is something
+// in them; everything else is small and is listed, and exported, as one.
+const PAGE_KEY = /^cm\./;
+function pageKeys(page) {
+  const keys = [];
+  for (let i = 0; page && i < page.length; i++) {
+    const key = page.key(i);
+    if (typeof key === 'string' && PAGE_KEY.test(key)) keys.push(key);
+  }
+  return keys.sort();
+}
+function pageInventory(page) {
+  const out = [];
+  const rest = {};
+  let restBytes = 0;
+  for (const key of pageKeys(page)) {
+    const text = String(page.getItem(key));
+    let value = text;
+    try {
+      value = JSON.parse(text);
+    } catch {
+      /* kept as the text it is */
+    }
+    const filled = value && typeof value === 'object' && (key === 'cm.chat' ? Array.isArray(value.messages) && value.messages.length > 0 : Object.keys(value).length > 0);
+    if (key === 'cm.chat' && filled) out.push({ place: 'page', key: 'ask-easel-conversation', what: 'Your Ask Easel conversation', bytes: bytesOf(text), value });
+    else if (key === 'cm.targets' && filled) out.push({ place: 'page', key: 'grade-targets', what: 'The grade you are aiming for in each class', bytes: bytesOf(text), value });
+    else {
+      rest[key] = value;
+      restBytes += bytesOf(text);
+    }
+  }
+  if (restBytes) out.push({ place: 'page', key: 'dashboard-view', what: 'How you left the dashboard: the tab you were on, classes you hid, what was open', bytes: restBytes, value: rest });
+  return out;
+}
 
 // What is kept, one line per thing: [{ place, key, what, bytes }], largest first.
-async function dataInventory(storage) {
+async function dataInventory(storage, page = null) {
   const out = [];
   for (const [place, area] of [['kept', storage.kept], ['cache', storage.cache]]) {
     for (const key of await area.keys()) {
-      out.push({ place, key, what: describe(key), bytes: new TextEncoder().encode(JSON.stringify(await area.get(key))).length });
+      out.push({ place, key, what: describe(key), bytes: bytesOf(JSON.stringify(await area.get(key))) });
     }
   }
+  for (const { value, ...line } of pageInventory(page)) out.push(line);
   return out.sort((a, b) => b.bytes - a.bytes);
 }
 
 // Everything, as files in a ZIP: one JSON file per thing kept, and a note saying what each is.
 // Resolves { bytes, filename, count }.
-async function exportData(storage, now = Date.now()) {
+async function exportData(storage, now = Date.now(), page = null) {
   const files = new Map();
-  const list = await dataInventory(storage);
+  const list = await dataInventory(storage, page);
+  const ofPage = new Map(pageInventory(page).map((x) => [x.key, x.value]));
   const lines = ['Easel: everything it keeps in this browser', `Exported ${new Date(now).toISOString()}`, '',
     'Each file is one thing Easel keeps, as JSON. Nothing here was ever sent to the makers of Easel;', 'it was read from your Canvas with your own login and kept on this computer.', ''];
   for (const { place, key, what, bytes } of [...list].sort((a, b) => `${a.place}/${a.key}`.localeCompare(`${b.place}/${b.key}`))) {
-    const area = place === 'kept' ? storage.kept : storage.cache;
     // The name is made here from Easel's own key, never from anything in the data.
     const name = `${place}/${String(key).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^\.+/, '') || 'value'}.json`;
-    files.set(name, JSON.stringify(await area.get(key), null, 1) + '\n');
+    const value = place === 'page' ? ofPage.get(key) : await (place === 'kept' ? storage.kept : storage.cache).get(key);
+    files.set(name, JSON.stringify(value, null, 1) + '\n');
     lines.push(`${name}  (${bytes.toLocaleString('en-US')} bytes)  ${what}`);
   }
   if (!list.length) lines.push('Nothing is kept yet.');
@@ -54,11 +100,12 @@ async function exportData(storage, now = Date.now()) {
   return { bytes: zip(files), filename: `easel-data-${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}.zip`, count: list.length };
 }
 
-// Everything Easel keeps is removed: back to the first page. What other extensions or this
-// extension's older previews keep under other names is not Easel's to remove.
-async function eraseData(storage) {
+// Everything Easel keeps is removed: back to the first page, with the tour not yet seen. What
+// other extensions or this extension's older previews keep under other names is not Easel's to remove.
+async function eraseData(storage, page = null) {
   await storage.cache.clear();
   await storage.kept.clear();
+  for (const key of pageKeys(page)) page.removeItem(key);
 }
 
 const api = { dataInventory, exportData, eraseData };

@@ -1,14 +1,14 @@
-// One-time setup: asks for your school's Canvas address, writes .env, registers the helper
+// One-time setup: asks for the link to your school's Canvas, writes .env, registers the helper
 // that lets the toolbar button start Easel, and says what is left to do in Chrome.
 //
-//   npm run setup                                  asks for the address
+//   npm run setup                                  asks for the link
 //   npm run setup -- --canvas school.instructure.com   does not ask
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const readline = require('readline/promises');
 const { spawnSync } = require('child_process');
-const { canvasAddress, looksLikeCanvas, withCanvas, canvasIn } = require('../lib/setup');
+const { canvasAddress, whyNotCanvas, looksLikeCanvas, withCanvas, canvasIn } = require('../lib/setup');
 const { findClaude } = require('../lib/chat');
 const { EXTENSION_DIR } = require('../lib/extension');
 
@@ -41,33 +41,35 @@ async function main() {
   const given = flag >= 0 ? process.argv[flag + 1] : (process.argv.find((a) => a.startsWith('--canvas=')) || '').slice(9) || null;
   let address = null;
   if (given) {
-    address = canvasAddress(given);
-    if (!address) {
-      note(`"${given}" is not a web address.`);
+    const why = whyNotCanvas(given);
+    if (why) {
+      note(why);
       process.exit(1);
     }
+    address = canvasAddress(given);
     if ((await looksLikeCanvas(address)) === false) note(`${address} did not answer like Canvas. Using it anyway; change it by running setup again.`);
   } else if (!process.stdin.isTTY) {
     address = current;
     if (!address) {
-      note('No Canvas address yet. Run: npm run setup -- --canvas <your school\'s Canvas address>');
+      note('No Canvas link yet. Run: npm run setup -- --canvas <the link to your school\'s Canvas>');
       process.exit(1);
     }
   } else {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    say('Which Canvas does your school use? Open Canvas in your browser and copy the address,');
-    say('for example school.instructure.com or canvas.school.edu.');
+    say('Which Canvas does your school use? Open Canvas in Chrome and copy the link from the bar at the top,');
+    say('for example https://school.instructure.com or https://canvas.school.edu.');
     while (!address) {
-      const typed = (await rl.question(current ? `\nCanvas address [${current}]: ` : '\nCanvas address: ')).trim();
-      const candidate = typed ? canvasAddress(typed) : current;
-      if (!candidate) {
-        note('That does not look like a web address. Try again.');
+      const typed = (await rl.question(current ? `\nCanvas link [${current}]: ` : '\nCanvas link: ')).trim();
+      const why = typed || !current ? whyNotCanvas(typed) : null;
+      if (why) {
+        note(why);
         continue;
       }
+      const candidate = typed ? canvasAddress(typed) : current;
       const found = await looksLikeCanvas(candidate);
       if (found) address = candidate;
       else {
-        note(found === false ? `${candidate} answered, but not like Canvas does.` : `Could not reach ${candidate} (are you online?).`);
+        note(found === false ? `${candidate} answered, but not like Canvas does.` : `Couldn't reach ${candidate}. Check the link and your internet connection.`);
         if (/^y/i.test(await rl.question('  Use it anyway? [y/N] '))) address = candidate;
       }
     }
@@ -86,10 +88,10 @@ async function main() {
   // 4. The optional AI features.
   const claude = findClaude(process.env.CLAUDE_BIN || (/^\s*CLAUDE_BIN\s*=\s*(.*?)\s*$/m.exec(envText) || [])[1] || null);
   if (claude) {
-    done(`Claude CLI found (${claude}): summaries, calculated grades and chat are on`);
-    say('    If you have never used it, run "claude" once in Terminal to sign in.');
+    // Found is all that was checked: whether it is signed in only shows when it is first asked something.
+    done(`Claude Code found (${claude}). If you have never used it, run "claude" once to sign in; summaries and Ask Easel work after that.`);
   } else {
-    note('Claude CLI not found: summaries, calculated grades and chat stay off. Everything else works.');
+    note('Claude Code not found: summaries, the calculated grade and Ask Easel stay off. Everything else works.');
     say('    To turn them on, install Claude Code (https://claude.com/claude-code), run "claude" once to sign in');
     say('    (it needs a paid Claude plan), then start Easel again.');
   }
@@ -99,6 +101,7 @@ async function main() {
   say('  1. Add the extension. Open chrome://extensions, turn on "Developer mode" (top right),');
   say('     click "Load unpacked" and choose this folder:');
   say(`       ${EXTENSION_DIR}`);
+  if (mac) say('     In the file picker, press ⌘⇧G and paste the path.');
   say(`  2. Sign in to Canvas in Chrome (${address}), then click the Easel Sync button in the toolbar`);
   say('     (the puzzle-piece menu lists it; pin it there). It starts Easel and opens your dashboard.\n');
   if (!mac) say('  On this computer start Easel yourself: npm start, then open http://localhost:4747\n');
