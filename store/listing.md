@@ -20,18 +20,17 @@ cannot drift apart). Nothing here has been submitted; that step is yours.
 
 ## Decisions that are yours
 
-- **The name.** `listing.json` says "Easel: Coursework Dashboard for Canvas". Naming
-  what an extension works with is common in the store, but "Canvas" is Instructure's
-  trademark. If you would rather not use it in the name, "Easel: Coursework Dashboard"
-  is the alternative; the summary and description still say what it works with.
-- **The version.** The folder's manifest says `0.1.0`. The store only needs each upload
-  to be higher than the last; change it in `extension-only/manifest.json` when you want
-  the first public one to read `1.0.0`.
+- **The name.** Decided on 2026-12-01: "Easel: Coursework Dashboard for Canvas", as in
+  `listing.json`. Naming what an extension works with is common in the store, but
+  "Canvas" is Instructure's trademark; if that is ever objected to, "Easel: Coursework
+  Dashboard" is the fallback, and the summary and description still say what it works with.
+- **The version.** Decided: the first upload is `1.0.0`. The store only needs each later
+  upload to be higher; change it in `extension-only/manifest.json`.
 - **Contact.** The privacy policy names the repository's issue page. The dashboard also
   requires a support email on your account, which is shown publicly on the listing. Use
   one you are content to publish.
-- **Visibility.** Publishing as "Unlisted" or "Private" first lets you install the
-  reviewed build from the store and try it before it is public.
+- **Visibility.** Decided: "Unlisted" first, so the reviewed build can be installed from
+  the store and tried before it is switched to "Public" (which needs no new upload).
 - **Trader declaration.** The dashboard asks whether you are a trader under EU law. If
   Easel is a free personal project, the usual answer is "non-trader"; that is your
   statement to make, not something this file can decide.
