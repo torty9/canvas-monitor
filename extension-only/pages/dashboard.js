@@ -918,9 +918,14 @@ function openAdd(prefill = {}) {
 // for shape, Chrome is asked for permission to read that one site when it is not at
 // instructure.com, and the site is asked whether it answers like Canvas, before it is kept.
 let setupBusy = false;
+const CANVAS_EXAMPLE = 'https://yourschool.instructure.com';
+const HOW_TO_COPY = `Open Canvas in another tab, copy the link from the bar at the top of that tab, and paste it here. It looks like ${CANVAS_EXAMPLE}.`;
 async function connectCanvas(input, say) {
-  const canvas = canvasFromInput(input);
-  if (!canvas) return say('That does not look like a Canvas address. Paste the link from your browser while you are on your Canvas dashboard, for example https://school.instructure.com.');
+  const typed = String(input || '').trim();
+  // A login typed where the link goes. An email would otherwise pass as an address ("name@school.edu" reads as the site school.edu).
+  if (typed.includes('@')) return say(`That looks like an email or a login. Easel never asks for your Canvas username or password: it only needs the link to your Canvas. ${HOW_TO_COPY}`);
+  const canvas = canvasFromInput(typed);
+  if (!canvas) return say(`That is not a link. Easel needs the link to your Canvas, not your username or password. ${HOW_TO_COPY}`);
   const origins = [canvas + '/*'];
   const host = new URL(canvas).host;
   // Chrome only asks in answer to a click, which this is.
@@ -928,8 +933,8 @@ async function connectCanvas(input, say) {
   if (!allowed) return say(`Chrome did not allow Easel to read ${host}, so nothing was read. Press the button again to allow it.`);
   say(`Checking ${host}…`, true);
   const isCanvas = await looksLikeCanvas(canvas);
-  if (isCanvas === null) return say(`Could not reach ${host}. Check the address and your connection, then try again.`);
-  if (!isCanvas) return say(`${host} does not answer like Canvas. Paste the link to your Canvas dashboard: the page that lists your courses.`);
+  if (isCanvas === null) return say(`Could not reach ${host}. This box needs the link to your Canvas, not a username. ${HOW_TO_COPY}`);
+  if (!isCanvas) return say(`${host} is not Canvas. Go to the Canvas page that lists your classes, copy the link from the bar at the top of that tab, and paste it here.`);
   const res = await easelFetch('/api/canvas', { method: 'POST', body: JSON.stringify({ canvas }) });
   if (!res.ok) return say((await res.json()).error || 'Could not keep that address.');
   data = await res.json();
@@ -1073,8 +1078,23 @@ function startTour() {
   showTourStep(0);
 }
 
+// Canvas open in another tab of this Chrome, so it can be offered by name and nothing has to be
+// copied. Chrome only shows Easel tabs at instructure.com (the sites it may read from the start),
+// so a school with an address of its own still pastes its link.
+async function openCanvasTabs() {
+  let tabs = [];
+  try {
+    tabs = await chrome.tabs.query({ url: 'https://*.instructure.com/*' });
+  } catch {
+    return [];
+  }
+  const sites = [...new Set(tabs.map((t) => canvasFromInput(t.url)).filter(Boolean))].slice(0, 3);
+  const answers = await Promise.all(sites.map((site) => looksLikeCanvas(site)));
+  return sites.filter((_, n) => answers[n] === true);
+}
+
 function setupCard(title) {
-  const input = h('input', { id: 'setup-canvas', name: 'canvas', type: 'text', inputmode: 'url', placeholder: 'https://school.instructure.com', autocomplete: 'off', spellcheck: 'false', required: true, 'aria-describedby': 'setup-help' });
+  const input = h('input', { id: 'setup-canvas', name: 'canvas', type: 'text', inputmode: 'url', placeholder: CANVAS_EXAMPLE, autocomplete: 'off', spellcheck: 'false', required: true, 'aria-describedby': 'setup-help' });
   const note = h('div', { class: 'form-error', role: 'alert', hidden: true });
   const submit = h('button', { class: 'btn primary', type: 'submit' }, 'Read my Canvas');
   const say = (text, working) => {
@@ -1082,25 +1102,47 @@ function setupCard(title) {
     note.hidden = false;
     note.className = working ? 'help' : 'form-error';
   };
-  return h('div', { class: 'setup', id: 'setup' },
+  const connect = async (address) => {
+    if (setupBusy) return;
+    setupBusy = true;
+    submit.disabled = true;
+    try {
+      await connectCanvas(address, say);
+    } finally {
+      setupBusy = false;
+      submit.disabled = false;
+    }
+  };
+  // Filled in when Canvas is found open in another tab, and again each time this tab is come back to.
+  const found = h('div', { class: 'found', hidden: true });
+  const card = h('div', { class: 'setup', id: 'setup' },
     h('h2', {}, title),
-    h('p', { class: 'lede' }, 'Easel reads your Canvas assignments, grades, announcements and syllabi with the login this Chrome already has, and keeps them in this browser. It only reads: it never changes anything in Canvas and never sees your password. Nothing leaves this computer.'),
-    h('form', { class: 'form', style: 'margin-top:20px', onsubmit: async (e) => {
+    h('p', { class: 'lede' }, 'Easel needs one thing from you: the link to your Canvas. It never asks for your Canvas username or password. It reads with the login this Chrome already has, never changes anything in Canvas, and keeps what it reads on this computer.'),
+    found,
+    h('ol', {},
+      h('li', {}, h('b', {}, 'Open Canvas in another tab'), ' and sign in, the way you normally get to your classes.'),
+      h('li', {}, h('b', {}, 'Copy the link'), ' from the bar at the top of that tab. It looks like ', h('code', {}, CANVAS_EXAMPLE), '.'),
+      h('li', {}, h('b', {}, 'Paste it below'), ' and press Read my Canvas.')),
+    h('form', { class: 'form', style: 'margin-top:20px', onsubmit: (e) => {
       e.preventDefault();
-      if (setupBusy) return;
-      setupBusy = true;
-      submit.disabled = true;
-      try {
-        await connectCanvas(input.value, say);
-      } finally {
-        setupBusy = false;
-        submit.disabled = false;
-      }
+      connect(input.value);
     } },
-      h('div', { class: 'field' }, h('label', { for: 'setup-canvas' }, 'Where is your Canvas?'), input,
-        h('div', { class: 'help', id: 'setup-help' }, 'Open Canvas in another tab, copy the address from the address bar, and paste it here. Stay signed in to Canvas in this Chrome.')),
+      h('div', { class: 'field' }, h('label', { for: 'setup-canvas' }, 'Link to your Canvas'), input,
+        h('div', { class: 'help', id: 'setup-help' }, 'The link, not your username or password. Any Canvas page works: your dashboard, a class, an assignment.')),
       note,
       h('div', { class: 'form-actions' }, submit)));
+  const look = async () => {
+    if (!card.isConnected) return window.removeEventListener('focus', look);
+    const sites = await openCanvasTabs();
+    found.replaceChildren(...(sites.length ? [
+      h('span', {}, 'Canvas is open in another tab. No need to copy anything:'),
+      ...sites.map((site) => h('button', { class: 'btn primary', type: 'button', onclick: () => { input.value = site; connect(site); } }, `Use ${new URL(site).host}`)),
+    ] : []));
+    found.hidden = !sites.length;
+  };
+  window.addEventListener('focus', look);
+  setTimeout(look, 0);
+  return card;
 }
 
 function renderSetup(app) {
