@@ -90,7 +90,7 @@ async function openAssignment(item, course) {
     } else if (summaryShown) {
       // Keep the summary that is already up rather than replacing it with an error.
     } else if (s.empty) showPlain();
-    else if (s.unavailable) showPlain('Summaries are written by Claude Code, which is not connected to this version of Easel yet. Showing the instructions as they are.');
+    else if (s.unavailable) showPlain('Summaries are written by Claude Code, which is off or not set up (see AI settings). Showing the instructions as they are.');
     else if (s.error === 'restart') showPlain('Restart Easel to turn on summaries. Showing the instructions as they are.');
     else showPlain(`Could not write a summary: ${s.error || 'no answer.'}`, true);
   }

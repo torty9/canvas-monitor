@@ -16,6 +16,8 @@ const { Grades } = typeof module !== 'undefined' ? require('./grades') : root;
 const { Summaries } = typeof module !== 'undefined' ? require('./summaries') : root;
 const { buildAssignmentPrompt, validatePacket } = typeof module !== 'undefined' ? require('./assignment-prompt') : root;
 const { zip } = typeof module !== 'undefined' ? require('./zip') : root;
+// Only the background script builds the chat's export, so only it loads chat-context.js.
+const chatContext = typeof module !== 'undefined' ? require('./chat-context') : root;
 
 const packetKey = (courseId, assignmentId) => `packet.${courseId}-${assignmentId}`;
 
@@ -40,7 +42,10 @@ class Refused extends Error {
 class EaselApi {
   // storage: { kept, cache } from storage.js.
   // options: { now() -> ms,
-  //            ai: { available() -> whether Claude Code can be asked, ask(prompt, { system, model, think, kind }) -> JSON } }
+  //            ai: { available() -> whether AI is on and Claude Code is there,
+  //                  ask(prompt, { system, model, think, kind }) -> JSON, for whoever does the asking },
+  //            reloadKept: read what AI wrote from storage on every question, for a page that
+  //                        shows what the background script writes }
   // Without `ai` everything works and nothing is summarised, as in the current Easel without the Claude CLI.
   constructor(storage, options = {}) {
     this.storage = storage;
@@ -53,7 +58,7 @@ class EaselApi {
 
   aiReady() {
     const ai = this.options.ai;
-    return Boolean(ai && ai.ask && (!ai.available || ai.available()));
+    return Boolean(ai && (!ai.available || ai.available()));
   }
 
   // What AI wrote earlier is kept and shown whether or not AI can be asked now.
@@ -61,7 +66,7 @@ class EaselApi {
     if (!this.grades) {
       const files = await keptFiles(this.storage.kept, ['grade-schemes', 'summaries']);
       const ask = (prompt, opts) => {
-        if (!this.aiReady()) throw new Error('AI is not set up on this computer.');
+        if (!this.aiReady() || !this.options.ai.ask) throw new Error('AI is not set up on this computer.');
         return this.options.ai.ask(prompt, opts);
       };
       this.grades = new Grades({ file: 'grade-schemes', load: files.load, save: files.save, model: 'sonnet', ask });
@@ -72,8 +77,45 @@ class EaselApi {
 
   // Everything as it is in storage right now.
   async refresh() {
+    if (this.options.reloadKept) this.grades = null;
     await Promise.all([this.state.load(), this.syllabi.load(), this.tools()]);
     return this;
+  }
+
+  // What each assignment asks for, by assignment id, for the chat's export.
+  assignmentDetails() {
+    const out = new Map();
+    for (const { as } of (this.state.raw && this.state.raw.snapshot) || []) {
+      for (const a of as || []) {
+        if (!a) continue;
+        out.set(a.id, {
+          description: typeof a.description === 'string' ? a.description : '',
+          rubric: Array.isArray(a.rubric) ? a.rubric : [],
+          attempts: Number.isFinite(a.allowed_attempts) ? a.allowed_attempts : null,
+          known: typeof a.description === 'string',
+        });
+      }
+    }
+    return out;
+  }
+
+  // Everything Easel knows, laid out as the files Ask Easel reads: { files: Map(path -> text), overview }.
+  // The helper for Claude Code writes them into a folder of its own; the CLI may read nothing else.
+  chatExport() {
+    const { state } = this;
+    return chatContext.buildContext({
+      data: state.data,
+      rawAnnouncements: (state.raw && state.raw.announcements) || [],
+      details: this.assignmentDetails(),
+      custom: state.customItems(),
+      manualDone: state.manualDone,
+      syllabi: this.syllabi,
+      materials: null, // a class's modules and files are not read in this version yet
+      activity: state.activity,
+      fetchedAt: state.raw ? state.raw.fetchedAt : null,
+      error: state.status.error,
+      signedOut: state.status.signedOut,
+    }, this.options.now ? this.options.now() : Date.now());
   }
 
   calculated(courseId) {

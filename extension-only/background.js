@@ -24,6 +24,8 @@ import './lib/storage.js';
 import './lib/state.js';
 import './lib/file-text.js';
 import './lib/syllabus-store.js';
+import './lib/material-rules.js';
+import './lib/chat-context.js';
 import './lib/api.js';
 import './assignment.js';
 import { pdfText } from './lib/pdf-text.mjs';

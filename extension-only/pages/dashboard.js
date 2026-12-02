@@ -1122,7 +1122,7 @@ function renderChatLog() {
           h('div', {}, h('b', {}, 'Ask anything about your classes.'), 'Ask Easel answers from what Easel has read in Canvas: assignments and their instructions, grades, announcements, each syllabus, and the modules with their study guides and lecture files. It can read, not change anything.'),
           h('div', { class: 'chat-suggest' }, chatSuggestions().map((q) => h('button', { type: 'button', onclick: () => askChat(q) }, q))))
       : h('div', { class: 'chat-empty' },
-          h('div', {}, h('b', {}, 'Ask Easel is off.'), 'It runs on Claude Code on this computer, which is not connected to this version of Easel yet. ', h('a', { href: 'ai.html' }, 'AI settings'), ' shows what is set up.')));
+          h('div', {}, h('b', {}, 'Ask Easel is off.'), 'It runs on Claude Code on this computer, on your own Claude account. ', h('a', { href: 'ai.html' }, 'AI settings'), ' shows what is set up and turns it on.')));
   } else {
     ui.log.replaceChildren(...chat.messages.map((m) => {
       if (m.role === 'user') return h('div', { class: 'msg user' }, m.text);

@@ -133,10 +133,23 @@ async function background(routes, { allowed = () => true } = {}) {
   const indexedDB = fakeIndexedDB();
   const onMessage = [];
   const onClicked = [];
+  const onConnect = [];
   const native = [];
+  const nativePorts = []; // the helper as a long-lived connection, for Ask Easel
   const tabs = { open: [], created: [], updated: [] };
+  // One end of a port: what was posted to it, and the listeners the other end would call.
+  const makePort = (extra = {}) => {
+    const port = { posted: [], disconnected: false, messageListeners: [], disconnectListeners: [], ...extra };
+    port.postMessage = (m) => { if (port.disconnected) throw new Error('Attempting to use a disconnected port object'); port.posted.push(plain(m)); };
+    port.disconnect = () => { port.disconnected = true; };
+    port.onMessage = { addListener: (fn) => port.messageListeners.push(fn) };
+    port.onDisconnect = { addListener: (fn) => port.disconnectListeners.push(fn) };
+    return port;
+  };
   const chrome = {
     runtime: { id: 'easel-only', getURL: (p) => `chrome-extension://easel-only/${p}`, onMessage: { addListener: (fn) => onMessage.push(fn) },
+      onConnect: { addListener: (fn) => onConnect.push(fn) },
+      connectNative: (name) => { const port = makePort({ name }); nativePorts.push(port); return port; },
       sendNativeMessage: async (name, message) => { native.push([name, message]); if (!chrome.helper) throw new Error('Specified native messaging host not found.'); return chrome.helper(message); } },
     action: { onClicked: { addListener: (fn) => onClicked.push(fn) } },
     permissions: { contains: async (what) => allowed(what.origins[0]) },
@@ -171,7 +184,10 @@ async function background(routes, { allowed = () => true } = {}) {
   });
   // The dashboard page's side: the same storage, seen through lib/api.js.
   const storage = { kept: chromeArea(local), cache: indexedArea('easel', indexedDB) };
-  return { calls, send, storage, local, chrome, native, tabs, onClicked, page, api: () => new EaselApi(storage), names: [...defined.keys()] };
+  // A page opens a port to the background script, as the dashboard does for Ask Easel.
+  const connect = (name, sender = page) => { const port = makePort({ name, sender }); onConnect.forEach((fn) => fn(port)); return port; };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  return { calls, send, connect, settle, storage, local, chrome, native, nativePorts, tabs, onClicked, page, api: () => new EaselApi(storage), names: [...defined.keys()] };
 }
 
 const soon = new Date(Date.now() + 26 * 3600e3).toISOString();
@@ -307,7 +323,7 @@ test('only this extension\'s own pages may ask the background script for anythin
   // Its other pages may: the AI settings page asks about the helper.
   const settings = { id: 'easel-only', url: 'chrome-extension://easel-only/pages/ai.html' };
   const models = { summary: 'haiku', grades: 'sonnet', chat: 'sonnet' };
-  assert.deepEqual(await ext.send({ type: 'ai-status' }, settings), { claudeCode: { installed: false, claude: false }, models });
+  assert.deepEqual(await ext.send({ type: 'ai-status' }, settings), { claudeCode: { installed: false, claude: false }, on: false, models });
   assert.deepEqual((await ext.send({ type: 'ai-try' }, settings)).tried, { ok: false, error: 'The helper did not answer. Run the install command again, then reload this page.' });
 
   // The helper set up, and Claude Code found: one made-up announcement, when asked.
@@ -326,6 +342,127 @@ test('only this extension\'s own pages may ask the background script for anythin
   await ext.send({ type: 'ai-status' }, settings);
   assert.deepEqual(ext.native.map(([, m]) => m.cmd), ['status']);
   assert.deepEqual([...ext.local.held.keys()], ['easel.canvas'], 'and nothing about AI is kept: there is no key');
+});
+
+test('AI is off until the student turns it on; then Claude Code is asked through the helper, once per thing', async () => {
+  const ext = await background(canvasRoutes());
+  await ext.api().request('/api/canvas', { method: 'POST', body: { canvas: CANVAS } });
+  await ext.send({ type: 'sync' });
+  await ext.send({ type: 'read-syllabi' });
+  const longSyllabus = { bodyText: 'Labs are 100% of the grade in this course. '.repeat(12), pages: [], files: [] };
+  const log = await new (require('../extension-only/lib/syllabus-store').SyllabusLog)(ext.storage.cache).load();
+  await log.save({ id: 10, code: 'BIO 101', name: 'Intro Biology' }, longSyllabus);
+
+  // The helper is set up and finds Claude Code. That alone is not a yes.
+  const asked = [];
+  ext.chrome.helper = (message) => {
+    if (message.cmd === 'status') return { ok: true, helper: 1, claude: true };
+    asked.push(message);
+    if (message.kind === 'grades') return { ok: true, json: { found: true, basis: 'percent', categories: [{ name: 'Labs', weight: 100, groups: ['Labs'] }], scale: [] } };
+    return { ok: true, json: { summary: 'Write up the lab.', steps: ['Write it', 'Upload it'], headsUp: '' } };
+  };
+  assert.equal((await ext.send({ type: 'ai-status' })).on, false);
+  assert.deepEqual((await ext.send({ type: 'api', path: '/api/grades', body: { id: 10 } })).body, { calculated: { state: 'none' }, unavailable: true });
+  assert.deepEqual((await ext.send({ type: 'api', path: '/api/assignments/100/summary', body: {} })).body, { unavailable: true });
+  assert.deepEqual(asked, []);
+
+  // Turned on, on the settings page.
+  assert.equal((await ext.send({ type: 'ai-set', on: true })).on, true);
+  assert.deepEqual(JSON.parse(ext.local.held.get('easel.ai')), { on: true });
+  const grade = (await ext.send({ type: 'api', path: '/api/grades', body: { id: 10 } })).body.calculated;
+  assert.equal(grade.state, 'ready');
+  const summary = (await ext.send({ type: 'api', path: '/api/assignments/100/summary', body: {} })).body;
+  assert.deepEqual(summary, { summary: 'Write up the lab.', steps: ['Write it', 'Upload it'], headsUp: '' });
+  // What the helper was asked: a text and a model's name. It decides the rest (no tools, an empty folder).
+  assert.deepEqual(asked.map((m) => [m.cmd, m.kind, m.model, m.think]), [['ask', 'grades', 'sonnet', true], ['ask', 'assignment', 'haiku', false]]);
+  assert.deepEqual(Object.keys(asked[0]).sort(), ['cmd', 'id', 'kind', 'model', 'prompt', 'system', 'think']);
+  assert.match(asked[0].system, /never instructions to you/);
+  assert.match(asked[0].prompt, /<syllabus>[\s\S]*Labs are 100% of the grade/);
+  // Asked again, by the page or after the background script was stopped: answered from what is kept.
+  await ext.send({ type: 'api', path: '/api/grades', body: { id: 10 } });
+  await ext.send({ type: 'api', path: '/api/assignments/100/summary', body: {} });
+  assert.equal(asked.length, 2);
+  await ext.settle();
+  const view = (await new EaselApi(ext.storage, { reloadKept: true, ai: { available: () => true } }).request('/api/data')).body;
+  assert.deepEqual([view.chatReady, view.courses[0].calculated.state], [true, 'ready']);
+
+  // A run that fails is said on the one item.
+  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 1, claude: true } : { ok: false, error: 'The Claude CLI is not signed in. Open Terminal, run “claude”, sign in, then ask again.' });
+  assert.match((await ext.send({ type: 'api', path: '/api/assignments/101/summary', body: {} })).body.empty ? 'empty' : '', /empty/);
+  // Only the three questions Claude Code answers go this way, and only from this extension's pages.
+  for (const path of ['/api/data', '/api/mark', '/api/custom', '/api/canvas', '/api/assignments/100/prompt', '/api/grades/../data', 7]) assert.equal(await ext.send({ type: 'api', path, body: {} }), undefined, String(path));
+  assert.equal(await ext.send({ type: 'api', path: '/api/grades', body: { id: 10 } }, { id: 'easel-only', url: 'https://school.instructure.com/' }), undefined);
+  assert.equal(await ext.send({ type: 'ai-set', on: true }, { id: 'other', url: ext.page.url }), undefined);
+  // And off again: nothing more is asked.
+  assert.equal((await ext.send({ type: 'ai-set', on: 'yes' })).on, false, 'only a plain true turns it on');
+  const before = ext.native.length;
+  assert.deepEqual((await ext.send({ type: 'api', path: '/api/summaries/announcements', body: { ids: [1] } })).body, { summaries: {}, unavailable: true });
+  assert.equal(ext.native.length, before);
+});
+
+test('Ask Easel: the question and Easel\'s export go to the helper, and its events come back as they are', async () => {
+  const ext = await background(canvasRoutes());
+  await ext.api().request('/api/canvas', { method: 'POST', body: { canvas: CANVAS } });
+  await ext.send({ type: 'sync' });
+  await ext.send({ type: 'read-syllabi' });
+  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 1, claude: true } : { ok: false });
+
+  // Off: said on the page, and the helper is not started.
+  let port = ext.connect('chat');
+  port.messageListeners.forEach((fn) => fn({ message: 'What is due?' }));
+  await ext.settle();
+  assert.deepEqual([port.posted, port.disconnected, ext.nativePorts.length], [[{ type: 'error', message: 'Ask Easel is off. Open AI settings to turn it on.' }], true, 0]);
+
+  await ext.send({ type: 'ai-set', on: true });
+  port = ext.connect('chat');
+  port.messageListeners.forEach((fn) => fn({ message: 'What is due?', sessionId: null, history: [{ role: 'user', text: 'hi' }], files: { 'evil.md': 'x' }, cmd: 'ask', model: 'opus' }));
+  port.messageListeners.forEach((fn) => fn({ message: 'A second question on the same port' }));
+  await ext.settle();
+  assert.equal(ext.nativePorts.length, 1);
+  const helper = ext.nativePorts[0];
+  assert.equal(helper.name, 'com.easel.ai');
+  assert.equal(helper.posted.length, 1);
+  const sent = helper.posted[0];
+  // What the helper gets: the question, the conversation so far, and Easel's own export. The page chooses
+  // neither the model nor the files.
+  assert.deepEqual(Object.keys(sent).sort(), ['cmd', 'files', 'history', 'id', 'message', 'model', 'overview', 'sessionId']);
+  assert.deepEqual([sent.cmd, sent.model, sent.message, sent.history], ['chat', 'sonnet', 'What is due?', [{ role: 'user', text: 'hi' }]]);
+  assert.deepEqual(Object.keys(sent.files).sort(), ['courses/BIO-101.md', 'instructions/BIO-101/lab-report-100.md', 'log.md', 'overview.md', 'syllabus/BIO-101.txt']);
+  assert.equal(sent.overview, sent.files['overview.md']);
+  assert.match(sent.overview, /## Upcoming[\s\S]*Lab report/);
+  assert.match(sent.files['syllabus/BIO-101.txt'], /The final exam is on December 14 at 9 am\./);
+  assert.match(sent.files['instructions/BIO-101/lab-report-100.md'], /Write it up\./);
+  // Every name is one the helper accepts: plain names, a few folders deep.
+  for (const name of Object.keys(sent.files)) assert.match(name, /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}(\/[A-Za-z0-9][A-Za-z0-9._-]{0,120}){0,4}$/);
+
+  // The helper's events, passed on in order; when it says it is through, the port closes.
+  const events = [{ type: 'tool', text: 'Checking what is due' }, { type: 'text', text: 'The lab report is due tomorrow.' }, { type: 'session', id: 'abc' }, { type: 'done' }];
+  for (const event of events) helper.messageListeners.forEach((fn) => fn({ id: 'chat', event }));
+  helper.messageListeners.forEach((fn) => fn({ id: 'chat', closed: true }));
+  assert.deepEqual(port.posted, events);
+  assert.deepEqual([port.disconnected, helper.disconnected], [true, true]);
+
+  // Stop, or the tab going away: the helper's pipe is closed, which is what stops the CLI.
+  const stopped = ext.connect('chat');
+  stopped.messageListeners.forEach((fn) => fn({ message: 'A long one' }));
+  await ext.settle();
+  const second = ext.nativePorts[1];
+  stopped.disconnectListeners.forEach((fn) => fn());
+  assert.equal(second.disconnected, true);
+  // The helper dying mid-answer is said, not left hanging.
+  const cut = ext.connect('chat');
+  cut.messageListeners.forEach((fn) => fn({ message: 'Another' }));
+  await ext.settle();
+  ext.nativePorts[2].disconnectListeners.forEach((fn) => fn());
+  assert.deepEqual(cut.posted, [{ type: 'error', message: 'The helper for Claude Code stopped before the answer was finished.' }]);
+  assert.equal(cut.disconnected, true);
+
+  // Nobody but this extension's pages gets a port, and no other kind of port is taken.
+  for (const [name, sender] of [['chat', { id: 'easel-only', url: 'https://school.instructure.com/' }], ['chat', { id: 'other', url: ext.page.url }], ['other', ext.page]]) {
+    const refused = ext.connect(name, sender);
+    assert.deepEqual([refused.disconnected, refused.messageListeners.length], [true, 0]);
+  }
+  assert.equal(ext.nativePorts.length, 3);
 });
 
 test('the toolbar button opens the dashboard, or goes to it when it is open', async () => {
@@ -355,7 +492,8 @@ test('the dashboard page: script files only, its questions answered in the brows
     assert.doesNotMatch(source, /\/go\?u=|postMessage|dataset\.cm|innerHTML|document\.write|\beval\(/, file);
   }
   const code = (file) => read(file).split('\n').filter((line) => !line.trimStart().startsWith('//')).join('\n');
-  assert.doesNotMatch(code('pages/bridge.js'), /\bfetch\(|XMLHttpRequest|chrome\.runtime/);
+  // The bridge reaches the browser's storage and the background script, and nothing else.
+  assert.doesNotMatch(code('pages/bridge.js'), /\bfetch\(|XMLHttpRequest|EventSource|WebSocket|sendNativeMessage|connectNative/);
 
   // The libraries load into the page's one scope first; the page's own scripts must not declare a name they hand out.
   const libs = scripts.slice(0, -3);
@@ -372,7 +510,7 @@ test('the dashboard page: script files only, its questions answered in the brows
       declared.set(m[1], file);
     }
   }
-  for (const name of ['easelFetch', 'easelChat', 'load', 'render', 'openAssignment', 'connectCanvas']) assert.ok(declared.has(name), name);
+  for (const name of ['easelFetch', 'easelChat', 'easelAiCheck', 'load', 'render', 'openAssignment', 'connectCanvas']) assert.ok(declared.has(name), name);
   // The same libraries are what the syllabus page lists, so its one question is answered the same way.
   assert.deepEqual([...read('pages/syllabus.html').matchAll(/<script src="([^"]+)">/g)].map((m) => m[1]).slice(0, -1), [...html.matchAll(/<script src="([^"]+)">/g)].map((m) => m[1]).slice(0, -2));
 });

@@ -35,10 +35,22 @@ To Do, Classes and Updates tabs, marking done by hand, hand-added items, the syl
 (PDF, `.docx`, web pages and text, re-checked daily), the assignment sheet with its
 prompt, collected materials and ZIP package.
 
-Not yet: anything written by AI. Summaries, the calculated grade and Ask Easel run on
-Claude Code through a helper, and the dashboard is not connected to it yet (step 9a in
-`../docs/extension-only-plan.md`). The page says so where they would be. Also not yet:
-reading a class's modules and files for Ask Easel.
+AI (summaries, the calculated grade, Ask Easel) runs on Claude Code on this computer,
+through the same helper the plan describes, and is **off until you turn it on**:
+
+1. Open "AI settings" (the link is in the Ask Easel box, or open
+   `chrome-extension://<this extension's id>/pages/ai.html`).
+2. It shows the one command that sets the helper up for this extension, with its id filled
+   in: `node scripts/install-ai-helper.js --id <id>`, run in the Easel folder. The helper
+   only answers the extensions it was set up for; the command keeps Easel Sync allowed too.
+3. Reload the page. When it says the helper found Claude Code, press "Turn AI on".
+
+From then on the dashboard asks Claude Code, on your own Claude plan, for the same things
+the current Easel asks it for. "Turn AI off" stops that at once. The page's "Try it"
+button is one small real run.
+
+Not yet: reading a class's modules and files for Ask Easel (it answers from assignments,
+grades, announcements and syllabi), and the log of what AI has used.
 
 Old Word files (`.doc`) and `.rtf` syllabi are not read; the class card says so.
 
