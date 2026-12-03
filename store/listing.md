@@ -147,10 +147,9 @@ disturbing this one): copy the file over `privacy.html`, commit, and push `gh-pa
 page updates a minute or so later. The address stays the same, so the listing needs no
 change.
 
-The page inside the extension changed on 2026-12-02 in one line that the published page
-still has in its old form: under "Contact", the link now reads "Easel's GitHub page" and
-no longer spells out the repository's old name. The address it leads to is the same.
-Publish the new file when the next package is uploaded.
+Last published on 2026-12-02, from the package for `1.0.2`: the policy that covers ChatGPT
+next to Claude. The setup command's script and the helper it downloads (built by
+`node helper/build.js`) were published to the same branch in the same commit.
 
 ## What has and has not been checked
 
