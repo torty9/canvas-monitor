@@ -169,11 +169,10 @@ Last published on 2026-12-02, from the package for `1.0.2`: the policy that cove
 next to Claude. The setup command's script and the helper it downloads (built by
 `node helper/build.js`) were published to the same branch in the same commit.
 
-**Not published yet:** the policy changed on 2026-12-03 for `1.0.3`. It now names the
+Published again on 2026-12-03, from the package for `1.0.3`: the policy now names the
 modules, pages and files that are read, says that reading them goes on while the dashboard
-is open, and says that their text is part of what a question to the AI hands over. Publish
-it as described above before `1.0.3` is uploaded, so the listing's policy says what the
-package does. The helper did not change and needs no new build.
+is open, and says that their text is part of what a question to the AI hands over. Only
+`privacy.html` changed on the branch; the helper did not change and needed no new build.
 
 ## What has and has not been checked
 
