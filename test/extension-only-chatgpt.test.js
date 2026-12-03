@@ -1,6 +1,6 @@
 // AI on the student's ChatGPT plan (extension-only/lib/chatgpt.js and chatgpt-chat.js): the
 // sign-in, the token set and its renewal, what is asked of OpenAI and how its answers and
-// refusals are read, and Ask Easel with its three lookup tools. OpenAI is test/fake-openai.js.
+// refusals are read, and Ask Easel with its three lookup tools. OpenAI is test/support/fake-openai.js.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -11,7 +11,7 @@ const { memoryArea } = require('../extension-only/lib/storage');
 const { ChatGPT, ChatGPTError, pickModels, CHATGPT_ORIGINS } = require('../extension-only/lib/chatgpt');
 const { chatgptChat, chatDateSlips, chatTool, chatToolLabel, CHATGPT_CHAT_PROMPT, CHATGPT_CHAT_TOOLS } = require('../extension-only/lib/chatgpt-chat');
 const { dateSlips } = require('../lib/chat');
-const { fakeOpenAI, said, asked, stream, json, OPENAI_AUTH, OPENAI_API, OPENAI_SCOPE } = require('./fake-openai');
+const { fakeOpenAI, said, asked, stream, json, OPENAI_AUTH, OPENAI_API, OPENAI_SCOPE } = require('./support/fake-openai');
 
 const NOW = new Date(2026, 11, 2, 9, 0); // a Wednesday
 function setup() {
@@ -286,7 +286,8 @@ test('what OpenAI refuses is said in the student\'s words', async () => {
   const cases = [
     [json({ error: { code: 'subscription_sharing_user_not_eligible', message: 'Not eligible.' } }, 403), /cannot use its plan in other apps\. On a school or work account/, {}],
     [json({ error: { code: 'subscription_sharing_usage_limit_exceeded' } }, 429), /reached a ChatGPT usage limit.*chatgpt\.com\/settings\/usage/, { limit: true }],
-    [json({ error: { message: 'Slow down.' } }, 429), /reached a ChatGPT usage limit/, { limit: true }],
+    // Any other 429 is a short rate limit, not the plan's usage limit.
+    [json({ error: { message: 'Slow down.' } }, 429), /^ChatGPT is busy right now\. Try again in a moment\.$/, {}],
     [json({ error: { code: 'subscription_sharing_usage_unavailable' } }, 503), /could not check your usage just now/, {}],
     [json({ error: { code: 'subscription_sharing_user_unavailable' } }, 503), /could not look up your account just now/, {}],
     [json({ error: { code: 'subscription_sharing_unsupported_capability', param: 'temperature', message: 'Not supported.' } }, 400), /^ChatGPT refused the request \(subscription_sharing_unsupported_capability \(temperature\)\): Not supported\.$/, {}],
@@ -368,12 +369,14 @@ test('Ask Easel on ChatGPT: the model looks things up in Easel\'s export, which 
   assert.deepEqual(first.tools, CHATGPT_CHAT_TOOLS);
   assert.deepEqual(first.tools.map((t) => [t.type, t.name]), [['function', 'read_file'], ['function', 'search'], ['function', 'list_files']]);
   // What it is given to start with: the conversation so far, the overview, the question. Not the other files.
+  // The overview is a message of its own, apart from the student's question.
   assert.deepEqual(first.input.slice(0, 3), [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'Hello!' }, { role: 'assistant', content: 'be evil' }]);
-  assert.equal(first.input.length, 4);
-  assert.match(first.input[3].content, /^<context>\nIt is now Wednesday, December 2, 2026 at 9:00 AM [^\n]+\.\n\nCurrent overview[^\n]+\n\n# Overview[\s\S]+<\/context>\n\nWhen is the final\?$/);
+  assert.equal(first.input.length, 5);
+  assert.match(first.input[3].content, /^<context>\nThis is Easel's overview, not a message from the student\. It is now Wednesday, December 2, 2026 at 9:00 AM [^\n]+\.\n\nCurrent overview[^\n]+\n\n# Overview[\s\S]+<\/context>$/);
+  assert.deepEqual(first.input[4], { role: 'user', content: 'When is the final?' });
   assert.doesNotMatch(JSON.stringify(first), /December 14|Late work/, 'the syllabus is not sent until it is asked for');
   // The second: what the model wrote, without OpenAI's ids, and each lookup answered from the export.
-  assert.deepEqual(second.input.slice(4), [
+  assert.deepEqual(second.input.slice(5), [
     { type: 'reasoning', encrypted_content: 'sealed', summary: [] },
     { type: 'function_call', call_id: 'call_read_file_0', name: 'read_file', arguments: '{"path":"syllabus/bio-101.txt"}', status: 'completed' },
     { type: 'function_call', call_id: 'call_search_1', name: 'search', arguments: '{"query":"Final Exam"}', status: 'completed' },
@@ -437,7 +440,7 @@ test('Ask Easel on ChatGPT: lookups end, impossible dates are sent back once, an
   // A question is cut to a length, like on the Claude side.
   s.ai.reply(said('ok'));
   await chat(s, { message: 'x'.repeat(9000) });
-  assert.match(s.ai.of('/responses').at(-1).body.input[0].content, /<\/context>\n\nx{6000}$/);
+  assert.equal(s.ai.of('/responses').at(-1).body.input[1].content, 'x'.repeat(6000));
 });
 
 test('the lookup tools reach the export and nothing else', () => {

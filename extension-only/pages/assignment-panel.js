@@ -4,8 +4,29 @@ async function collectAssignmentViaExtension(item) {
   const timeout = new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: 'Collecting took too long. Check that Chrome is signed in to Canvas, then press Refresh files.' }), 140000));
   const asked = chrome.runtime.sendMessage({ type: 'assignment-materials', courseId: item.courseId, assignmentId: item.id })
     .then((result) => result || { ok: false, error: 'Easel didn’t answer. Reload this page and try again.' },
-      () => ({ ok: false, error: 'Easel was updated. Reload this page, then press Refresh files.' }));
+      // Only a page left over from before an update is cut off from the extension for good.
+      (err) => ({ ok: false, error: /context invalidated/i.test(String(err && err.message))
+        ? 'Easel was updated. Reload this page, then press Refresh files.'
+        : 'Easel’s background part didn’t answer. Press Refresh files to try again.' }));
   return Promise.race([asked, timeout]);
+}
+
+// Collections under way, by assignment: a sheet opened again while one runs waits for that one.
+const collecting = new Map();
+// Files collected longer ago than this are collected again when the sheet opens.
+const COLLECTED_FRESH_MS = 24 * 3600e3;
+
+// Is this address on the student's own Canvas? The same test as every other link on the
+// dashboard: the very same origin, so a look-alike host never passes. Gives the full address, or null.
+function onOwnCanvas(url) {
+  if (!data || !data.baseUrl || typeof url !== 'string') return null;
+  try {
+    const origin = new URL(data.baseUrl).origin;
+    if (url.startsWith('/') && !url.startsWith('//')) return origin + url;
+    return new URL(url).origin === origin ? url : null;
+  } catch {
+    return null;
+  }
 }
 
 // How Canvas names the ways to hand something in.
@@ -40,14 +61,16 @@ async function openAssignment(item, course) {
       || (item.inPerson ? 'Nothing to submit online' : due && due < now ? 'Overdue' : 'Not submitted');
     const types = (f.submission || []).map((t) => SUBMISSION_LABELS[t] || t.replace(/_/g, ' ')).join(', ');
     const tile = (label, value, sub, cls) => h('div', { class: 'fact' }, h('div', { class: 'k' }, label), h('div', { class: 'v ' + (cls || '') }, value), sub ? h('div', { class: 's' }, sub) : null);
-    facts.replaceChildren(
+    const hasPoints = points != null && points !== '' && Number(points) !== 0;
+    // An item the student added is not in Canvas: no points or submission to speak of, only whether it is done.
+    facts.replaceChildren(...[
       // With no date in Canvas, a deadline the class stated elsewhere that has already passed.
       tile('Due', due ? fmtShortTime.format(due) : item.found ? (item.found.timed ? fmtShortTime : fmtShort).format(new Date(item.found.at)) : 'No date',
         due ? relative(due, now) : item.found ? 'Has passed · not a Canvas date' : 'Check the syllabus', due && due < now && !isDone(item) ? 'late' : ''),
-      tile('Points', points != null && points !== '' && Number(points) !== 0 ? String(points) : item.kind === 'extra' ? 'Bonus' : '0',
+      item.custom && !hasPoints ? null : tile('Points', hasPoints ? String(points) : item.kind === 'extra' ? 'Bonus' : '0',
         item.kind === 'extra' ? 'Extra credit' : item.group ? `${item.group}${item.groupWeight ? ` · ${item.groupWeight}% of grade` : ''}` : ''),
       tile('Submit as', packet ? types || (item.custom ? 'Not in Canvas' : 'Not stated') : '…', (f.extensions || []).length ? f.extensions.map((e) => '.' + e).join(' ') : ''),
-      tile('Status', status, '', isDone(item) ? 'ok' : ''));
+      tile('Status', item.custom ? (manual ? 'Marked done' : 'Not done yet') : status, '', isDone(item) ? 'ok' : '')].filter(Boolean));
     const lines = [];
     for (const st of item.steps || []) lines.push(`${st.label}: ${st.due ? fmtShortTime.format(new Date(st.due)) : 'no date'} · ${plural(st.points, 'pt')}${st.done ? ' · done' : ''}`);
     const bits = [];
@@ -98,15 +121,18 @@ async function openAssignment(item, course) {
     ].filter(([, g]) => g && (g.now != null || g.low != null));
 
     const out = h('div', { class: 'wi-out', 'aria-live': 'polite' });
-    // "42", "42.5", "85%" or "17/20", always turned into this column's own points.
+    // "42", "42.5", "85%", "17/20" or "1,000", always turned into this column's own points.
+    // "9." is read as 9 while "9.5" is still being typed; a lone comma is a decimal point ("9,5").
     const read = (text) => {
-      const t = text.trim().replace(',', '.');
+      const t = text.trim().replace(/\b([1-9]\d{0,2})((?:,\d{3})+)(?![\d,])/g, (m, lead, rest) => lead + rest.replace(/,/g, '')).replace(',', '.');
       if (!t) return { empty: true };
-      const pc = /^(\d*\.?\d+)\s*%$/.exec(t);
-      if (pc) return full > 0 ? { score: (full * Number(pc[1])) / 100 } : { error: 'This one has no point total, so type the score in points.' };
-      const of = /^(\d*\.?\d+)\s*\/\s*(\d*\.?\d+)$/.exec(t);
-      if (of) return Number(of[2]) > 0 ? { score: full > 0 ? (full * Number(of[1])) / Number(of[2]) : Number(of[1]) } : { error: 'Type a number of points, or a percentage like 90%.' };
-      if (/^\d*\.?\d+$/.test(t)) return { score: Number(t), bare: true };
+      const N = '(\\d+\\.?\\d*|\\.\\d+)';
+      const sane = (score) => (Number.isFinite(score) && score <= 1e6 ? { score } : { error: 'That number is too large. Type a number of points, or a percentage like 90%.' });
+      const pc = new RegExp(`^${N}\\s*%$`).exec(t);
+      if (pc) return full > 0 ? sane((full * Number(pc[1])) / 100) : { error: 'This one has no point total, so type the score in points.' };
+      const of = new RegExp(`^${N}\\s*\\/\\s*${N}$`).exec(t);
+      if (of) return Number(of[2]) > 0 ? sane(full > 0 ? (full * Number(of[1])) / Number(of[2]) : Number(of[1])) : { error: 'Type a number of points, or a percentage like 90%.' };
+      if (new RegExp(`^${N}$`).test(t)) { const r = sane(Number(t)); return r.error ? r : { ...r, bare: true }; }
       return { error: 'Type a number of points, or a percentage like 90%.' };
     };
     const note = (...kids) => h('p', { class: 'wi-note' }, ...kids);
@@ -166,7 +192,8 @@ async function openAssignment(item, course) {
   }
 
   // ----- What you need to do -----
-  const todo = h('div', { class: 'todo', 'aria-live': 'polite' });
+  // An added item has one line here, so it does not keep the room a summary is waited for in.
+  const todo = h('div', { class: 'todo', 'aria-live': 'polite', style: item.custom ? 'min-height:0' : null });
   const waiting = (label) => todo.replaceChildren(
     h('div', { class: 'sr' }, label), h('div', { class: 'sk-line', style: 'width:92%' }), h('div', { class: 'sk-line', style: 'width:78%' }),
     h('div', { class: 'sk-line', style: 'width:60%;margin-top:18px' }), h('div', { class: 'sk-line', style: 'width:70%' }), h('div', { class: 'sk-line', style: 'width:52%' }));
@@ -187,8 +214,10 @@ async function openAssignment(item, course) {
         const long = p.quote.length > 420;
         const quote = h('p', { class: 'found-quote' }, long ? p.quote.slice(0, 420).replace(/\s+\S*$/, '') + ' …' : p.quote);
         const from = capital(p.where) + (p.level === 'family' ? ' · about all of its kind' : '');
+        // A link only to a place on the student's own Canvas, like every other link to Canvas here.
+        const url = onOwnCanvas(p.url);
         return h('div', { class: 'found' },
-          h('div', { class: 'found-src' }, p.url ? h('a', { href: p.url, target: '_blank', rel: 'noopener noreferrer' }, from, icon('out')) : from),
+          h('div', { class: 'found-src' }, url ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, from, icon('out')) : from),
           quote,
           long ? h('button', { class: 'linkish', type: 'button', onclick: (e) => { quote.textContent = p.quote; e.currentTarget.remove(); } }, 'Show all of it') : null);
       })),
@@ -269,16 +298,34 @@ async function openAssignment(item, course) {
     h('h3', {}, 'The prompt'), prompt]);
   promptBox.hidden = false;
 
-  // Marking done by hand, offered where Canvas itself still says "not done".
+  // Marking done by hand, offered where Canvas itself still says "not done". The button does
+  // what its label says, and the label is drawn again after every mark of this item, from
+  // wherever it came (the toast's Undo included).
+  let labelSaysUndo = false;
+  const markNote = h('p', { class: 'form-error', role: 'alert', hidden: true, style: 'flex:1 1 auto;align-self:center;margin:0' });
   const markBtn = canvasDone(item) ? null : h('button', { class: 'btn', type: 'button', onclick: async () => {
     markBtn.disabled = true;
-    await markDone(item, !isManual(item));
+    await markDone(item, !labelSaysUndo);
     markBtn.disabled = false;
     showMark();
     showFacts();
   } });
-  const showMark = () => { if (markBtn) markBtn.replaceChildren(...(isManual(item) ? ['Undo'] : [icon('check'), 'Mark done'])); };
+  const showMark = () => {
+    if (!markBtn) return;
+    labelSaysUndo = isManual(item);
+    markBtn.replaceChildren(...(labelSaysUndo ? ['Undo'] : [icon('check'), 'Mark done']));
+  };
   showMark();
+  // The dashboard says when a mark has been saved or has failed (see markDone() in dashboard.js).
+  const onMarks = (e) => {
+    const { id, error } = (e && e.detail) || {};
+    if (String(id) !== String(item.id)) return;
+    showMark();
+    showFacts();
+    markNote.textContent = error || ''; // already the whole sentence, as the banner says it
+    markNote.hidden = !error;
+  };
+  document.addEventListener('easel-marks', onMarks);
 
   const meta = [h('span', { class: 'cdot', style: `--c:${course.color};display:inline-block;margin-right:7px` }), h('span', { class: 'code' }, course.code)];
   if (item.kind === 'extra') meta.push(' · Extra credit');
@@ -287,24 +334,29 @@ async function openAssignment(item, course) {
   const dialog = h('dialog', { class: 'sheet', 'aria-labelledby': titleId },
     h('div', { class: 'sheet-head' },
       h('div', { class: 'spacer' }, h('div', { class: 'meta' }, meta), title),
-      // The way to Canvas is at the top, in view the moment the sheet opens.
-      item.url ? h('a', { class: 'btn primary open', href: item.url, target: '_blank', rel: 'noopener' }, 'Open in Canvas', icon('out')) : null,
+      // The way to Canvas is at the top, in view the moment the sheet opens. An added item is
+      // not in Canvas: its link is only to the class, and says so.
+      item.url ? h('a', { class: item.custom ? 'btn open' : 'btn primary open', href: item.url, target: '_blank', rel: 'noopener' }, item.custom ? 'Class in Canvas' : 'Open in Canvas', icon('out')) : null,
       h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Close', title: 'Close', onclick: () => dialog.close() }, icon('x'))),
     h('div', { class: 'sheet-body' },
       facts,
       h('h3', {}, 'What you need to do'), todo,
       elsewhere,
       h('div', { class: 'more-parts' }, moreBox, whatIfBox, promptBox)),
-    markBtn ? h('div', { class: 'sheet-foot' }, markBtn) : null);
+    markBtn ? h('div', { class: 'sheet-foot' }, markNote, markBtn) : null);
   dialog.addEventListener('close', () => {
+    document.removeEventListener('easel-marks', onMarks);
     dialog.remove();
     // Back to the row this came from. The page may have drawn itself again meanwhile, so the row is found by the item's id.
     const row = [...document.querySelectorAll('[data-item]')].find((el) => el.dataset.item === String(item.id));
     const back = row && row.querySelector('.link, .row-btn');
     (back || document.getElementById('tab-' + view) || document.body).focus();
   }, { once: true });
-  // A click on the dimmed area around the sheet closes it.
-  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+  // A click on the dimmed area around the sheet closes it: one that also began there, so
+  // selecting text in the sheet and letting go outside it does not.
+  let pressedOutside = false;
+  dialog.addEventListener('pointerdown', (e) => { pressedOutside = e.target === dialog; });
+  dialog.addEventListener('click', (e) => { if (e.target === dialog && pressedOutside) dialog.close(); });
   showFacts();
   waiting('Reading the assignment…');
   document.body.append(dialog);
@@ -319,7 +371,7 @@ async function openAssignment(item, course) {
       h('summary', {}, icon('alert'), `${packet.warnings.length} ${packet.warnings.length === 1 ? 'thing' : 'things'} to check first`),
       h('ul', {}, packet.warnings.map((w) => h('li', {}, w))))] : []));
     const included = packet.resources.filter((r) => r.status === 'included').length;
-    const inCanvas = (url) => Boolean(data && data.baseUrl && String(url || '').startsWith(data.baseUrl));
+    const inCanvas = (url) => Boolean(onOwnCanvas(url));
     materials.replaceChildren(
       h('p', { class: 'hint' }, `${plural(included, 'file')} attached. ${packet.missingCount ? `${plural(packet.missingCount, 'link')} to open yourself. ` : ''}The .zip also holds the syllabus and recent announcements.`),
       packet.resources.length ? h('ul', { class: 'files' }, packet.resources.map((r) => {
@@ -351,7 +403,14 @@ async function openAssignment(item, course) {
     refresh.classList.add('busy');
     status.textContent = 'Collecting the instructions, the rubric and the linked files…';
     try {
-      const result = await collectAssignmentViaExtension(item);
+      // One collection per assignment at a time: a second sheet joins the one under way.
+      const key = `${item.courseId}/${item.id}`;
+      let run = collecting.get(key);
+      if (!run) {
+        run = collectAssignmentViaExtension(item).finally(() => collecting.delete(key));
+        collecting.set(key, run);
+      }
+      const result = await run;
       if (!dialog.open) return;
       if (!result.ok) throw new Error(result.error || 'no answer.');
       await loadPacket();
@@ -373,7 +432,11 @@ async function openAssignment(item, course) {
     if (!dialog.open) return;
     status.textContent = '';
     loadSummary();
-    await refreshMaterials();
+    // What is on file is shown at once and can be used. Canvas is asked again only when nothing
+    // is on file, when it is more than a day old, or when a collection is already under way.
+    const collected = Date.parse(packet.collectedAt);
+    if (!Number.isFinite(collected) || Date.now() - collected > COLLECTED_FRESH_MS || collecting.has(`${item.courseId}/${item.id}`)) await refreshMaterials();
+    else status.textContent = `Files collected ${fmtShortTime.format(new Date(collected))}. Press Refresh files to collect them again.`;
   } catch (e) {
     status.textContent = e.message;
     showPlain(e.message);

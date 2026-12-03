@@ -14,7 +14,7 @@ const entry = {
     { id: 4, name: 'Course total', assignment_group_id: 1, points_possible: 600, submission: {} },
     { id: 5, name: 'Quiz 1', assignment_group_id: 2, points_possible: 10, submission: graded(10) },
     { id: 6, name: 'Quiz 2', assignment_group_id: 2, points_possible: 10, submission: graded(4) },
-    { id: 7, name: 'Quiz 3', assignment_group_id: 2, points_possible: 10, submission: { score: 9, workflow_state: 'submitted' } },
+    { id: 7, name: 'Quiz 3', assignment_group_id: 2, points_possible: 10, submission: { score: 9, workflow_state: 'pending_review' } },
     { id: 8, name: 'Quiz 4', assignment_group_id: 2, points_possible: 10, submission: { score: 0, workflow_state: 'graded', excused: true } },
     { id: 9, name: 'Quiz due', assignment_group_id: 2, points_possible: 0, submission: {} },
     { id: 10, name: 'Survey', assignment_group_id: 3, points_possible: 0, submission: graded(2) },
@@ -36,7 +36,7 @@ const answer = {
   notes: ['The final can replace the lowest exam.', '', 3],
 };
 
-test('the gradebook keeps published work and counts a score only once it is graded', () => {
+test('the gradebook keeps published work and counts a score once it is in, as Canvas does', () => {
   assert.deepEqual([book.items.length, book.items.filter((i) => i.graded).map((i) => i.name)], [10, ['Exam 1', 'Quiz points', 'Quiz 1', 'Quiz 2', 'Survey']]);
   const prompt = schemePrompt('ECO 101', 'Exams are 60%.', book);
   assert.match(prompt, /Group "Quizzes" \(Canvas weight 0%, Canvas drops the lowest 1\):\n- "Quiz 1": 10 points/);
@@ -75,7 +75,7 @@ test('a points scheme: scores over the cap do not count, and bonus points add to
 test('what is left, and where the grade ends for each score on it', () => {
   const scheme = cleanScheme(answer, book);
   const ahead = outlook(scheme, book);
-  // Exam 2 is not graded, Quiz 3 is handed in but not graded; the excused quiz and the 0-point reminder are not work to come.
+  // Exam 2 is not graded, Quiz 3 is handed in and waits for review; the excused quiz and the 0-point reminder are not work to come.
   assert.deepEqual(ahead.remaining, [{ id: 2, name: 'Exam 2', category: 'Exams', points: 200 }, { id: 7, name: 'Quiz 3', category: 'Quizzes', points: 10 }]);
   assert.deepEqual(ahead.unposted, [{ name: 'Paper', weight: 10 }]);
   assert.equal(ahead.curve.length, 101);
@@ -97,7 +97,8 @@ test('a syllabus is read once, and again only when it or the gradebook has chang
   const grades = new Grades({ file: 'x', load: () => null, save: (file, value) => saved.push(JSON.parse(JSON.stringify(value))), model: 'sonnet',
     ask: async (prompt, options) => { asked++; assert.deepEqual([options.model, options.think, /read course syllabi/.test(options.system)], ['sonnet', true, true]); return answer; } });
   const syllabus = 'Exams are 60% of the grade, quizzes 30% and the paper 10%. '.repeat(10);
-  assert.equal(grades.view(1, entry, 'too short').state, 'no-syllabus');
+  assert.equal(grades.view(1, entry, '').state, 'no-syllabus');
+  assert.equal(grades.view(1, entry, 'A short one: exams 60%, quizzes 30%, paper 10%.').state, 'none'); // read like any other
   assert.equal(grades.view(1, entry, syllabus).state, 'none');
   const [first, second] = await Promise.all([grades.read(1, 'ECO 101', entry, syllabus), grades.read(1, 'ECO 101', entry, syllabus)]);
   assert.deepEqual([first.state, first.percent, second.percent, asked, saved.length], ['ready', 93.33, 93.33, 1, 1]);

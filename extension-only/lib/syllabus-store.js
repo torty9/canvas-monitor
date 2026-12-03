@@ -1,12 +1,11 @@
-// The syllabus log of an Easel with no server: a copy of every class's syllabus (the Canvas
-// syllabus page, any "syllabus" pages in the modules, and the text of linked files), kept
-// on the storage layer as one record per class. It does what lib/syllabus.js does with
-// data/syllabus/, with these differences:
+// The syllabus log: a copy of every class's syllabus (the Canvas syllabus page, any
+// "syllabus" pages in the modules, and the text of linked files), kept on the storage layer
+// as one record per class.
 //
-//   - the text is read out of each file here, by file-text.js, not by macOS tools;
+//   - the text is read out of each file here, by file-text.js;
 //   - the original files are not kept: they are read in memory and let go;
-//   - there is no dated text file. text() builds the same page from the record, headed by
-//     the day the content last changed, so it is the same text until the syllabus changes.
+//   - text() builds the page of plain text from the record, headed by the day the content
+//     last changed, so it is the same text until the syllabus changes.
 //
 // A record's hash is the SHA-1 of its content (hash.js).
 (function (root) {
@@ -32,13 +31,16 @@ class SyllabusLog {
   }
 
   // Everything logged so far. To be called once before the rest, and again to see what another writer saved.
+  // The new list is filled first and then put in place, so a question answered meanwhile still
+  // finds every syllabus.
   async load() {
-    this.records = new Map();
+    const records = new Map();
     for (const key of await this.area.keys()) {
       if (!KEY.test(key)) continue;
       const rec = await this.area.get(key);
-      if (rec && Number.isFinite(rec.courseId)) this.records.set(rec.courseId, rec);
+      if (rec && Number.isFinite(rec.courseId)) records.set(rec.courseId, rec);
     }
+    this.records = records;
     return this;
   }
 
@@ -63,8 +65,14 @@ class SyllabusLog {
         // This version has been through the reader. If it could not be read, it will not read
         // better tomorrow: it is not downloaded again until the file changes in Canvas.
         entry.read = true;
-      } else if (old) Object.assign(entry, { text: old.text, error: old.error, read: true });
-      else entry.error = String(f.error || 'File was not delivered.').slice(0, 200);
+      } else if (old) Object.assign(entry, { text: old.text, error: old.text != null ? null : old.error, read: true });
+      else {
+        // Canvas would not hand the file over this time. The text already held for it stays, with
+        // the version it came from, so nothing looks changed and it is fetched again next time.
+        const held = prev && prev.files.find((x) => x.id === id && x.text != null);
+        if (held) Object.assign(entry, { name: held.name, size: held.size, updatedAt: held.updatedAt, text: held.text, read: true });
+        entry.error = String(f.error || 'File was not delivered.').slice(0, 200);
+      }
       files.push(entry);
     }
 

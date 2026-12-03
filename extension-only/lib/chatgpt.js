@@ -44,6 +44,7 @@ const SCOPE = `openid profile email offline_access resource.invoke ${PLAN_SCOPE}
 const ATTEMPT_MS = 20 * 60 * 1000; // how long one sign-in may stay open
 const MODELS_MS = 24 * 3600 * 1000; // how long the account's list of models is trusted
 const TURN_MS = 4 * 60 * 1000; // one request, as long as the Claude CLI is given
+const RETRY_MAX_S = 20; // the longest wait OpenAI may ask for before a request is sent again
 
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const fromB64url = (text) => Uint8Array.from(atob(String(text).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
@@ -70,15 +71,18 @@ const SAID = {
   subscription_sharing_invalid_user: 'ChatGPT did not accept the sign-in. Open Settings and sign in again.',
 };
 
+const BUSY = 'ChatGPT is busy right now. Try again in a moment.';
+
 // What OpenAI answered when it refused, as one error. `body` is the JSON it sent, if any.
 function refusal(status, body) {
   const error = body && typeof body.error === 'object' && body.error ? body.error : null;
   const code = error && typeof error.code === 'string' ? error.code : null;
   const detail = short((error && error.message) || (body && typeof body.detail === 'string' && body.detail) || '');
   const param = error && typeof error.param === 'string' ? ` (${short(error.param, 60)})` : '';
-  const at = { code, status, limit: code === 'subscription_sharing_usage_limit_exceeded' || status === 429, signIn: code === 'subscription_sharing_invalid_user' };
+  // Only the plan's own code is a usage limit. Any other 429 is a short rate limit that clears in moments.
+  const at = { code, status, limit: code === 'subscription_sharing_usage_limit_exceeded', signIn: code === 'subscription_sharing_invalid_user' };
   if (code && SAID[code]) return new ChatGPTError(SAID[code], at);
-  if (status === 429) return new ChatGPTError(SAID.subscription_sharing_usage_limit_exceeded, at);
+  if (status === 429 || code === 'rate_limit_exceeded') return new ChatGPTError(BUSY, at);
   if (status === 401) return new ChatGPTError('ChatGPT did not accept the sign-in. Open Settings and sign in again.', { ...at, signIn: true });
   if (status === 403) return new ChatGPTError(`ChatGPT does not allow this for your account${detail ? `: ${detail}` : '.'}`, at);
   if (status >= 500) return new ChatGPTError('ChatGPT is not answering right now. Try again in a minute.', at);
@@ -237,13 +241,17 @@ class ChatGPT {
     }
   }
 
-  tokenSet(tokens) {
-    if (!tokens || typeof tokens.access_token !== 'string' || typeof tokens.refresh_token !== 'string') throw new ChatGPTError('ChatGPT did not hand over what Easel needs to stay signed in.');
+  // `before`: the token set being renewed. A renewal answer may leave out the permissions or a new
+  // renewal token; then the ones on file still hold.
+  tokenSet(tokens, before = null) {
+    const refresh = tokens && typeof tokens.refresh_token === 'string' ? tokens.refresh_token : before && before.refresh_token;
+    if (!tokens || typeof tokens.access_token !== 'string' || typeof refresh !== 'string') throw new ChatGPTError('ChatGPT did not hand over what Easel needs to stay signed in.');
+    const scopes = String(tokens.scope || '').split(/\s+/).filter(Boolean);
     return {
       access_token: tokens.access_token,
-      refresh_token: tokens.refresh_token,
+      refresh_token: refresh,
       expires_at: this.now() + (Number(tokens.expires_in) > 0 ? Number(tokens.expires_in) : 3600) * 1000,
-      scopes: String(tokens.scope || '').split(/\s+/).filter(Boolean),
+      scopes: scopes.length || !before || !Array.isArray(before.scopes) ? scopes : before.scopes,
       saved_at: new Date(this.now()).toISOString(),
     };
   }
@@ -311,11 +319,12 @@ class ChatGPT {
         try {
           tokens = await this.form(TOKEN, { grant_type: 'refresh_token', client_id: now.client_id, refresh_token: now.refresh_token, resource: API });
         } catch (err) {
-          if (!SPENT.has(err.code)) throw err; // a bad connection is no reason to forget the sign-in
+          // A bad connection is no reason to forget the sign-in. A refusal is, whatever its code.
+          if (!SPENT.has(err.code) && err.status !== 400 && err.status !== 401) throw err;
           await this.forget(now);
           throw new ChatGPTError('The ChatGPT sign-in has run out. Open Settings and sign in again.', { code: err.code, signIn: true });
         }
-        const next = { ...now, ...this.tokenSet(tokens), ...(typeof tokens.id_token === 'string' ? { id_token: tokens.id_token } : {}) };
+        const next = { ...now, ...this.tokenSet(tokens, now), ...(typeof tokens.id_token === 'string' ? { id_token: tokens.id_token } : {}) };
         await this.kept.set('account', next);
         return next.access_token;
       })().finally(() => {
@@ -397,6 +406,21 @@ class ChatGPT {
     if (res.status === 401) {
       await res.body?.cancel().catch(() => {});
       res = await send(await this.token(true));
+    }
+    if (res.status === 429) {
+      // A short rate limit says how long to wait. That is waited for once, if it is short.
+      const body = await res.json().catch(() => null);
+      const after = res.headers && res.headers.get('retry-after');
+      const wait = after && /^\s*\d+(\.\d+)?\s*$/.test(after) ? Number(after) : NaN;
+      if (!(body && body.error && body.error.code === 'subscription_sharing_usage_limit_exceeded') && wait >= 0 && wait <= RETRY_MAX_S) {
+        await new Promise((resolve, reject) => {
+          const signal = init.signal;
+          if (signal && signal.aborted) return reject(signal.reason);
+          const done = setTimeout(resolve, wait * 1000);
+          if (signal) signal.addEventListener('abort', () => { clearTimeout(done); reject(signal.reason); }, { once: true });
+        });
+        res = await send(await this.token());
+      } else throw refusal(res.status, body);
     }
     if (!res.ok) throw refusal(res.status, await res.json().catch(() => null));
     return res;

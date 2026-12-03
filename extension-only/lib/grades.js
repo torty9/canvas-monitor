@@ -18,11 +18,15 @@ const { sha1Hex } = typeof module !== 'undefined' ? require('./hash') : root;
 const num = (v) => (v === null || v === '' || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
 const str = (v, max) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
 const list = (v) => (Array.isArray(v) ? v : []);
+// Text from Canvas goes between tags. Written this way it cannot close its block or open another (as in summaries.js).
+const tagSafe = (value) => String(value).replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const round = (n, places = 2) => Math.round(n * 10 ** places) / 10 ** places;
 // What a scheme was read from. `version` names the syllabus's content (the hash its log keeps),
 // so the same syllabus logged again on another day is still the same. Without one the text
 // itself is hashed, and a date line in it would make every day look like a change.
 const sourceOf = (syllabus, version) => sha1Hex(version ? `version:${version}` : String(syllabus || ''));
+// What the syllabus log writes in place of the text when Canvas has none (syllabusLogged in syllabus-text.js).
+const NO_TEXT = '(Canvas has no syllabus text for this class.)';
 
 const SYSTEM_PROMPT = `You read course syllabi for Easel, a private dashboard a student runs on their own computer. You are given one syllabus and the list of columns in that student's Canvas gradebook, and you reply with how the course grade is built, so that the dashboard can calculate the grade from the student's scores.
 
@@ -50,8 +54,9 @@ function gradebook(entry) {
         points: num(a.points_possible) || 0,
         omit: Boolean(a.omit_from_final_grade),
         score,
-        // Counted once a score is in. Handed in but not graded yet does not count, like Canvas's own current grade.
-        graded: score != null && s.workflow_state === 'graded' && !s.excused,
+        // Counted once a score is in, the way Canvas counts it: work handed in again keeps its old score until it
+        // is graded again. A quiz still waiting for review does not count, and neither does excused work.
+        graded: score != null && s.workflow_state !== 'pending_review' && !s.excused,
         excused: Boolean(s.excused),
       };
     }),
@@ -66,10 +71,10 @@ function schemePrompt(code, syllabus, book) {
     const g = book.groups.find((x) => x.name === name) || { weight: 0, dropLowest: 0 };
     const items = book.items.filter((i) => i.group === name);
     if (!items.length) continue;
-    lines.push('', `Group "${name}" (Canvas weight ${g.weight}%${g.dropLowest ? `, Canvas drops the lowest ${g.dropLowest}` : ''}):`);
-    for (const i of items.slice(0, 120)) lines.push(`- "${i.name}": ${i.points} points${i.omit ? ' (Canvas leaves it out of the final grade)' : ''}`);
+    lines.push('', `Group "${tagSafe(name)}" (Canvas weight ${g.weight}%${g.dropLowest ? `, Canvas drops the lowest ${g.dropLowest}` : ''}):`);
+    for (const i of items.slice(0, 120)) lines.push(`- "${tagSafe(i.name)}": ${i.points} points${i.omit ? ' (Canvas leaves it out of the final grade)' : ''}`);
   }
-  return `Below are the syllabus for ${str(code, 60) || 'a course'} and the columns of the student's Canvas gradebook for it. Work out how the course grade is built according to the syllabus, and which gradebook columns belong to each part.
+  return `Below are the syllabus for ${tagSafe(str(code, 60)) || 'a course'} and the columns of the student's Canvas gradebook for it. Work out how the course grade is built according to the syllabus, and which gradebook columns belong to each part.
 
 Reply with one JSON object:
 {
@@ -93,7 +98,7 @@ Reply with one JSON object:
 - "notes": at most four short sentences on rules of the syllabus that change the course grade and that the fields above cannot express, such as a final exam replacing the lowest exam, or rounding. Only what the syllabus says: do not explain which columns you chose or left out. Empty if there is nothing.
 
 <syllabus>
-${String(syllabus || '').slice(0, 70000)}
+${tagSafe(String(syllabus || '').slice(0, 70000))}
 </syllabus>
 
 <gradebook>
@@ -104,7 +109,8 @@ ${lines.join('\n')}
 // The CLI's answer, bounded and checked against the gradebook: only names that really exist are kept.
 function cleanScheme(json, book) {
   if (!json || json.found === false) return { found: false };
-  const exact = (names) => new Map(names.filter(Boolean).map((n) => [n.toLowerCase(), n]));
+  // A name is also known the way the prompt wrote it (see tagSafe), in case it is copied from there letter for letter.
+  const exact = (names) => new Map([...names.filter(Boolean).map((n) => [tagSafe(n).toLowerCase(), n]), ...names.filter(Boolean).map((n) => [n.toLowerCase(), n])]);
   const groupNames = exact([...book.groups.map((g) => g.name), ...book.items.map((i) => i.group)]);
   const itemNames = exact(book.items.map((i) => i.name));
   const pick = (values, known) => [...new Set(list(values).map((v) => known.get(str(v, 200).toLowerCase())).filter(Boolean))];
@@ -133,6 +139,23 @@ function cleanScheme(json, book) {
 function owners(scheme, book) {
   // Single columns a category names come first, so a whole-group claim elsewhere cannot take them.
   const owner = new Map();
+  // A name two categories ask for, carried by columns in different groups ("Week 1" under Quizzes and
+  // under Labs): each column goes to the category of its own group, and what is left is handed out one each.
+  const asked = new Map();
+  for (const c of scheme.categories) for (const name of new Set(c.items)) asked.set(name, (asked.get(name) || 0) + 1);
+  const shared = (name) => asked.get(name) > 1;
+  const low = (v) => String(v).toLowerCase();
+  const fits = (c, item) => Boolean(item.group) && (c.groups.includes(item.group) || low(c.name) === low(item.group));
+  scheme.categories.forEach((c, n) => book.items.forEach((item, i) => {
+    if (!owner.has(i) && shared(item.name) && c.items.includes(item.name) && fits(c, item)) owner.set(i, n);
+  }));
+  scheme.categories.forEach((c, n) => {
+    for (const name of c.items.filter(shared)) {
+      if ([...owner].some(([i, at]) => at === n && book.items[i].name === name)) continue;
+      const free = book.items.findIndex((item, i) => !owner.has(i) && item.name === name);
+      if (free >= 0) owner.set(free, n);
+    }
+  });
   scheme.categories.forEach((c, n) => book.items.forEach((item, i) => {
     if (!owner.has(i) && c.items.includes(item.name)) owner.set(i, n);
   }));
@@ -151,15 +174,20 @@ function calculate(scheme, book) {
     // A 0-point column with no score is a placeholder, not work.
     const mine = book.items.filter((item, i) => owner.get(i) === n && (item.points > 0 || item.graded));
     const scored = mine.filter((item) => item.graded);
-    let kept = c.extra ? scored : scored.filter((item) => item.points > 0);
-    // Like Canvas, never drop the last score that is left.
-    const dropped = c.extra ? 0 : Math.min(c.dropLowest, Math.max(0, kept.length - 1));
-    if (dropped) kept = [...kept].sort((a, b) => a.score / a.points - b.score / b.points).slice(dropped);
-    const possible = kept.reduce((sum, item) => sum + item.points, 0);
+    // A score on a 0-point column is a bonus inside its category, as it is in Canvas: it adds points and is never the one dropped.
+    const bonus = c.extra ? [] : scored.filter((item) => item.points <= 0);
+    const pointed = c.extra ? scored : scored.filter((item) => item.points > 0);
+    // Like Canvas, never drop the last score that is left, and drop what leaves the best total (see keepByRatio).
+    const dropped = c.extra ? 0 : Math.min(c.dropLowest, Math.max(0, pointed.length - 1));
+    const kept = [...(dropped ? keepByRatio(pointed, bonus, pointed.length - dropped, true) : pointed), ...bonus];
+    // Extra credit is measured against all of its columns: one bonus quiz of three is a third of the bonus.
+    const possible = (c.extra ? mine.filter((item) => !item.excused) : kept).reduce((sum, item) => sum + item.points, 0);
     let earned = kept.reduce((sum, item) => sum + item.score, 0);
     if (c.cap != null) earned = Math.min(earned, c.cap);
     const out = { name: c.name, weight: c.weight, extra: c.extra, count: mine.length, graded: scored.length, dropped, earned: round(earned), possible: round(possible),
-      percent: null, adds: null, note: c.note, state: !mine.length ? 'missing' : !kept.length ? 'waiting' : 'graded' };
+      percent: null, adds: null, note: c.note, state: !mine.length ? 'missing' : !kept.length ? 'waiting' : 'graded',
+      // Every column it has is excused: nothing is waiting to be graded, and nothing will come.
+      excused: mine.length > 0 && mine.every((item) => item.excused) };
     if (out.state !== 'graded') return out;
     if (!c.extra) {
       if (!possible) return { ...out, state: 'waiting' };
@@ -202,11 +230,14 @@ function outlook(scheme, book) {
   const finalAt = (x) => {
     const filled = { ...book, items: book.items.map((item, i) => (open.has(i) ? { ...item, graded: true, score: item.points * x } : item)) };
     const end = calculate(scheme, filled);
-    if (!end.totalWeight) return null;
+    // A category whose work is all excused is left out: no score will come on it.
+    const live = end.categories.filter((c) => !c.extra && !c.excused);
+    const weight = live.reduce((sum, c) => sum + c.weight, 0);
+    if (!weight) return null;
     // A category still without a score has nothing in Canvas yet: it is assumed to go the same way.
-    const earned = end.categories.reduce((sum, c) => sum + (c.extra ? 0 : c.weight * (c.state === 'graded' ? c.percent / 100 : x)), 0);
+    const earned = live.reduce((sum, c) => sum + c.weight * (c.state === 'graded' ? c.percent / 100 : x), 0);
     const bonus = end.categories.reduce((sum, c) => sum + (c.adds || 0), 0);
-    return round((earned / end.totalWeight) * 100 + bonus);
+    return Math.max(0, round((earned / weight) * 100 + bonus));
   };
   const today = calculate(scheme, book);
   const unposted = today.categories.filter((c) => !c.extra && c.state === 'missing').map((c) => ({ name: c.name, weight: c.weight }));
@@ -302,15 +333,18 @@ function whatIf(scheme, book, id, score, reported) {
   const own = each(canvasTotal);
   const shown = num(reported);
   const exact = shown == null || (own.now != null && Math.abs(own.now - shown) < 0.06);
-  // Canvas's number, moved by as much as ours moves.
-  const moved = (v) => (v == null ? null : exact || own.now == null ? v : round(shown + v - own.now));
+  // No estimate goes below zero.
+  const held = (v) => (v == null ? null : Math.max(0, v));
+  // Canvas's number, moved by as much as ours moves. With nothing of ours graded yet there is nothing to
+  // measure the move from, and no estimate is given.
+  const moved = (v) => (v == null ? null : exact ? held(v) : own.now == null ? null : held(round(shown + v - own.now)));
   const canvas = { now: shown != null ? shown : own.now, then: moved(own.then), low: moved(own.low), high: moved(own.high), exact, shown: shown != null };
 
   let calculated = null;
   if (scheme && scheme.found) {
     const all = each((b) => calculate(scheme, b));
     const percent = (r) => (r ? r.percent : null);
-    calculated = { now: percent(all.now), then: percent(all.then), low: percent(all.low), high: percent(all.high),
+    calculated = { now: percent(all.now), then: held(percent(all.then)), low: held(percent(all.low)), high: held(percent(all.high)),
       letterNow: all.now.letter, letterThen: all.then ? all.then.letter : null };
   }
   // Whether any score on it could move either grade. A bonus column has no "full marks": one point more is tried.
@@ -331,14 +365,22 @@ class Grades {
 
   // What the dashboard shows for one class right now.
   //   state: 'ready' (calculated from a scheme that is current), 'stale' (the syllabus or the gradebook has changed
-  //   since the scheme was read), 'none' (not read yet), 'no-breakdown' (the syllabus does not say), 'no-syllabus'.
+  //   since the scheme was read), 'none' (not read yet), 'no-breakdown' (the syllabus does not say), 'no-syllabus'
+  //   (Canvas has no syllabus text at all). A stale scheme that names a group or column no longer in the
+  //   gradebook comes without a number.
   view(courseId, entry, syllabus, version) {
-    if (!entry || String(syllabus || '').trim().length < 400) return { state: 'no-syllabus' };
+    // Only a class with no syllabus text at all has nothing to read: a short syllabus can hold the whole breakdown.
+    if (!entry || !String(syllabus || '').trim() || String(syllabus).includes(NO_TEXT)) return { state: 'no-syllabus' };
     const book = gradebook(entry);
     const kept = this.schemes[String(courseId)];
     if (!kept) return { state: 'none' };
-    const current = this.sameSyllabus(kept, syllabus, version) && this.covers(kept, book);
-    if (!kept.scheme.found) return { state: current ? 'no-breakdown' : 'stale' };
+    const same = this.sameSyllabus(kept, syllabus, version);
+    // A syllabus that gives no breakdown gives none whatever is added to the gradebook: only a changed syllabus is read again.
+    if (!kept.scheme.found) return { state: same ? 'no-breakdown' : 'stale' };
+    // A group or column the scheme names has left the gradebook: its category would drop out without a
+    // word, so no number is shown until the syllabus has been read against the gradebook again.
+    if (!this.intact(kept, book)) return { state: 'stale', readAt: kept.at };
+    const current = same && this.covers(kept, book);
     return { state: current ? 'ready' : 'stale', readAt: kept.at, ...calculate(kept.scheme, book), scale: kept.scheme.scale, outlook: outlook(kept.scheme, book) };
   }
 
@@ -347,8 +389,9 @@ class Grades {
   whatIf(courseId, entry, syllabus, version, id, score, reported) {
     if (!entry) return null;
     const kept = this.schemes[String(courseId)];
-    const usable = ['ready', 'stale'].includes(this.view(courseId, entry, syllabus, version).state) && kept && kept.scheme.found;
-    return whatIf(usable ? kept.scheme : null, gradebook(entry), id, score, reported);
+    const book = gradebook(entry);
+    const usable = ['ready', 'stale'].includes(this.view(courseId, entry, syllabus, version).state) && kept && kept.scheme.found && this.intact(kept, book);
+    return whatIf(usable ? kept.scheme : null, book, id, score, reported);
   }
 
   // Whether the scheme on file was read from this syllabus.
@@ -360,6 +403,13 @@ class Grades {
     kept.hash = sourceOf(syllabus, version);
     this.options.save(this.options.file, this.schemes);
     return true;
+  }
+
+  // Whether every group and column the scheme names is still in the gradebook (a teacher may rename or remove one).
+  intact(kept, book) {
+    const groups = new Set([...book.groups.map((g) => g.name), ...book.items.map((i) => i.group)]);
+    const items = new Set(book.items.map((i) => i.name));
+    return list(kept.scheme.categories).every((c) => list(c.groups).every((g) => groups.has(g)) && list(c.items).every((i) => items.has(i)));
   }
 
   // A column that was not there when the syllabus was read is fine as long as a category takes its whole group.

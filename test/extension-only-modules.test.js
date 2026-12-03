@@ -92,7 +92,7 @@ test('the grade is worked out the same in a page as in Node', async () => {
     const asked = [];
     const grades = new Grades({ file: 'schemes', load: () => kept, save: (file, value) => { kept = plain(value); }, model: 'sonnet',
       ask: async (prompt, options) => { asked.push([prompt, options]); return scheme; } });
-    const view = plain(await grades.read(7, 'BIO 311C', entry, syllabus));
+    const view = plain(await grades.read(7, 'BIO 110C', entry, syllabus));
     return { view: { ...view, readAt: 'then' }, asked: plain(asked), hash: kept[7].hash };
   };
   const server = await read(require('../extension-only/lib/grades').Grades);

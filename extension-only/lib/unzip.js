@@ -44,6 +44,9 @@ function unzip(bytes) {
   const count = view.getUint16(end + 10, true);
   let at = view.getUint32(end + 16, true);
   const decoder = new TextDecoder();
+  // Every entry has its own place in the file. Many names pointing at one packed block is how a
+  // small file is made to unpack to gigabytes; nothing that writes office files does it.
+  const places = new Set();
   for (let n = 0; n < count && at + 46 <= bytes.length; n++) {
     if (view.getUint32(at, true) !== 0x02014b50) break;
     const method = view.getUint16(at + 10, true);
@@ -51,6 +54,8 @@ function unzip(bytes) {
     const size = view.getUint32(at + 24, true);
     const nameLength = view.getUint16(at + 28, true);
     const local = view.getUint32(at + 42, true);
+    if (places.has(local)) throw new Error('ZIP entries overlap');
+    places.add(local);
     const name = decoder.decode(bytes.subarray(at + 46, at + 46 + nameLength));
     at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
     entries.set(name, async (limit = ZIP_MAX_ENTRY) => {

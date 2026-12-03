@@ -102,11 +102,11 @@ function helper(env = {}) {
 test('helper: says whether Claude Code is there, and stops when Chrome lets go', async () => {
   const h = helper();
   // A CLI too old to say whether it is signed in: found, and the rest is not known.
-  assert.deepEqual(await h.ask({ id: 1, cmd: 'status' }), { id: 1, ok: true, helper: 2, claude: true, signedIn: null, plan: null });
+  assert.deepEqual(await h.ask({ id: 1, cmd: 'status' }), { id: 1, ok: true, helper: 3, claude: true, signedIn: null, plan: null });
   assert.deepEqual(await h.ask({ id: 2, cmd: 'format the disk' }), { id: 2, ok: false, error: 'not understood' });
   assert.equal(await h.close(), 0);
   const none = helper({ CLAUDE_BIN: path.join(dir, 'no-such-claude'), PATH: '/usr/bin:/bin', HOME: path.join(dir, 'nobody') });
-  assert.deepEqual(await none.ask({ id: 1, cmd: 'status' }), { id: 1, ok: true, helper: 2, claude: false, signedIn: null, plan: null });
+  assert.deepEqual(await none.ask({ id: 1, cmd: 'status' }), { id: 1, ok: true, helper: 3, claude: false, signedIn: null, plan: null });
   assert.deepEqual(await none.ask({ id: 2, cmd: 'login' }), { id: 2, ok: false, error: 'Claude Code was not found on this computer.' });
   await none.close();
 });
@@ -115,10 +115,10 @@ test('helper: says whether Claude Code is signed in, and hands on the plan and n
   const auth = path.join(dir, 'auth-status');
   fs.writeFileSync(auth, 'out');
   const h = helper({ FAKE_AUTH: auth });
-  assert.deepEqual(await h.ask({ id: 1, cmd: 'status' }), { id: 1, ok: true, helper: 2, claude: true, signedIn: false, plan: null });
+  assert.deepEqual(await h.ask({ id: 1, cmd: 'status' }), { id: 1, ok: true, helper: 3, claude: true, signedIn: false, plan: null });
   fs.writeFileSync(auth, 'in');
   const answer = await h.ask({ id: 2, cmd: 'status' });
-  assert.deepEqual(answer, { id: 2, ok: true, helper: 2, claude: true, signedIn: true, plan: 'max' });
+  assert.deepEqual(answer, { id: 2, ok: true, helper: 3, claude: true, signedIn: true, plan: 'max' });
   assert.doesNotMatch(JSON.stringify(answer), /student@example\.edu|Example University/);
   await h.close();
 });

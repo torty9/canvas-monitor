@@ -50,17 +50,34 @@
     if (!busy) keep = '';
   }
 
+  // Said once by a screen reader, from the page's one status line (#say in settings.html): the
+  // section is drawn again whole, so it is not a live region itself. What is said is the state
+  // and the reasons on the card, when they change, and always after a press.
+  function say(text) {
+    const line = document.getElementById('say');
+    if (!line || !text) return;
+    line.textContent = '';
+    setTimeout(() => { line.textContent = text; }, 60);
+  }
+  const SAID = ['cc-state', 'gpt-state', 'tried', 'sign-in-why', 'gpt-why', 'ai-why'];
+  let spoken = '';
+
   async function ask(message, button) {
     busy = button || 'status';
     timedOut = false;
     render();
-    const silent = { ...status, ok: false, error: 'The extension did not answer. Reload this page.' };
+    const silent = { ok: false, error: 'The extension did not answer. Reload this page.' };
+    let answer;
     try {
-      status = (await chrome.runtime.sendMessage(message)) || silent;
+      answer = (await chrome.runtime.sendMessage(message)) || silent;
     } catch {
-      status = silent;
+      answer = silent;
     }
+    // A failed answer carries only its reason: what was known before (the choice made, the
+    // accounts) stays, so the card the student chose stays in view with the reason on it.
+    status = answer.ok === false ? { ...status, ...answer } : answer;
     busy = null;
+    spoken = null; // the outcome of a press is said, even in the same words as before
     render();
     // "Set up Claude" has given way to the steps: the keyboard goes on to the command it copied.
     if (button === 'connect' && document.getElementById('copy')) document.getElementById('copy').focus({ preventScroll: true });
@@ -128,9 +145,12 @@
     if (!tried) return null;
     return tried.ok
       ? h('p', { id: 'tried' }, `${who} summarized a made-up announcement: `, h('b', {}, tried.text))
-      : h('p', { class: 'why', role: 'alert', id: 'tried' }, tried.error);
+      : h('p', { class: 'why', id: 'tried' }, tried.error);
   };
   const useChatGPT = () => h('button', { class: 'btn primary', type: 'button', id: 'use-chatgpt', disabled: Boolean(busy), onclick: () => { gptNote = ''; ask({ type: 'ai-provider', provider: 'chatgpt' }, 'provider'); } }, 'Use ChatGPT');
+
+  // Why the last request failed, on whichever card is shown.
+  const failed = () => status.ok === false && !status.tried && h('p', { class: 'why', id: 'ai-why' }, status.error);
 
   // ----- Claude: Claude Code on this computer, through Easel's helper -----
 
@@ -167,11 +187,14 @@
       copied = false;
     }
     if (!busy) render();
+    say(copied ? 'Copied.' : refused());
   }
+  const refused = () => `Couldn’t copy it for you. The command is selected: press ${SYSTEM === 'mac' ? '⌘C' : 'Ctrl+C'}.`;
   const commandBox = () => [
     h('div', { class: 'cmd' },
       h('code', { id: 'setup-command' }, COMMAND),
       h('button', { class: 'btn', type: 'button', id: 'copy', onclick: copy }, copied ? 'Copied' : 'Copy')),
+    copied === false && h('p', { class: 'fine', id: 'copy-why' }, refused()),
     more('does', 'What does this do?', h('p', {}, 'It installs a small Easel helper and, if missing, Claude Code. No computer password is asked for.'))];
   // What is left to do, in Terminal.
   const inTerminal = () => h('ol', { class: 'steps' },
@@ -179,8 +202,8 @@
     h('li', {}, h('p', {}, SYSTEM === 'mac' ? 'Paste the setup command with ⌘V and press Return.' : 'Paste the setup command with Ctrl+Shift+V and press Return.'), commandBox()));
   // Where the Terminal step stands, as far as this page can tell.
   const terminalState = () => (timedOut
-    ? h('p', { class: 'status-line', id: 'cc-state', role: 'status' }, 'Still waiting for Terminal.')
-    : h('p', { class: 'status-line', id: 'cc-state', role: 'status' }, h('span', { class: 'pulse', 'aria-hidden': 'true' }), 'Waiting for Terminal…'));
+    ? h('p', { class: 'status-line', id: 'cc-state' }, 'Still waiting for Terminal.')
+    : h('p', { class: 'status-line', id: 'cc-state' }, h('span', { class: 'pulse', 'aria-hidden': 'true' }), 'Waiting for Terminal…'));
   const again = () => h('button', { class: 'btn', type: 'button', id: 'again', disabled: Boolean(busy), onclick: () => ask({ type: 'ai-status' }, 'again') }, busy === 'again' ? 'Checking…' : 'Check again');
   // A computer the setup command is not for: say so, and point at what does work here.
   const otherSystem = () => [
@@ -230,7 +253,7 @@
     } else if (status.signingIn) {
       kids.push(
         checks(cc),
-        h('p', { id: 'cc-state', role: 'status' }, 'Claude’s sign-in page has opened in your browser. Sign in there with your Claude account. This page carries on by itself when you are done.'),
+        h('p', { id: 'cc-state' }, 'Claude’s sign-in page has opened in your browser. Sign in there with your Claude account. This page carries on by itself when you are done.'),
         h('div', { class: 'actions' },
           h('button', { class: 'btn', type: 'button', id: 'stop-sign-in', disabled: Boolean(busy), onclick: () => ask({ type: 'ai-sign-in', stop: true }, 'stop') }, 'Cancel')));
     } else if (cc.signedIn === false) {
@@ -240,7 +263,7 @@
         h('p', {}, 'Sign in with the Claude account you want Easel to use, your school’s if it gave you one. The page that opens is Claude’s own, and Claude Code keeps the sign-in. Easel is only told that it worked.'),
         h('div', { class: 'actions' },
           h('button', { class: 'btn primary', type: 'button', id: 'sign-in', disabled: Boolean(busy), onclick: () => ask({ type: 'ai-sign-in' }, 'sign-in') }, busy === 'sign-in' ? 'Opening Claude…' : 'Sign in with Claude')),
-        status.signIn && !status.signIn.ok && h('p', { class: 'why', role: 'alert', id: 'sign-in-why' }, status.signIn.error));
+        status.signIn && !status.signIn.ok && h('p', { class: 'why', id: 'sign-in-why' }, status.signIn.error));
     } else {
       // Everything is there, so there is nothing to set up: one switch, off until the student moves it.
       const on = busy === 'switch' ? wanted : Boolean(status.on);
@@ -252,7 +275,7 @@
           h('p', {}, 'With AI on, Easel asks Claude Code for summaries, for how a syllabus builds the grade, and for answers in Ask Easel. Each of these counts against your Claude plan, like anything else you ask Claude Code. With AI off, Easel asks it for nothing.'),
           h('p', {}, 'It is started with no tools for summaries, and for questions it may only read the copy of your Canvas data that Easel hands it. It cannot change Canvas or anything on this computer.')));
     }
-    if (status.ok === false && !status.tried) kids.push(h('p', { class: 'why', role: 'alert' }, status.error));
+    kids.push(failed());
     return h('div', { class: 'card', id: 'provider-card' }, kids);
   }
 
@@ -339,12 +362,12 @@
   function chatgptCard() {
     const g = status.chatgpt || {};
     const who = g.email ? ` as ${g.email}` : '';
-    const note = () => gptNote && h('p', { class: 'why', role: 'alert', id: 'gpt-why' }, gptNote);
+    const note = () => [gptNote && h('p', { class: 'why', id: 'gpt-why' }, gptNote), failed()];
     const signOut = () => h('button', { class: 'btn', type: 'button', id: 'gpt-sign-out', disabled: Boolean(busy), onclick: signOutChatGPT }, busy === 'gpt-sign-out' ? 'Signing out…' : 'Sign out of ChatGPT');
     const card = (...kids) => h('div', { class: 'card', id: 'provider-card' }, h('h3', {}, 'ChatGPT'), kids);
     if (flow || busy === 'gpt-finish') {
       return card(
-        h('p', { class: 'status-line', id: 'gpt-state', role: 'status' }, h('span', { class: 'pulse', 'aria-hidden': 'true' }),
+        h('p', { class: 'status-line', id: 'gpt-state' }, h('span', { class: 'pulse', 'aria-hidden': 'true' }),
           busy === 'gpt-finish' ? 'Finishing the sign-in…' : 'ChatGPT’s sign-in page is open in another tab. Sign in there and allow Easel to use your plan. This page carries on by itself when you are done.'),
         flow && h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', id: 'gpt-cancel', onclick: cancelChatGPT }, 'Cancel')));
     }
@@ -423,8 +446,8 @@
   // The whole of what is handed over, for the one chosen: said in full, one click away.
   const sent = (provider) => [
     h('p', {}, provider === 'chatgpt'
-      ? 'With ChatGPT, the text being summarized or asked about (announcements, assignment instructions, syllabus text, and for questions your grades and due dates) goes from Easel straight to OpenAI, under your own ChatGPT account, and nowhere else. Nothing is sent while AI is off.'
-      : 'With Claude, AI runs on Claude Code on this computer and nothing else: the text being summarized or asked about (announcements, assignment instructions, syllabus text, and for questions your grades and due dates) is handed to Claude Code, which sends it to Anthropic under your own Claude account, as it does with anything you ask it. Easel itself sends nothing anywhere, and nothing is handed over while AI is off.'),
+      ? 'With ChatGPT, the text being summarized or asked about (announcements, assignment instructions, syllabus text, the text of your class pages and files, and for questions your grades and due dates) goes from Easel straight to OpenAI, under your own ChatGPT account, and nowhere else. Nothing is sent while AI is off.'
+      : 'With Claude, AI runs on Claude Code on this computer and nothing else: the text being summarized or asked about (announcements, assignment instructions, syllabus text, the text of your class pages and files, and for questions your grades and due dates) is handed to Claude Code, which sends it to Anthropic under your own Claude account, as it does with anything you ask it. Easel itself sends nothing anywhere, and nothing is handed over while AI is off.'),
     h('p', {}, provider === 'chatgpt'
       ? 'Easel never sees your password: you sign in on ChatGPT’s own page and allow Easel to use your plan. What Easel asks counts toward your ChatGPT plan’s limits, and Easel bills nothing.'
       : 'Easel never sees your password: you sign in on Claude’s own page. Many universities give students a Claude account. Easel bills nothing.'),
@@ -443,6 +466,9 @@
     // Not allowed to copy: select the command, so one keystroke copies it.
     if (copied === false && document.getElementById('setup-command')) getSelection().selectAllChildren(document.getElementById('setup-command'));
     welcome();
+    const now = SAID.map((id) => document.getElementById(id)).filter(Boolean).map((el) => el.textContent.trim()).filter(Boolean).join(' ');
+    if (drawn && now !== spoken) say(now);
+    spoken = now;
     // The section has its full height now: Settings can go to the part the link named.
     if (!drawn) {
       drawn = true;

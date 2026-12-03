@@ -6,24 +6,48 @@
 
 // AI is on when the student turned it on and what they chose is connected: the helper finds
 // Claude Code, or they are signed in to ChatGPT (see AI in Settings). The background
-// script knows; with Claude, asking it starts the helper, so not too often.
+// script knows; with Claude, asking it starts the helper, so not too often, and not at all
+// while the switch is off. The page is never kept waiting for that answer: the switch as it
+// is kept counts until the background script has said more (a question it cannot answer is
+// answered "not available" by the background script itself).
 let EASEL_AI_ON = false;
 let EASEL_AI_CHECKED = 0;
 // Where "Manage usage" leads while answers come out of the student's ChatGPT plan; null otherwise.
 let EASEL_CHATGPT_USAGE = null;
+let EASEL_AI_ASKED = null; // the question to the background script while it is under way
+let EASEL_AI_KNOWN = false; // the background script has answered since the switch last moved
 async function easelAiCheck() {
   EASEL_AI_CHECKED = Date.now();
+  let on = false;
   try {
-    const status = await chrome.runtime.sendMessage({ type: 'ai-status' });
-    EASEL_AI_ON = Boolean(status && status.on && status.connected);
-    EASEL_CHATGPT_USAGE = EASEL_AI_ON && status.provider === 'chatgpt' && status.chatgpt ? status.chatgpt.usagePage : null;
+    on = Boolean(((await easelStorage().kept.get('ai')) || {}).on);
   } catch {
+    on = false;
+  }
+  if (!on) {
     EASEL_AI_ON = false;
     EASEL_CHATGPT_USAGE = null;
+    return;
   }
+  if (!EASEL_AI_KNOWN) EASEL_AI_ON = true; // until the background script says otherwise
+  EASEL_AI_ASKED = EASEL_AI_ASKED || chrome.runtime.sendMessage({ type: 'ai-status' }).then((status) => {
+    EASEL_AI_KNOWN = true;
+    EASEL_AI_ON = Boolean(status && status.on && status.connected);
+    EASEL_CHATGPT_USAGE = EASEL_AI_ON && status.provider === 'chatgpt' && status.chatgpt ? status.chatgpt.usagePage : null;
+  }, () => {
+    EASEL_AI_KNOWN = true;
+    EASEL_AI_ON = false;
+    EASEL_CHATGPT_USAGE = null;
+  }).finally(() => {
+    EASEL_AI_ASKED = null;
+  });
 }
 chrome.storage.onChanged.addListener((changes) => {
-  if ('easel.ai' in changes) EASEL_AI_CHECKED = 0; // turned on or off on the settings page: look again
+  // Turned on or off on the settings page: look again.
+  if ('easel.ai' in changes) {
+    EASEL_AI_CHECKED = 0;
+    EASEL_AI_KNOWN = false;
+  }
 });
 
 const EASEL_API = new EaselApi(easelStorage(), { reloadKept: true, ai: { available: () => EASEL_AI_ON } });

@@ -39,12 +39,13 @@
     main.replaceChildren(...[
       body.code && body.code !== body.name ? h('p', { class: 'eyebrow' }, body.code) : null,
       h('h1', {}, body.name || body.code || 'Syllabus'),
-      Number.isNaN(saved.getTime()) ? null : h('p', { class: 'sub' }, 'Saved ', h('time', { datetime: body.savedAt }, saved.toLocaleDateString(undefined, { dateStyle: 'long' }))),
+      // When it was saved only above something saved: not above "no syllabus text".
+      Number.isNaN(saved.getTime()) || !found.length ? null : h('p', { class: 'sub' }, 'Saved ', h('time', { datetime: body.savedAt }, saved.toLocaleDateString(undefined, { dateStyle: 'long' }))),
       found.length
         ? found.map((part) => h('section', { class: 'syllabus-part' }, part.title ? h('h2', {}, part.title) : null, h('div', { class: 'syllabus-text' }, part.text)))
         : h('p', { class: 'syllabus-empty' }, 'Canvas has no syllabus text for this class.'),
     ].flat().filter(Boolean));
   } catch (err) {
-    only(`Could not open the syllabus: ${(err && err.message) || 'no reason given.'}`);
+    only(`Couldn’t open the syllabus: ${(err && err.message) || 'no reason given.'}`);
   }
 })();

@@ -23,7 +23,7 @@ test('helper build: the archive names no builder, and connect.sh carries its che
     const sha = crypto.createHash('sha256').update(fs.readFileSync(made.archive)).digest('hex');
     assert.equal(made.sha, sha);
     const script = fs.readFileSync(made.connect, 'utf8');
-    assert.ok(script.includes(`HELPER_SHA="\${EASEL_HELPER_SHA:-${sha}}"`));
+    assert.ok(script.includes(`HELPER_SHA="${sha}"`));
     assert.ok(!script.includes('@HELPER_SHA@'));
   } finally {
     fs.rmSync(out, { recursive: true, force: true });

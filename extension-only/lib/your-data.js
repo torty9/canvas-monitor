@@ -1,6 +1,6 @@
 // Everything Easel keeps in this browser, as something the student can take away or throw
-// away: the "Export my data" and "Erase everything" of "Your data" in Settings. In the current
-// Easel the same things are plain files in data/; here this is how they are looked at.
+// away: the "Export my data" and "Erase everything" of "Your data" in Settings. (Erasing is
+// the background script's job, so that nothing it is still reading comes back: see worker.js.)
 //
 // Two places are looked at. `storage` is where Easel keeps what it read and what the student
 // marked and added (storage.js). `page` is what the dashboard page keeps for itself in the
@@ -27,6 +27,12 @@ const WHAT = {
 };
 const describe = (key) => WHAT[key] || (/^syllabus\.\d+$/.test(key) ? 'One class’s syllabus, as saved' : /^packet\./.test(key) ? 'One assignment’s collected instructions and files'
   : /^materials\.\d+$/.test(key) ? 'One class’s modules, pages and announcements, and the list of its files' : /^material-text\./.test(key) ? 'The text read out of one course file' : 'Kept by Easel');
+// The class a key belongs to, where Easel knows it: "syllabus.12", "materials.12", "packet.12-34", "material-text.12.56".
+const classOf = (key, classes) => {
+  const id = (/^(?:syllabus|materials|packet|material-text)\.(\d+)/.exec(key) || [])[1];
+  const known = id && classes && typeof classes === 'object' ? classes[id] : null;
+  return known && typeof known.code === 'string' && known.code.trim() ? known.code.trim().slice(0, 60) : null;
+};
 
 const bytesOf = (text) => new TextEncoder().encode(text).length;
 
@@ -69,9 +75,11 @@ function pageInventory(page) {
 // What is kept, one line per thing: [{ place, key, what, bytes }], largest first.
 async function dataInventory(storage, page = null) {
   const out = [];
+  const classes = await storage.kept.get('classes');
   for (const [place, area] of [['kept', storage.kept], ['cache', storage.cache]]) {
     for (const key of await area.keys()) {
-      out.push({ place, key, what: describe(key), bytes: bytesOf(JSON.stringify(await area.get(key))) });
+      const klass = classOf(key, classes);
+      out.push({ place, key, what: describe(key) + (klass ? `: ${klass}` : ''), bytes: bytesOf(JSON.stringify(await area.get(key))) });
     }
   }
   for (const { value, ...line } of pageInventory(page)) out.push(line);

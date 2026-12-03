@@ -334,7 +334,8 @@ test('state: a failed check keeps the last good data and says what went wrong', 
   let view = state.payload();
   assert.deepEqual([view.signedOut, view.error, view.items.length, view.fetchedAt], [true, 'Chrome is signed out of Canvas.', 2, before]);
   assert.ok(view.checkedAt > view.fetchedAt, 'the attempt is dated, the data keeps its own date');
-  assert.deepEqual(view.warnings, ['CHM 201: Canvas answered 500']);
+  // The older sync's warnings would read as news next to this error.
+  assert.deepEqual(view.warnings, []);
   await state.fail('x'.repeat(999));
   assert.equal(state.payload().error.length, 300);
   await state.accept(collected());
@@ -396,7 +397,7 @@ test('state: everything survives the background script being stopped, and a page
   assert.deepEqual(plain(again.payload({ now: 0 })), before);
   assert.equal(again.payload().needsSetup, false);
   // How the last check went is kept too: a background script is stopped after half a minute.
-  assert.deepEqual([again.payload().error, again.payload().warnings], ['Canvas answered 502', ['CHM 201: Canvas answered 500']]);
+  assert.deepEqual([again.payload().error, again.payload().warnings], ['Canvas answered 502', []]);
 
   // A page marks an item while the background script still holds what it loaded earlier;
   // the next sync must not write that older picture back over the page's change.

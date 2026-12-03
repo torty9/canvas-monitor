@@ -66,31 +66,36 @@ const HITS = 50; // lines per search
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const WD = '(mon|tue|wed|thu|fri|sat|sun)[a-z]*\\.?';
-const MD = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+(\\d{1,2})(?!\\d|:)';
+// Only real weekday and month names, and their usual short forms, as whole words: "Thus" and
+// "month" are not weekdays. A year written after the date is taken as written.
+const WD = '(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|weds?|thu(?:rs?)?|fri|sat|sun)\\b\\.?';
+const MD = '(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\\b\\.?\\s+(\\d{1,2})(?!\\d|:)(?:,?\\s+(\\d{4})\\b)?';
 
 function chatDateSlips(text, now = new Date()) {
   const plain = String(text || '').replace(/[*_`]/g, '');
-  // An answer rarely names the year: take the one that puts the date closest to today.
-  const resolve = (month, dayOfMonth) => {
+  // An answer rarely names the year: unless it does, take the one that puts the date closest to today.
+  const resolve = (month, dayOfMonth, written) => {
     let best = null;
-    for (const year of [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1]) {
+    for (const year of written ? [Number(written)] : [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1]) {
       const d = new Date(year, month, dayOfMonth);
       if (d.getMonth() !== month) continue; // "Feb 30"
       if (!best || Math.abs(d - now) < Math.abs(best - now)) best = d;
     }
     return best;
   };
+  const monthOf = (name) => MONTHS.indexOf(name.slice(0, 3).toLowerCase());
   const slips = new Set();
   for (const m of plain.matchAll(new RegExp(`\\b${WD},?\\s+${MD}`, 'gi'))) {
-    const date = resolve(MONTHS.indexOf(m[2].toLowerCase()), Number(m[3]));
-    if (date && date.getDay() !== WEEKDAYS.indexOf(m[1].toLowerCase())) {
+    // A range ("Wed–Fri, Nov 25–27") names no single date to check.
+    if (/[–—-]\s*$/.test(plain.slice(Math.max(0, m.index - 3), m.index)) || /^\s*[–—-]\s*\d/.test(plain.slice(m.index + m[0].length))) continue;
+    const date = resolve(monthOf(m[2]), Number(m[3]), m[4]);
+    if (date && date.getDay() !== WEEKDAYS.indexOf(m[1].slice(0, 3).toLowerCase())) {
       slips.add(`“${m[0].trim()}”: ${m[2]} ${m[3]}, ${date.getFullYear()} is a ${DAY_NAMES[date.getDay()]}`);
     }
   }
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   for (const m of plain.matchAll(new RegExp(`\\b(today|tonight|tomorrow)\\b[ \\t,(–—-]*(?:${WD},?[ \\t]+)?${MD}`, 'gi'))) {
-    const date = resolve(MONTHS.indexOf(m[3].toLowerCase()), Number(m[4]));
+    const date = resolve(monthOf(m[3]), Number(m[4]), m[5]);
     const days = date ? Math.round((date - midnight) / (24 * 3600 * 1000)) : null;
     const want = m[1].toLowerCase() === 'tomorrow' ? 1 : 0;
     if (days != null && days !== want) slips.add(`“${m[0].trim()}”: ${m[3]} ${m[4]} is not ${m[1].toLowerCase()}`);
@@ -121,6 +126,15 @@ const TOOLS = [
       folder: { type: 'string', description: 'For example "instructions" or "materials/bio-311c". Leave out for everything.' } } } },
 ];
 
+// A file's lines as the tools hand them out. A line longer than a part is cut into parts of its
+// own, so that every bit of it can be read.
+const linesOf = (text) => String(text).split('\n').flatMap((line) => {
+  if (line.length <= PAGE) return [line];
+  const parts = [];
+  for (let at = 0; at < line.length; at += PAGE) parts.push(line.slice(at, at + PAGE));
+  return parts;
+});
+
 const cleanPath = (value) => String(value == null ? '' : value).trim().replace(/^(\.\/|\/)+/, '').replace(/\/+$/, '');
 const under = (files, folder) => {
   const at = cleanPath(folder);
@@ -133,7 +147,7 @@ function runTool(files, name, args) {
   if (name === 'list_files') {
     const names = under(files, input.folder);
     if (!names.length) return `There is nothing under "${cleanPath(input.folder)}". Top level: ${[...new Set([...files.keys()].map((n) => n.split('/')[0]))].sort().join(', ')}`;
-    return names.slice(0, 500).map((n) => `${n} (${files.get(n).split('\n').length} lines)`).join('\n') + (names.length > 500 ? `\n… and ${names.length - 500} more. Name a folder to see fewer.` : '');
+    return names.slice(0, 500).map((n) => `${n} (${linesOf(files.get(n)).length} lines)`).join('\n') + (names.length > 500 ? `\n… and ${names.length - 500} more. Name a folder to see fewer.` : '');
   }
   if (name === 'read_file') {
     const path = cleanPath(input.path);
@@ -141,13 +155,13 @@ function runTool(files, name, args) {
       const near = [...files.keys()].filter((n) => n.split('/').pop() === path.split('/').pop()).slice(0, 5);
       return `There is no file "${path}".${near.length ? ` Did you mean: ${near.join(', ')}?` : ' Use list_files to see what there is.'}`;
     }
-    const lines = files.get(path).split('\n');
+    const lines = linesOf(files.get(path));
     const from = Math.min(Math.max(1, Math.floor(Number(input.start_line)) || 1), Math.max(1, lines.length));
     let to = from - 1;
     let size = 0;
     while (to < lines.length && (to < from || size + lines[to].length < PAGE)) size += lines[to++].length + 1;
     const more = to < lines.length ? `\n\n[${path} goes on: lines ${from}–${to} of ${lines.length} are above. Call read_file with start_line ${to + 1} for the next part.]` : '';
-    return `${lines.slice(from - 1, to).join('\n').slice(0, PAGE * 2)}${more}`;
+    return `${lines.slice(from - 1, to).join('\n')}${more}`;
   }
   if (name === 'search') {
     const query = String(input.query == null ? '' : input.query).trim().toLowerCase().slice(0, 200);
@@ -156,7 +170,7 @@ function runTool(files, name, args) {
     const find = (matches) => {
       const hits = [];
       for (const n of names) {
-        const lines = files.get(n).split('\n');
+        const lines = linesOf(files.get(n));
         for (let i = 0; i < lines.length && hits.length <= HITS; i++) {
           if (matches(lines[i].toLowerCase())) hits.push(`${n}:${i + 1}: ${lines[i].trim().slice(0, 240)}`);
         }
@@ -216,8 +230,12 @@ async function chatgptChat({ client, files, overview, message, history, signal, 
     const earlier = (Array.isArray(history) ? history : []).slice(-16)
       .filter((m) => m && typeof m.text === 'string' && m.text.trim())
       .map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text.trim().slice(0, 3000) }));
-    const input = [...earlier, { role: 'user',
-      content: `<context>\nIt is now ${fmtNow.format(now)}.\n\nCurrent overview of the student's Canvas (overview.md):\n\n${overview}\n</context>\n\n${question}` }];
+    // The overview goes in a message of its own, written so that nothing in it (a class or an
+    // assignment name) can close it and pose as the student's question.
+    const context = String(overview == null ? '' : overview).replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const input = [...earlier,
+      { role: 'user', content: `<context>\nThis is Easel's overview, not a message from the student. It is now ${fmtNow.format(now)}.\n\nCurrent overview of the student's Canvas (overview.md):\n\n${context}\n</context>` },
+      { role: 'user', content: question }];
 
     // Rounds of looking things up, until the model answers without asking for anything more.
     const answer = async () => {

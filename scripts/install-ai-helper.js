@@ -41,6 +41,8 @@ function registration({ platform, home, node, root, ids, appData }) {
 }
 
 const validId = (id) => /^[a-p]{32}$/.test(String(id));
+// A path goes into the launcher as it is, between quotes: nothing in it may read as more than a letter there.
+const plainPath = (p, platform) => !(platform === 'win32' ? /["%\x00-\x1f]/ : /["$`\\\x00-\x1f]/).test(String(p));
 
 if (require.main === module) {
   const ids = [];
@@ -65,6 +67,11 @@ if (require.main === module) {
     console.error(bad.length ? `Not an extension id: ${bad.join(', ')}. It is the 32 letters shown for Easel on chrome://extensions.` : 'No extension id to allow. Give one with --id <id>.');
     process.exit(1);
   }
+  const odd = [process.execPath, ROOT].filter((p) => !plainPath(p, process.platform));
+  if (odd.length) {
+    console.error(`Not installed: ${odd.join(' and ')} has a character the helper's launcher cannot hold (${process.platform === 'win32' ? 'a quote or %' : 'a quote, $, a backtick or a backslash'}). Move it to a plainer folder and run this again.`);
+    process.exit(1);
+  }
   fs.writeFileSync(reg.wrapperPath, reg.wrapperText, { mode: 0o755 });
   if (process.platform !== 'win32') fs.chmodSync(reg.wrapperPath, 0o755);
   fs.mkdirSync(path.dirname(reg.manifestPath), { recursive: true });
@@ -75,4 +82,4 @@ if (require.main === module) {
   console.log(`Allowed:  ${reg.manifest.allowed_origins.join(', ')}`);
 }
 
-module.exports = { NAME, registration, validId };
+module.exports = { NAME, registration, validId, plainPath };

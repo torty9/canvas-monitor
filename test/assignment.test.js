@@ -7,7 +7,7 @@ const { execFileSync } = require('node:child_process');
 const { collectAssignment, assignmentText, assignmentLinks } = require('../extension-only/assignment');
 const { buildAssignmentPrompt, validatePacket } = require('../extension-only/lib/assignment-prompt');
 const { zip } = require('../extension-only/lib/zip');
-const base = 'https://utexas.instructure.com';
+const base = 'https://westfield.instructure.com';
 const item = { id: 2, courseId: 1, name: 'Fill the worksheet', url: base + '/courses/1/assignments/2', points: 100 };
 const course = { code: 'TEST 101', name: 'Test course' };
 
@@ -64,7 +64,7 @@ test('collector follows nested pages, deduplicates files, preserves bytes, and r
     ...Array.from({ length: 400 }, (_, i) => `Lecture ${i} covers a topic that has nothing to do with it.`)].join('\n');
   const result = buildAssignmentPrompt({ item, course, packet, syllabus, announcements: [
     { title: 'Update', text: 'Submit a DOCX file.', posted_at: '2026-12-01' }, { title: 'Reminder', text: 'Fill the worksheet in full sentences.', posted_at: '2026-12-01' }] });
-  for (const expected of ['Criterion 24', 'Full marks', 'docx', 'Allowed attempts: 2', 'Use APA references.', 'Late work loses', 'counts for a tenth', 'full sentences', 'Use this exact template.', 'preserve its structure', 'NOT INCLUDED']) assert.ok(result.prompt.includes(expected), expected);
+  for (const expected of ['Criterion 24', 'Full marks', 'docx', 'Allowed attempts: 2', 'Use APA references.', 'Late work loses', 'counts for a tenth', 'full sentences', 'Use this exact template.', 'rules on AI use', 'NOT INCLUDED']) assert.ok(result.prompt.includes(expected), expected);
   // The prompt carries only what bears on this assignment; the whole syllabus and every announcement stay in the package.
   for (const left_out of ['Lecture 7 covers', 'Welcome to the course.', 'Submit a DOCX file.', 'Not specified']) assert.ok(!result.prompt.includes(left_out), left_out);
   for (const kept of ['Lecture 399 covers', 'Welcome to the course.', 'Submit a DOCX file.']) assert.ok(result.files.get('course-context.md').includes(kept), kept);

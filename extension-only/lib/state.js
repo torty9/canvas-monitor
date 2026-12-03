@@ -3,30 +3,58 @@
 //   kept   canvas     the school's Canvas address
 //          classes    every class ever seen, so a newly added one can be recognised
 //          activity   the log shown on the dashboard
-//          custom     things the student added by hand
-//          overrides  assignments the student marked done by hand
-//          status     how the last look at Canvas went
+//          custom     things the student added by hand, each with the Canvas it was added for
+//          overrides  assignments the student marked done by hand, by Canvas address
+//          status     how the last look at Canvas went (gone when the address changes)
 //   cache  raw        the last thing Canvas said (see raw.js)
 //
 // Who writes what: the background script is the only writer of anything read from Canvas;
 // a page writes only the student's own marks and items. Both may be at work at once, so
 // every change reads the one value it changes from storage, changes it and writes it back,
 // and never trusts what this object happened to hold. load() brings this object in line.
+// Those changes take turns (oneAtATime), so two asked for at the same moment both land.
 (function (root) {
 const { buildItems } = typeof module !== 'undefined' ? require('./classify') : root;
 const { acceptSnapshot, canvasFromInput } = typeof module !== 'undefined' ? require('./raw') : root;
 
 const ACTIVITY_KEPT = 300;
 const NEW_FOR_MS = 21 * 24 * 3600 * 1000;
+const LINK_CHANGED = 'The Canvas link changed while Easel was reading. Press Refresh to read the new one.';
+
+// One change to what is kept at a time: across every page and the background script where the
+// browser has Web Locks, and within this one script where it does not. Never called from inside itself.
+let turn = Promise.resolve();
+function oneAtATime(work) {
+  const locks = typeof navigator !== 'undefined' && navigator && navigator.locks;
+  if (locks && locks.request) return locks.request('easel-kept', () => work());
+  const run = turn.then(() => work());
+  turn = run.catch(() => {});
+  return run;
+}
+
+// The marks of one Canvas, from what is kept under 'overrides': { marks: { address: { id: when } } }.
+const marksOf = (overrides, canvas) => ({ ...((overrides && overrides.marks && overrides.marks[canvas]) || {}) });
 
 // Which classes are new, back, or gone since the last look.
 //   classes: { id: { code, name, firstSeen, baseline, gone } }, or null on the very first run
+//   failed: the classes Canvas listed but would not open this time, as { id, code, name } or ids.
+//           They are neither new, back nor gone because of that; on the very first run they are
+//           part of the starting point, so they get no "new" later either.
 // Returns { classes, changed, events }, with one event { type, courseId, message } per thing worth logging.
-function trackClasses(classes, courses, now) {
+function trackClasses(classes, courses, now, failed = []) {
   const firstRun = !classes;
   const out = firstRun ? {} : { ...classes };
   const events = [];
   let changed = firstRun;
+  const failing = new Set();
+  for (const f of Array.isArray(failed) ? failed : []) {
+    const id = f && typeof f === 'object' ? f.id : f;
+    if (!Number.isFinite(id)) continue;
+    failing.add(String(id));
+    if (firstRun && f && typeof f === 'object' && !out[id]) {
+      out[id] = { code: String(f.code || f.name || 'Course'), name: String(f.name || ''), firstSeen: now, baseline: true };
+    }
+  }
   for (const c of courses) {
     const known = out[c.id];
     if (!known) {
@@ -43,7 +71,7 @@ function trackClasses(classes, courses, now) {
   }
   const present = new Set(courses.map((c) => String(c.id)));
   for (const [id, known] of Object.entries(out)) {
-    if (!present.has(id) && !known.gone) {
+    if (!present.has(id) && !failing.has(id) && !known.gone) {
       out[id] = { ...known, gone: now };
       events.push({ type: 'class-removed', courseId: Number(id), message: `${known.code} is no longer in your Canvas classes.` });
       changed = true;
@@ -71,6 +99,7 @@ function newCustomItem(body, { courses, canvas, now, id }) {
     note: String(body.note || '').trim().slice(0, 300) || null,
     url,
     createdAt: now,
+    canvas, // shown only while this Canvas is the one connected
   };
 }
 
@@ -175,6 +204,13 @@ class EaselState {
       this.kept.get('custom'), this.kept.get('overrides'), this.kept.get('status'),
     ]);
     this.canvas = canvasFromInput(canvas);
+    // Items and marks kept before they carried their Canvas belong to the one connected now.
+    let [items, marks] = [(custom && Array.isArray(custom.items) && custom.items) || [], overrides];
+    if (this.canvas && (items.some((c) => c && !c.canvas) || (marks && marks.done))) {
+      await this.adopt(this.canvas);
+      [items, marks] = await Promise.all([this.kept.get('custom'), this.kept.get('overrides')]);
+      items = (items && Array.isArray(items.items) && items.items) || [];
+    }
     // What was read from another school's Canvas is not shown under this one.
     this.raw = raw && Array.isArray(raw.snapshot) && raw.canvas === this.canvas ? raw : null;
     this.data = null;
@@ -187,8 +223,8 @@ class EaselState {
     }
     this.classes = classes || null;
     this.activity = Array.isArray(activity) ? activity : [];
-    this.custom = (custom && Array.isArray(custom.items) && custom.items) || [];
-    this.manualDone = (overrides && overrides.done) || {};
+    this.custom = items.filter((c) => c && c.canvas === this.canvas);
+    this.manualDone = marksOf(marks, this.canvas);
     this.status = { checkedAt: null, error: null, signedOut: false, warnings: [], ...(status || {}) };
     return this;
   }
@@ -197,19 +233,49 @@ class EaselState {
   async setCanvas(input) {
     const canvas = canvasFromInput(input);
     if (!canvas) throw new Error('That does not look like a Canvas link.');
-    await this.kept.set('canvas', canvas);
+    await oneAtATime(async () => {
+      const before = canvasFromInput(await this.kept.get('canvas'));
+      await this.kept.set('canvas', canvas);
+      // How the last look went was about the other address.
+      if (before !== canvas) await this.kept.remove('status');
+    });
     return this.load();
   }
 
   // Back to the first page, to type another address. What was read stays where it is, and is
-  // shown again if the same address comes back.
+  // shown again if the same address comes back. How the last look went is not kept.
   async forgetCanvas() {
-    await this.kept.remove('canvas');
+    await oneAtATime(async () => {
+      await this.kept.remove('canvas');
+      await this.kept.remove('status');
+    });
     return this.load();
+  }
+
+  // Hand-added items and marks kept before they carried their Canvas: given the one connected now.
+  async adopt(canvas) {
+    await oneAtATime(async () => {
+      const custom = await this.kept.get('custom');
+      if (custom && Array.isArray(custom.items) && custom.items.some((c) => c && !c.canvas)) {
+        await this.kept.set('custom', { ...custom, items: custom.items.map((c) => (c && !c.canvas ? { ...c, canvas } : c)) });
+      }
+      const overrides = await this.kept.get('overrides');
+      if (overrides && overrides.done) {
+        const { done, ...rest } = overrides;
+        const marks = { ...(rest.marks || {}) };
+        marks[canvas] = { ...done, ...(marks[canvas] || {}) };
+        await this.kept.set('overrides', { ...rest, marks });
+      }
+    });
   }
 
   // The log shown on the dashboard: classes appearing or leaving, syllabi read or changed.
   async log(events) {
+    return oneAtATime(() => this.logNow(events));
+  }
+
+  // The same, for a caller that already has its turn.
+  async logNow(events) {
     const list = [].concat(events).filter(Boolean);
     if (!list.length) return;
     const at = this.stamp();
@@ -223,34 +289,46 @@ class EaselState {
   async accept(collected) {
     const canvas = canvasFromInput(await this.kept.get('canvas'));
     if (!canvas) throw new Error('Easel does not know which Canvas to read yet.');
+    // Read from an address that is no longer the connected one: not kept under the new one.
+    if (collected && collected.canvas && collected.canvas !== canvas) throw new Error(LINK_CHANGED);
     const now = this.stamp();
     const previous = await this.cache.get('raw');
     const raw = acceptSnapshot(previous, canvas, collected, now);
     const data = buildItems(raw.snapshot, canvas, raw);
     await this.cache.set('raw', raw);
 
-    // Classes known from another school's Canvas are not compared with this one's.
-    const sameSchool = !previous || previous.canvas === canvas;
-    const tracked = trackClasses(sameSchool ? await this.kept.get('classes') : null, data.courses, now);
-    if (tracked.changed) await this.kept.set('classes', tracked.classes);
-    await this.log(tracked.events);
+    await oneAtATime(async () => {
+      // Classes known from another school's Canvas are not compared with this one's.
+      const sameSchool = !previous || previous.canvas === canvas;
+      const failed = [...(Array.isArray(collected.failedClasses) ? collected.failedClasses : []), ...(Array.isArray(collected.failed) ? collected.failed : [])];
+      const tracked = trackClasses(sameSchool ? await this.kept.get('classes') : null, data.courses, now, failed);
+      if (tracked.changed) await this.kept.set('classes', tracked.classes);
+      await this.logNow(tracked.events);
 
-    // Once Canvas itself shows an item as done, the manual mark has served its purpose.
-    const done = ((await this.kept.get('overrides')) || {}).done || {};
-    const settled = data.items.filter((item) => item.status !== 'todo' && done[item.id]);
-    if (settled.length) {
-      for (const item of settled) delete done[item.id];
-      await this.kept.set('overrides', { done });
-    }
-    // Written last: a page that watches this value (chrome.storage.onChanged) finds everything else in place.
-    await this.kept.set('status', { checkedAt: now, error: null, signedOut: false, warnings: raw.warnings });
+      // Once Canvas itself shows an item as done, the manual mark has served its purpose.
+      const overrides = (await this.kept.get('overrides')) || {};
+      const done = marksOf(overrides, canvas);
+      const settled = data.items.filter((item) => item.status !== 'todo' && done[item.id]);
+      if (settled.length) {
+        for (const item of settled) delete done[item.id];
+        await this.kept.set('overrides', { ...overrides, marks: { ...(overrides.marks || {}), [canvas]: done } });
+      }
+      // Written last: a page that watches this value (chrome.storage.onChanged) finds everything else in place.
+      await this.kept.set('status', { checkedAt: now, error: null, signedOut: false, warnings: raw.warnings });
+    });
     return this.load();
   }
 
   // A look at Canvas that did not work. What was read last time stays; the dashboard says how old it is.
+  // The warnings of an older sync go: next to this error they would read as news.
   async fail(message, signedOut) {
-    const status = (await this.kept.get('status')) || {};
-    await this.kept.set('status', { warnings: [], ...status, checkedAt: this.stamp(), error: String(message || 'failed').slice(0, 300), signedOut: Boolean(signedOut) });
+    await oneAtATime(async () => {
+      const canvas = canvasFromInput(await this.kept.get('canvas'));
+      if (!canvas) return; // nothing is connected now, so there is nothing to say it about
+      // The look was at an address that has been changed since: what went wrong there is not this one's.
+      const moved = Boolean(this.canvas) && this.canvas !== canvas;
+      await this.kept.set('status', { checkedAt: this.stamp(), error: String((moved ? LINK_CHANGED : message) || 'failed').slice(0, 300), signedOut: !moved && Boolean(signedOut), warnings: [] });
+    });
     return this.load();
   }
 
@@ -258,21 +336,32 @@ class EaselState {
     await this.load();
     const id = `c-${this.clock().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     const item = newCustomItem(body, { courses: this.data ? this.data.courses : [], canvas: this.canvas, now: this.stamp(), id });
-    await this.kept.set('custom', { items: [...this.custom, item] });
+    await oneAtATime(async () => {
+      const custom = (await this.kept.get('custom')) || {};
+      await this.kept.set('custom', { ...custom, items: [...(Array.isArray(custom.items) ? custom.items : []), item] });
+    });
     await this.load();
     return item;
   }
 
   async removeCustom(id) {
-    const items = ((await this.kept.get('custom')) || {}).items || [];
-    const left = items.filter((c) => c.id !== id);
-    if (left.length === items.length) throw new Error('Unknown item.');
-    await this.kept.set('custom', { items: left });
-    const done = ((await this.kept.get('overrides')) || {}).done || {};
-    if (done[id]) {
-      delete done[id];
-      await this.kept.set('overrides', { done });
-    }
+    await oneAtATime(async () => {
+      const items = ((await this.kept.get('custom')) || {}).items || [];
+      const left = items.filter((c) => c.id !== id);
+      if (left.length === items.length) throw new Error('Unknown item.');
+      await this.kept.set('custom', { items: left });
+      // Its mark goes with it.
+      const overrides = await this.kept.get('overrides');
+      const marks = { ...((overrides && overrides.marks) || {}) };
+      const marked = Object.keys(marks).filter((canvas) => marks[canvas] && marks[canvas][id]);
+      if (marked.length) {
+        for (const canvas of marked) {
+          marks[canvas] = { ...marks[canvas] };
+          delete marks[canvas][id];
+        }
+        await this.kept.set('overrides', { ...overrides, marks });
+      }
+    });
     return this.load();
   }
 
@@ -281,10 +370,15 @@ class EaselState {
     await this.load();
     const known = typeof id === 'string' ? this.custom.some((c) => c.id === id) : Boolean(this.data) && this.data.items.some((i) => i.id === id);
     if (!known) throw new Error('Unknown assignment.');
-    const marks = { ...this.manualDone };
-    if (done) marks[id] = this.stamp();
-    else delete marks[id];
-    await this.kept.set('overrides', { done: marks });
+    const canvas = this.canvas;
+    await oneAtATime(async () => {
+      // Read again in its turn: another page or the background script may have changed it a moment ago.
+      const overrides = (await this.kept.get('overrides')) || {};
+      const marks = marksOf(overrides, canvas);
+      if (done) marks[id] = this.stamp();
+      else delete marks[id];
+      await this.kept.set('overrides', { ...overrides, marks: { ...(overrides.marks || {}), [canvas]: marks } });
+    });
     return this.load();
   }
 

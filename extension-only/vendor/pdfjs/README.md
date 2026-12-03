@@ -1,6 +1,6 @@
 # pdf.js
 
-Mozilla's PDF reader, used by `extension/lib/pdf-text.mjs` to pull the text out of a
+Mozilla's PDF reader, used by `extension-only/lib/pdf-text.mjs` to pull the text out of a
 syllabus PDF. It is the one piece of someone else's code in Easel, and it is here as files
 because the Chrome Web Store does not let an extension load code from the network.
 

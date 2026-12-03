@@ -1,8 +1,7 @@
-// The course materials of an Easel with no server: what each class holds in Canvas beyond its
-// assignment list. The modules and what is in them, the pages, every announcement of the term,
-// and the text of the files (lecture slides, study guides, prompts). Ask Easel reads all of it,
-// "Found elsewhere in Canvas" searches it, and the dashboard shows how much there is. It does
-// what lib/materials.js does with data/materials/, on the storage layer:
+// The course materials: what each class holds in Canvas beyond its assignment list. The
+// modules and what is in them, the pages, every announcement of the term, and the text of the
+// files (lecture slides, study guides, prompts). Ask Easel reads all of it, "Found elsewhere in
+// Canvas" searches it, and the dashboard shows how much there is. Kept on the storage layer:
 //
 //   materials.<courseId>                 the outline, pages, announcements and the list of files
 //   material-text.<courseId>.<fileId>    the text read out of one file
@@ -14,7 +13,15 @@ const { materialOutline, materialNeed, materialSummary, materialSkipReason } = t
 const { fileText, fileGivenUp } = typeof module !== 'undefined' ? require('./file-text') : root;
 
 const RECORD = /^materials\.(\d+)$/;
+// What is kept of one class, by the class it belongs to: its record, its files' text, and the
+// assignment packages collected for it (packet.<courseId>-<assignmentId>, kept by api.js).
+const OF_CLASS = /^(?:materials\.(\d+)|material-text\.(\d+)\.\d+|packet\.(\d+)-\d+)$/;
 const RECHECK_MS = 12 * 3600 * 1000;
+// A class whose last look fell short (Canvas did not answer for part of it) is tried again after
+// this, then after twice as long each time it falls short again, up to the usual half day.
+const RETRY_MS = 10 * 60 * 1000;
+const retryAfter = (failures) => Math.min(RETRY_MS * 2 ** Math.min(Math.max((failures || 1) - 1, 0), 12), RECHECK_MS);
+const STORE_FAILED = 'Easel could not keep the text: the browser’s storage refused it. It tries again later.';
 // What is kept of one file, which is where the reader stops too (tidyText). A whole textbook
 // ends there, and says so; lecture slides and study guides are far shorter.
 const TEXT_MAX = 400000;
@@ -40,17 +47,34 @@ class MaterialsLog {
   // see what another writer saved. The files' text is not read here: see loadTexts().
   async load() {
     const records = new Map();
-    for (const key of await this.area.keys()) {
+    const keys = await this.area.keys();
+    for (const key of keys) {
       if (!RECORD.test(key)) continue;
       const rec = await this.area.get(key);
       if (rec && Number.isFinite(rec.courseId) && Array.isArray(rec.files)) records.set(rec.courseId, rec);
     }
     this.records = records;
+    this.keys = keys;
+    return this;
+  }
+
+  // Removes everything kept of classes that are not among these: their records, their files'
+  // text and their assignment packages. Only for the list of a sync that worked: a class missing
+  // because Canvas did not answer must not lose anything. Looks at the keys load() saw.
+  async forget(courseIds) {
+    const keep = new Set(courseIds.map(String));
+    const classOf = (key) => { const m = OF_CLASS.exec(key); return m ? m[1] || m[2] || m[3] : null; };
+    const stale = new Set((this.keys || []).filter((key) => classOf(key) && !keep.has(classOf(key))));
+    for (const key of stale) await this.area.remove(key);
+    this.keys = (this.keys || []).filter((key) => !stale.has(key));
+    for (const id of [...this.records.keys()]) if (!keep.has(String(id))) this.records.delete(id);
+    for (const key of [...this.texts.keys()]) if (!keep.has(key.split('-')[0])) this.texts.delete(key);
     return this;
   }
 
   // The text of the files of these classes (all classes when none are named), for text().
-  // What was brought before and has not changed since is not read again.
+  // What was brought before and has not changed since is not read again; the text of other
+  // classes is let go.
   async loadTexts(courseIds) {
     const wanted = new Set();
     const fetching = [];
@@ -68,7 +92,7 @@ class MaterialsLog {
       }
     }
     await Promise.all(fetching);
-    if (!courseIds) for (const key of [...this.texts.keys()]) if (!wanted.has(key)) this.texts.delete(key);
+    for (const key of [...this.texts.keys()]) if (!wanted.has(key)) this.texts.delete(key);
     return this;
   }
 
@@ -79,7 +103,8 @@ class MaterialsLog {
     const out = [];
     for (const courseId of courseIds) {
       const rec = this.records.get(courseId);
-      if (!rec || this.clock() - Date.parse(rec.checkedAt) > RECHECK_MS) {
+      const due = !rec || (rec.failedAt ? this.clock() - Date.parse(rec.failedAt) > retryAfter(rec.failures) : this.clock() - Date.parse(rec.checkedAt) > RECHECK_MS);
+      if (due) {
         out.push({ courseId, linked: linkedFor ? linkedFor(courseId) : [] });
         continue;
       }
@@ -95,7 +120,7 @@ class MaterialsLog {
     const { rec, gone } = materialOutline(prev, course, body || {}, new Date(this.clock()).toISOString());
     for (const f of rec.files) {
       // A kind of file nothing here can read is not downloaded to find that out.
-      const givenUp = !materialSkipReason(f) && !f.heldVersion ? fileGivenUp(f.name) : null;
+      const givenUp = !materialSkipReason(f) && !f.heldVersion ? fileGivenUp(f.name, f.type) : null;
       if (givenUp) Object.assign(f, { heldVersion: f.updatedAt, chars: 0, error: givenUp, attempts: 3 });
     }
     for (const id of gone) await this.dropText(course.id, id);
@@ -111,35 +136,62 @@ class MaterialsLog {
 
   // One downloaded file, as fetchCourseFile() delivered it with its bytes: its text is read out
   // and kept, the file is let go. Resolves { done, entry, rec }; done is true once, when nothing
-  // of the class is left to read.
+  // of the class is left to read. When the browser's storage refuses a write, that is said on the
+  // entry and the promise rejects with an error marked `storage`: the run stops there.
   async saveFile(course, file) {
     const rec = this.records.get(course.id);
     const id = fileIdOf(file && file.id);
     const entry = rec && rec.files.find((f) => f.id === id);
     if (!entry) throw new Error('unknown file');
+    const store = async (key, value) => {
+      try {
+        await this.area.set(key, value);
+      } catch {
+        throw Object.assign(new Error(STORE_FAILED), { storage: true });
+      }
+    };
     entry.attempts = (entry.attempts || 0) + 1;
+    delete entry.unreachable;
     if (file.bytes && file.bytes.length) {
       if (isoOrNull(file.updatedAt)) entry.updatedAt = file.updatedAt;
+      if (file.type && !entry.type) entry.type = String(file.type).slice(0, 120);
       // Whatever comes of it, this version has been through the reader: the same bytes will not read better next time.
       entry.heldVersion = entry.updatedAt || 'read';
-      const { text, error } = await this.read(entry.name, file.bytes);
+      // Kept before the reading starts: a file that stops the background script is not read again on the next opening.
+      entry.chars = 0;
+      entry.error = 'Easel stopped while reading this file.';
+      try {
+        await store(recordKey(course.id), rec);
+      } catch (err) {
+        entry.heldVersion = null; // nothing was read: tried again, up to three times
+        entry.error = STORE_FAILED;
+        throw err;
+      }
+      const { text, error } = await this.read(entry.name, file.bytes, entry.type);
       if (text) {
         const kept = text.length >= TEXT_MAX ? text.slice(0, TEXT_MAX) + CUT : text;
-        await this.area.set(textKey(course.id, id), kept);
+        try {
+          await store(textKey(course.id, id), kept);
+        } catch (err) {
+          entry.heldVersion = null;
+          entry.error = STORE_FAILED;
+          await this.area.set(recordKey(course.id), rec).catch(() => {});
+          throw err;
+        }
         this.texts.set(`${course.id}-${id}`, { version: entry.heldVersion, text: kept });
         entry.chars = kept.length;
         entry.error = null;
       } else {
-        entry.chars = 0;
         entry.error = String(error || 'Could not read the text out of this file.').slice(0, 200);
         await this.dropText(course.id, id);
       }
     } else {
       entry.error = String((file && file.error) || 'The file was not delivered.').slice(0, 200);
+      if (file && file.unreachable) entry.unreachable = true;
     }
     const done = !materialNeed(rec).length && !rec.announcedDone;
     if (done) rec.announcedDone = true;
-    await this.area.set(recordKey(course.id), rec);
+    await store(recordKey(course.id), rec);
     return { done, entry, rec };
   }
 
@@ -222,7 +274,19 @@ async function readMaterials(canvas, courses, log, deps) {
     for (const id of need.slice(0, 200)) {
       if (clock() > until) break;
       const fetched = await deps.file(canvas, course.id, id, { bytes: true }).catch(() => ({ id, error: 'Could not download the file.' }));
-      const { done, rec } = await log.saveFile(course, fetched);
+      let saved;
+      try {
+        saved = await log.saveFile(course, fetched);
+      } catch (err) {
+        // Storage that refuses what was read would have the same file downloaded again on every
+        // run: the run stops, and the reading log says so.
+        if (err && err.storage && deps.note) {
+          await Promise.resolve(deps.note([...events, { type: 'materials-read', courseId: course.id,
+            message: `${course.code}: 1 could not be read, because the browser’s storage refused its text. Easel tries again later.` }])).catch(() => {});
+        }
+        throw err;
+      }
+      const { done, rec } = saved;
       files++;
       if (done) events.push(...materialEvents(course, rec, 'done'));
     }

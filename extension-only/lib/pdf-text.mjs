@@ -1,5 +1,5 @@
-// The text of a PDF, read with pdf.js (../vendor/pdfjs), so a syllabus can be read
-// on any computer and not only through the macOS tools lib/syllabus.js shells out to.
+// The text of a PDF, read with pdf.js (../vendor/pdfjs), for syllabus files and course
+// files alike, on any computer.
 //
 // An ES module, because pdf.js is one. It runs in an extension page, in the extension's
 // background script once that is a module, and in Node for the tests.

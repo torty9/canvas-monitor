@@ -85,8 +85,8 @@ before(async () => {
 test('one reader: a PDF, a Word file, a web page or plain text, picked by the kind of file', async () => {
   const read = async (name, bytes) => fileText(name, bytes);
 
-  assert.deepEqual(await read('Syllabus Fall 2026.PDF', makePdf([['BIO 311C Syllabus', 'The final exam is on December 14 at 9 am.'], ['Homework is 40% of the grade.']])),
-    { text: 'BIO 311C Syllabus\nThe final exam is on December 14 at 9 am.\nHomework is 40% of the grade.', error: null });
+  assert.deepEqual(await read('Syllabus Fall 2026.PDF', makePdf([['BIO 110C Syllabus', 'The final exam is on December 14 at 9 am.'], ['Homework is 40% of the grade.']])),
+    { text: 'BIO 110C Syllabus\nThe final exam is on December 14 at 9 am.\nHomework is 40% of the grade.', error: null });
 
   assert.deepEqual(await read('policies.docx', wordFile('Late work loses 10% per day.', 'Exam 1 &amp; Exam 2 are 30% each.')),
     { text: 'Late work loses 10% per day.\nExam 1 & Exam 2 are 30% each.', error: null });
@@ -304,7 +304,7 @@ test('from Canvas to the log: new classes are read, the rest re-checked daily, a
     // The first sync: every class is new to the log.
     const first = await readSyllabi(CANVAS, courses(), log, deps);
     assert.deepEqual(first.map((e) => [e.type, e.courseId, e.message]), [
-      ['syllabus-read', 10, 'Read the syllabus for C 10: 156 characters from Canvas syllabus page, file “schedule.pdf”.'],
+      ['syllabus-read', 10, 'Read the syllabus for C 10: 261 characters from Canvas syllabus page, file “schedule.pdf”.'],
       ['syllabus-problem', 10, 'C 10: could not read “Syllabus 2019.doc: An old Word file (.doc), which Easel cannot read. Open it in Canvas.”'],
       ['syllabus-read', 20, 'Looked for a syllabus for C 20: Canvas has none posted.'],
     ]);

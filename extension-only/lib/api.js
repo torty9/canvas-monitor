@@ -44,10 +44,13 @@ function fitExport(files, max = EXPORT_MAX) {
 }
 
 // Is there a Canvas at this address? Asked for someone's profile without a login, Canvas
-// answers 401 with JSON. Resolves true, false, or null when the address could not be reached.
+// answers 401 with JSON. Resolves true, false, null when the address could not be reached, or
+// 'down' when it answered with a server error: not responding right now, which says nothing of
+// whether it is Canvas.
 async function looksLikeCanvas(address, fetchFn = fetch) {
   try {
     const res = await fetchFn(address + '/api/v1/users/self', { redirect: 'manual', credentials: 'omit', signal: AbortSignal.timeout(8000) });
+    if (res.status >= 500) return 'down';
     return res.status === 401 && /json/i.test(res.headers.get('content-type') || '');
   } catch {
     return null;
@@ -104,6 +107,7 @@ class EaselApi {
     if (!this.making) {
       this.making = (async () => {
         const files = await keptFiles(this.storage.kept, ['grade-schemes', 'summaries']);
+        this.keptFiles = files;
         const ask = (prompt, opts) => {
           if (!this.aiReady() || !this.options.ai.ask) throw new Error('AI is not set up on this computer.');
           return this.options.ai.ask(prompt, opts);
@@ -116,13 +120,27 @@ class EaselApi {
     return this;
   }
 
+  // Null once what the AI wrote is kept, or what the page is to say when it could not be.
+  async notKept() {
+    try {
+      await this.keptFiles.written();
+      return null;
+    } catch (err) {
+      return `Easel couldn’t keep what the AI wrote in this browser: ${(err && err.message) || err}`;
+    }
+  }
+
   // Everything as it is in storage right now.
   async refresh() {
     if (this.options.reloadKept) this.making = null; // read again what the background script has written since
     await Promise.all([this.state.load(), this.syllabi.load(), this.materials.load(), this.tools()]);
     // The text of the classes' files, for what each class says about its assignments. What is
     // already here and unchanged is not read again.
-    await this.materials.loadTexts();
+    // Only the current classes': what is kept of a class that has left the list of a sync that
+    // worked is removed, and nothing is removed while the last sync failed.
+    const current = ((this.state.data && this.state.data.courses) || []).map((c) => c.id);
+    if (current.length && !this.state.status.error) await this.materials.forget(current);
+    await this.materials.loadTexts(current);
     // What each class says about its assignments is worked out from what is read now, and kept
     // for as long as nothing it is worked out from has changed.
     const { state } = this;
@@ -133,17 +151,37 @@ class EaselApi {
     return this;
   }
 
-  // What each assignment asks for, by assignment id, for the chat's export.
+  // The instructions and rubric of every assignment whose materials the background script has
+  // collected (its packet), in full where the snapshot keeps only the start. For the chat's export.
+  async loadPackets() {
+    const wanted = new Set();
+    for (const { c, as } of (this.state.raw && this.state.raw.snapshot) || []) {
+      for (const a of as || []) if (a && c) wanted.add(packetKey(c.id, a.id));
+    }
+    const packets = new Map();
+    for (const key of await this.storage.cache.keys()) {
+      if (!wanted.has(key)) continue;
+      const packet = await this.storage.cache.get(key);
+      const a = packet && packet.assignment;
+      if (a && typeof a.description === 'string') packets.set(a.id, { description: a.description, rubric: Array.isArray(a.rubric) ? a.rubric : null });
+    }
+    this.packets = packets;
+    return this;
+  }
+
+  // What each assignment asks for, by assignment id, for the chat's export: the collected packet's
+  // full text where there is one (see loadPackets), or else what the last sync kept.
   assignmentDetails() {
     const out = new Map();
     for (const { as } of (this.state.raw && this.state.raw.snapshot) || []) {
       for (const a of as || []) {
         if (!a) continue;
+        const full = this.packets && this.packets.get(a.id);
         out.set(a.id, {
-          description: typeof a.description === 'string' ? a.description : '',
-          rubric: Array.isArray(a.rubric) ? a.rubric : [],
+          description: full ? full.description : typeof a.description === 'string' ? a.description : '',
+          rubric: full && full.rubric ? full.rubric : Array.isArray(a.rubric) ? a.rubric : [],
           attempts: Number.isFinite(a.allowed_attempts) ? a.allowed_attempts : null,
-          known: typeof a.description === 'string',
+          known: Boolean(full) || typeof a.description === 'string',
         });
       }
     }
@@ -193,12 +231,13 @@ class EaselApi {
         const course = state.data.courses.find((c) => c.id === item.courseId);
         if (course && !classes.has(course.id)) {
           const rec = this.materials.record(course.id);
-          const announcements = allAnnouncements(rec && rec.announcements, ((state.raw && state.raw.announcements) || []).filter((a) => a && a.context_code === `course_${course.id}`));
+          const announcements = allAnnouncements(rec && rec.announcements, ((state.raw && state.raw.announcements) || []).filter((a) => a && a.context_code === `course_${course.id}`), course.url);
           const mine = state.data.items.filter((i) => i.courseId === course.id);
           const kept = this.grades && this.grades.schemes[String(course.id)];
           classes.set(course.id, {
             items: mine,
             sources: courseSources({
+              base: course.url,
               syllabus: { text: this.syllabi.text(course.id) || '', url: `${course.url}/assignments/syllabus` },
               announcements,
               pages: (rec && rec.pages) || [],
@@ -295,7 +334,9 @@ class EaselApi {
       if (!course) throw new Refused(404, 'Class not found. Refresh the dashboard.');
       if (!this.aiReady()) return { body: { calculated: this.calculated(course.id), unavailable: true } };
       try {
-        return { body: { calculated: await this.grades.read(course.id, course.code, state.gradebookEntry(course.id), this.syllabi.text(course.id), this.syllabi.version(course.id)) } };
+        const calculated = await this.grades.read(course.id, course.code, state.gradebookEntry(course.id), this.syllabi.text(course.id), this.syllabi.version(course.id));
+        const error = await this.notKept();
+        return { body: error ? { calculated, error } : { calculated } };
       } catch (err) {
         return { body: { calculated: this.calculated(course.id), error: err.message } };
       }
@@ -305,23 +346,39 @@ class EaselApi {
       const raw = new Map(((state.raw && state.raw.announcements) || []).filter(Boolean).map((a) => [String(a.id), a]));
       const codes = new Map(((state.data && state.data.courses) || []).map((c) => [`course_${c.id}`, c.code]));
       const wanted = (Array.isArray(body.ids) ? body.ids : []).slice(0, 60).map((id) => raw.get(String(id))).filter(Boolean)
-        .map((a) => ({ id: String(a.id), course: codes.get(a.context_code) || '', title: a.title, postedAt: a.posted_at, text: a.text }));
-      return { body: await this.summaries.announcements(wanted) };
+        .map((a) => ({ id: String(a.id), context: a.context_code, course: codes.get(a.context_code) || '', title: a.title, postedAt: a.posted_at, text: a.text }));
+      // One class per prompt: nothing one class's teachers write is ever next to another class's announcements.
+      const byClass = new Map();
+      for (const { context, ...a } of wanted) byClass.set(context, [...(byClass.get(context) || []), a]);
+      const out = { summaries: {}, error: null };
+      for (const list of byClass.values()) {
+        const answer = await this.summaries.announcements(list);
+        Object.assign(out.summaries, answer.summaries);
+        if (answer.error) {
+          out.error = answer.error;
+          break;
+        }
+      }
+      out.error = out.error || (await this.notKept());
+      return { body: out };
     }
 
     const summaryRoute = /^\/api\/assignments\/([a-zA-Z0-9-]+)\/summary$/.exec(path);
     if (summaryRoute && method === 'POST') {
       const input = await this.assignmentInput(summaryRoute[1]);
       if (!input) throw new Refused(404, 'Assignment not found. Refresh the dashboard.');
-      const { source, hasInstructions } = buildAssignmentPrompt(input, { attachments: false });
+      const { source, key, hasInstructions } = buildAssignmentPrompt(input, { attachments: false });
       // Nothing to summarise: added by hand, or Canvas holds no instructions for it.
       if (input.item.custom || !hasInstructions) return { body: { empty: true } };
-      const have = this.summaries.assignment(input.item.id, source);
+      const have = this.summaries.assignment(input.item.id, source, key);
       // `cachedOnly` asks what is on file without starting anything.
       if (have || body.cachedOnly) return { body: have || { pending: true } };
       if (!this.aiReady()) return { body: { unavailable: true } };
       try {
-        return { body: await this.summaries.assignmentSummary(input.item.id, source) };
+        const summary = await this.summaries.assignmentSummary(input.item.id, source, key);
+        const error = await this.notKept();
+        // The page shows a summary whenever one comes, so one that was not kept comes as the error alone.
+        return { body: error ? { error } : summary };
       } catch (err) {
         return { body: { error: err.message } };
       }
@@ -342,7 +399,7 @@ class EaselApi {
       const wantsFiles = assignmentRoute[2] === 'package';
       const result = buildAssignmentPrompt(input, { attachments: wantsFiles });
       if (wantsFiles) return { bytes: zip(result.files), filename: result.filename };
-      const { files, source, hasInstructions, ...view } = result;
+      const { files, source, key, hasInstructions, ...view } = result;
       return { body: view };
     }
     const syllabusPage = /^\/syllabus\/(\d+)$/.exec(path);

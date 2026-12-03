@@ -30,7 +30,7 @@ function deflatedZip(files) {
 const p = (...runs) => `<w:p><w:pPr><w:jc w:val="left"/></w:pPr>${runs.join('')}</w:p>`;
 const r = (text) => `<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const document = `<?xml version="1.0"?><w:document xmlns:w="x"><w:body>
-${p(r('Syllabus: BIO 311C '), r('Fall 2026'))}
+${p(r('Syllabus: BIO 110C '), r('Fall 2026'))}
 ${p(r('Homework &amp; quizzes are 40% &#8212; exams &lt;60%&gt;'))}
 ${p(r('Late work'), '<w:r><w:tab/></w:r>', r('10% off per day'), '<w:r><w:br/></w:r>', r('No exceptions.'))}
 <w:tbl><w:tr><w:tc>${p(r('Exam 1'))}</w:tc><w:tc>${p(r('Sept 18'))}</w:tc></w:tr></w:tbl>
@@ -40,7 +40,7 @@ ${p('<w:r><w:instrText> PAGE </w:instrText></w:r>', '<w:del><w:r><w:delText>stru
 test('Word file: a paragraph is a line, a table row is a line with tabs, hidden text stays out', async () => {
   const text = await docxText(deflatedZip([['[Content_Types].xml', '<Types/>'], ['word/document.xml', document], ['word/styles.xml', '<w:styles/>']]));
   assert.deepEqual(text.split('\n').map((line) => line.trimEnd()).filter(Boolean), [
-    'Syllabus: BIO 311C Fall 2026',
+    'Syllabus: BIO 110C Fall 2026',
     'Homework & quizzes are 40% — exams <60%>',
     'Late work\t10% off per day',
     'No exceptions.',

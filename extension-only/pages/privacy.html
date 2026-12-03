@@ -21,38 +21,39 @@
 <h1>Easel: privacy policy</h1>
 <p class="date">Last changed on December 3, 2026.</p>
 
-<p>Easel is a browser extension that shows a student what is due in their Canvas courses and how their grade is built. It is an independent project, not affiliated with or endorsed by Instructure, the maker of Canvas.</p>
+<p>Easel is a browser extension that shows a student what is due in their Canvas classes and how their grade is built. It is an independent project, not affiliated with or endorsed by Instructure, the maker of Canvas.</p>
 <p>The short version: Easel reads your own Canvas with the login your browser already has, and keeps what it reads on your computer. Nothing leaves it unless you turn on the optional AI features, which run on your own Claude or ChatGPT account. The people who make Easel never receive any of it.</p>
 
 <h2>What Easel reads</h2>
 <p>From the Canvas site you name on its first page, for the classes you are enrolled in as a student:</p>
 <ul>
-  <li>your courses, and your current grade in each;</li>
+  <li>your classes, and your current grade in each;</li>
   <li>assignments, with their instructions, rubrics, due dates, whether you have submitted them, and your scores;</li>
   <li>this term’s announcements, and calendar events;</li>
-  <li>each course’s syllabus page, and files that page links to;</li>
-  <li>each course’s modules and front page: what is listed in them, the pages in them, and the documents that the modules, those pages, the announcements and the assignment instructions link to (lecture slides, study guides, handouts). Recordings, files over 25 MB and files locked in Canvas are not read;</li>
+  <li>each class’s syllabus page, and files that page links to;</li>
+  <li>each class’s modules and front page: what is listed in them, the pages in them, and the documents that the modules, those pages, the announcements and the assignment instructions link to (lecture slides, study guides, handouts). Recordings, files over 25 MB and files locked in Canvas are not read;</li>
   <li>when you open an assignment in Easel: that assignment’s full instructions, the pages and files they link to, and the files you have already submitted for it.</li>
 </ul>
 
 <h2>How it reads</h2>
-<p>With the login your browser already has for Canvas. Easel never sees, asks for or stores your password, and it uses no access token. It only ever reads: it cannot submit work, change a grade, post, or change anything else in Canvas. It reads when you open its dashboard, when you open an assignment in it, when you press Refresh, and when you come back to its tab after Canvas could not be read. A course’s modules and files take longer to read than the rest, so after such a read Easel goes on reading them for as long as its dashboard stays open, and stops when you close it. It does not read Canvas in the background.</p>
+<p>With the login your browser already has for Canvas. Easel never sees, asks for or stores your password, and it uses no access token. It only ever reads: it cannot submit work, change a grade, post, or change anything else in Canvas. It reads when you open its dashboard, when you open an assignment in it, when you press Refresh, and when you come back to its tab after Canvas could not be read. A class’s modules and files take longer to read than the rest, so after such a read Easel goes on reading them for as long as its dashboard stays open, and stops when you close it. Easel reads Canvas only while one of its pages is open, also when that tab is behind others, and never once its pages are closed.</p>
+<p>To find your Canvas on its first page, Easel looks at the addresses of any instructure.com tabs you have open and asks up to three of those sites whether they answer like Canvas. A link you type in is checked the same way. These questions are asked without your login and carry nothing about you.</p>
 
 <h2>Where it is kept</h2>
-<p>In your browser, on your computer, in the storage Chrome gives this extension. There are no accounts, no analytics, no advertising and no tracking. The makers of Easel run no server that receives your data, and receive nothing. Of a course’s files Easel keeps the text it read out of them, not the files themselves.</p>
-<p>One exception, only if you use the AI features with Claude: the small helper program you install for it gives Claude Code a copy of your course data in a folder on your computer, <code>.easel</code> in your home folder, and Claude Code keeps its own record of each conversation, as it does for anything else you ask it. Both stay on your computer.</p>
+<p>In your browser, on your computer, in the storage Chrome gives this extension. There are no accounts, no analytics, no advertising and no tracking. The makers of Easel run no server that receives your data, and receive nothing. Of a class’s syllabus, modules and pages, and of the files they link to, Easel keeps the text it read, not the files themselves. When you open an assignment, the files its instructions link to and the files you submitted for it are kept as they are (up to 30 MB for one assignment), so that you can download them with its prompt.</p>
+<p>One exception, only if you use the AI features with Claude: the small helper program you install for it gives Claude Code a copy of your class data in a folder on your computer, <code>.easel</code> in your home folder, and Claude Code keeps its own record of each conversation, as it does for anything else you ask it. Both stay on your computer.</p>
 
 <h2>What can leave your computer, and when</h2>
 <p>By default, nothing. Easel sends your data to no one.</p>
 <p>Easel has optional AI features: short summaries of announcements and assignments, a grade calculated from the syllabus, and a box for questions about your classes. They are off until you turn them on, and you choose what they run on: <b>Claude</b> or <b>ChatGPT</b>, on your own account with either. If you turn them on, this is what is handed over:</p>
 <ul>
-  <li>the text of an announcement, or of an assignment’s instructions and rubric together with the passages of the course that mention that assignment, when it is summarized;</li>
+  <li>for a summary of an announcement, its title and text, its class and the date it was posted; for a summary of an assignment, its instructions and rubric, the text of the pages its instructions link to, its class, due date, points and Canvas address, and the passages of the class that mention it;</li>
   <li>a syllabus’s text and the names and point values of the gradebook columns (not your scores) when Easel reads how the grade is built;</li>
-  <li>for a question you ask: the question and a copy of your course data, which includes your scores and grades and the text of your courses’ pages and files.</li>
+  <li>for a question you ask: the question and a copy of your class data, which includes your scores and grades and the text of your classes’ pages and files.</li>
 </ul>
 <p><b>With Claude</b>, Easel hands these to Claude Code, a program from Anthropic that you install yourself and sign in to with your own Claude account, on your own computer. Claude Code then sends what it was given to Anthropic, under your own account, the same way it does with anything else you ask it. How Anthropic handles that is described in <a href="https://www.anthropic.com/legal/privacy">Anthropic’s privacy policy</a>. Easel itself sends nothing.</p>
-<p><b>With ChatGPT</b>, you sign in on OpenAI’s own page and allow Easel to use your ChatGPT plan. Easel then sends these from your browser straight to OpenAI, under your own account, and to no one else. How OpenAI handles that is described in <a href="https://openai.com/policies/privacy-policy">OpenAI’s privacy policy</a>. When you sign in, OpenAI tells Easel which account it is (your name and email address) and gives it a sign-in token. Easel keeps both in this browser, to show which account is connected and to stay signed in, and sends them to no one but OpenAI. The token lets Easel ask OpenAI’s models on your plan and nothing else: it does not open your ChatGPT conversations. It is never part of an export of your data. Signing out under AI in Settings, or removing Easel under Settings in ChatGPT, takes the permission back.</p>
-<p>Either way, Easel holds no API key and never sees your password. Turning AI off stops this at once.</p>
+<p><b>With ChatGPT</b>, you sign in on OpenAI’s own page and allow Easel to use your ChatGPT plan. Easel then sends these from your browser straight to OpenAI, under your own account, and to no one else. How OpenAI handles that is described in <a href="https://openai.com/policies/privacy-policy">OpenAI’s privacy policy</a>. When you sign in, OpenAI tells Easel which account it is (your name and email address) and gives it a sign-in token. Easel keeps both in this browser, to show which account is connected and to stay signed in, and sends them to no one but OpenAI. At each sign-in Easel also sends OpenAI a random identifier it made for this installation; it is kept in this browser until you erase what Easel keeps or remove the extension. The token lets Easel ask OpenAI’s models on your plan and nothing else: it does not open your ChatGPT conversations. It is never part of an export of your data. Signing out under AI in Settings, or removing Easel under Settings in ChatGPT, takes the permission back.</p>
+<p>Either way, Easel holds no API key and never sees your password. Turning AI off stops Easel from handing over anything more; an answer that is already being written is finished first.</p>
 
 <h2>What Easel does not do</h2>
 <ul>
@@ -61,10 +62,11 @@
   <li>It does not use your data to determine creditworthiness or for lending.</li>
   <li>It does not load or run code from the network.</li>
 </ul>
+<p>Easel’s use of the information it reads and receives adheres to the Chrome Web Store User Data Policy, including the Limited Use requirements.</p>
 
 <h2>Seeing and removing what is kept</h2>
-<p>The “<a href="settings.html#data">Your data</a>” part of Settings lists what is kept, lets you export all of it as a ZIP file, and has an “Erase everything” button, which also signs Easel out of ChatGPT if you connected it. Removing the extension from Chrome also removes everything it kept in Chrome.</p>
-<p>Neither removes the folder the Claude helper uses. If you used Claude, delete the <code>.easel</code> folder in your home folder to remove that copy too (this also removes the helper); Claude Code’s own records are removed as Claude Code describes.</p>
+<p>The “<a href="settings.html#data">Your data</a>” part of Settings lists what is kept, lets you export all of it as a ZIP file, and has an “Erase everything” button, which also signs Easel out of ChatGPT if you connected it, and, if you used Claude, asks the Claude helper to delete the copy of your class data it keeps for Claude Code. Removing the extension from Chrome also removes everything it kept in Chrome.</p>
+<p>Removing the extension does not remove the folder the Claude helper uses, and if the helper cannot be reached when you erase, Easel says so. Then, if you used Claude, delete the <code>.easel</code> folder in your home folder to remove that copy too (this also removes the helper). Claude Code’s own records are removed as Claude Code describes.</p>
 
 <h2>Changes</h2>
 <p>If this policy changes, the date at the top changes with it, and the new text is published at the same address and inside the extension.</p>

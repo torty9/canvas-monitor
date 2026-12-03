@@ -19,10 +19,9 @@ Store; the package for the store is built from this folder under the listing's n
 4. On the first page, paste the link to your Canvas. Stay signed in to Canvas in the same
    Chrome.
 
-Its tab is titled "Easel (extension-only)" and its address starts with
-`chrome-extension://`.
+Its tab is titled "Easel" and its address starts with `chrome-extension://`.
 
-To take it out again, click "Remove" on its card. Everything it kept goes with it.
+To take it out again, click "Remove" on its card. Everything it kept goes with it, except what Claude's helper keeps in `.easel` in your home folder (see Your data).
 
 ## What works, and what does not yet
 
@@ -133,8 +132,9 @@ student. It also writes the privacy policy as it is published, standing alone.
 - `pages/dashboard.html`, `dashboard.js` and `assignment-panel.js` are the dashboard and
   the assignment sheet; their requests go through `pages/bridge.js`.
 - `../host/` and `../lib/` are the helper for Claude Code, which `../helper/build.js`
-  packs for the setup command. `summaries.js` and `chat-context.js` exist in both places:
-  the ones here run in the browser, the ones there in Node on the student's computer.
+  packs for the setup command. `summaries.js` exists in both places: the one here runs in
+  the browser, the one there in Node on the student's computer. `chat-context.js` here
+  builds the export Ask Easel answers from; the one in `../lib/` only writes it to disk.
 - `pages/settings.html` is drawn by `settings-page.js` (Canvas), `ai-page.js` (AI) and
   `data-page.js` (Your data). `pages/todo.css` is the stylesheet of every page but the
   dashboard, with the dashboard's colours and controls; `syllabus.html` shows one class's

@@ -8,22 +8,45 @@ function splitMarkup(html) {
   return [s.slice(0, cut), s.slice(cut)];
 }
 
+// More markup than this is never read: the text kept of any of it is far shorter.
+const HTML_MAX = 1000000;
+
+// Script and style blocks left out, found with one pass instead of a pattern that searches the
+// rest of the text again from every "<style". A block that is never closed stays, as before.
+function dropScripts(s) {
+  const open = /<(script|style)\b[^<>]*>/gi;
+  const unclosed = new Set();
+  let out = '', at = 0, m;
+  while ((m = open.exec(s))) {
+    const name = m[1].toLowerCase();
+    if (unclosed.has(name)) continue;
+    const close = new RegExp(`</${name}>`, 'gi');
+    close.lastIndex = open.lastIndex;
+    if (!close.exec(s)) { unclosed.add(name); continue; }
+    out += s.slice(at, m.index);
+    at = open.lastIndex = close.lastIndex;
+  }
+  return out + s.slice(at);
+}
+
 function assignmentText(html, base) {
   const decode = (s) => String(s || '').replace(/&#(x[0-9a-f]+|\d+);/gi, (_, n) => {
     const code = n[0].toLowerCase() === 'x' ? parseInt(n.slice(1), 16) : Number(n);
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
   }).replace(/&(amp|quot|apos|nbsp|lt|gt|rsquo|lsquo|rdquo|ldquo);/g,
     (_, n) => ({ amp: '&', quot: '"', apos: "'", nbsp: ' ', lt: '<', gt: '>', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“' })[n]);
-  let [s, tail] = splitMarkup(html);
-  s = s.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
-  // A link's text runs to its "</a>" and never across the start of another link.
-  s = s.replace(/<a\b[^>]*href\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>((?:(?!<a\b)[\s\S])*?)<\/a>/gi, (_, dq, sq, label) => {
+  // Far more markup than any instructions need is cut before the patterns run.
+  let [s, tail] = splitMarkup(String(html || '').slice(0, HTML_MAX));
+  s = dropScripts(s);
+  // A link's text runs to its "</a>" and never across the start of another link. No tag pattern
+  // here reaches past the next "<", so each looks at a stretch once and the time stays linear.
+  s = s.replace(/<a\b[^<>]*?href\s*=\s*(?:"([^"]*)"|'([^']*)')[^<>]*>((?:(?!<a\b)[\s\S])*?)<\/a>/gi, (_, dq, sq, label) => {
     try {
       const url = new URL(decode(dq ?? sq), base);
       return /^https?:$/.test(url.protocol) ? `${label} (${url.href})` : label;
     } catch { return label; }
   });
-  s = s.replace(/<img\b[^>]*>/gi, (tag) => {
+  s = s.replace(/<img\b[^<>]*>/gi, (tag) => {
     const src = /\bsrc\s*=\s*(["'])(.*?)\1/i.exec(tag);
     const alt = /\balt\s*=\s*(["'])(.*?)\1/i.exec(tag);
     try {
@@ -31,15 +54,15 @@ function assignmentText(html, base) {
       return src && /^https?:$/.test(url.protocol) ? `\nImage: ${alt?.[2] || 'See attached image'} (${url.href})\n` : '';
     } catch { return ''; }
   });
-  return decode(s.replace(/<(br|\/p|\/li|\/div|\/tr|\/h\d)\b[^>]*>/gi, '\n')
-    .replace(/<\/(td|th)>/gi, ' | ').replace(/<[^>]+>/g, ' ') + tail)
+  return decode(s.replace(/<(br|\/p|\/li|\/div|\/tr|\/h\d)\b[^<>]*>/gi, '\n')
+    .replace(/<\/(td|th)>/gi, ' | ').replace(/<[^<>]+>/g, ' ') + tail)
     .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
 }
 
 function assignmentLinks(html, base) {
   const links = new Map();
-  const re = /<(a|img|iframe|source|video|audio)\b[^>]*?\b(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>/gi;
-  const [markup] = splitMarkup(html);
+  const re = /<(a|img|iframe|source|video|audio)\b[^<>]*?\b(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)')[^<>]*>/gi;
+  const [markup] = splitMarkup(String(html || '').slice(0, HTML_MAX));
   for (const m of markup.matchAll(re)) {
     try {
       const href = (m[2] ?? m[3]).replace(/&amp;/g, '&');
@@ -103,10 +126,10 @@ async function collectAssignment(base, courseId, assignmentId) {
       if (/^https?:$/.test(url.protocol)) queue.push({ url: url.href, name: 'External assignment tool', depth: 0 });
     } catch { warnings.push('The external assignment tool link could not be read. Open the assignment in Canvas.'); }
   }
-  if (Number.isSafeInteger(a.annotatable_attachment_id)) queue.push({ url: `${base}/files/${a.annotatable_attachment_id}`, name: 'Document to annotate', depth: 0 });
+  if (Number.isSafeInteger(a.annotatable_attachment_id)) queue.push({ url: `${base}/files/${a.annotatable_attachment_id}`, name: 'Document to annotate', depth: 0, named: true });
   // Include the student's own previous work, when Canvas exposes it.
   for (const file of a.submission?.attachments || []) {
-    if (Number.isSafeInteger(file.id)) queue.push({ url: `${base}/files/${file.id}`, name: `Previous submission: ${file.display_name || file.filename}`, depth: 0 });
+    if (Number.isSafeInteger(file.id)) queue.push({ url: `${base}/files/${file.id}`, name: `Previous submission: ${file.display_name || file.filename}`, depth: 0, named: true });
   }
   const resources = [], pages = [], seen = new Set();
   let total = 0, fileCount = 0;
@@ -124,7 +147,10 @@ async function collectAssignment(base, courseId, assignmentId) {
     if (file) {
       if (++fileCount > 20) { resource.error = 'More than 20 linked files; download this one manually.'; continue; }
       try {
-        const meta = await get(`/api/v1/files/${file[1]}`);
+        // A link in the text is asked for through this class, as the course materials reader does, so it
+        // cannot reach another class's files. Files Canvas itself names for this assignment (the student's
+        // own earlier submission among them) are not the class's, and are asked for as they are.
+        const meta = await get(link.named ? `/api/v1/files/${file[1]}` : `/api/v1/courses/${courseId}/files/${file[1]}`);
         resource.name = meta.display_name || meta.filename || link.name;
         resource.id = file[1];
         if (meta.locked_for_user || meta.hidden_for_user) throw new Error('File is locked or unavailable to your account.');
@@ -154,8 +180,9 @@ async function collectAssignment(base, courseId, assignmentId) {
       } catch (e) { resource.error = e.message; }
     } else if (page) {
       if (pages.length >= 12 || link.depth >= 3) { resource.error = 'Linked-page depth or count limit reached. Open manually.'; continue; }
+      if (page[1] !== String(courseId)) { resource.error = 'This page belongs to another class. Open it in Canvas.'; continue; }
       try {
-        const p = await get(`/api/v1/courses/${page[1]}/pages/${page[2]}`);
+        const p = await get(`/api/v1/courses/${courseId}/pages/${page[2]}`);
         if (p.locked_for_user || !p.body) throw new Error('This page is locked or has no readable content.');
         resource.status = 'context';
         resource.name = p.title || link.name;

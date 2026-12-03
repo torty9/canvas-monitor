@@ -21,7 +21,8 @@ after(() => {
 
 const ID = 'abcdefghijklmnopabcdefghijklmnop';
 const OTHER = 'ponmlkjihgfedcbaponmlkjihgfedcba';
-const made = skip ? null : build(path.join(dir, 'pages'));
+// Built with the test switches, which the published script leaves out (test/fix-helper-build.test.js).
+const made = skip ? null : build(path.join(dir, 'pages'), { tests: true });
 const hostsDir = (home) => (process.platform === 'darwin' ? path.join(home, 'Library', 'Application Support', 'Google', 'Chrome', 'NativeMessagingHosts') : path.join(home, '.config', 'google-chrome', 'NativeMessagingHosts'));
 const manifestOf = (home) => JSON.parse(fs.readFileSync(path.join(hostsDir(home), 'com.easel.ai.json'), 'utf8'));
 
@@ -73,7 +74,7 @@ test('the build: the helper and exactly the files it loads, and the line checks 
   assert.deepEqual(helperFiles().filter((f) => !f.startsWith('lib/')), ['host/ai-host.js']);
   assert.deepEqual(execFileSync('tar', ['-tzf', made.archive], { encoding: 'utf8' }).trim().split('\n').sort(), made.files);
   const script = fs.readFileSync(made.connect, 'utf8');
-  assert.ok(script.includes(`HELPER_SHA="\${EASEL_HELPER_SHA:-${made.sha}}"`));
+  assert.ok(script.includes(`HELPER_SHA="${made.sha}"`));
   assert.equal(made.sha, crypto.createHash('sha256').update(fs.readFileSync(made.archive)).digest('hex'));
   // Everything runs inside one function called on the last line, so half a download does nothing.
   assert.match(script, /\nmain "\$@"\n$/);
@@ -99,7 +100,7 @@ test('one line: the helper is installed, the browser is told, and it answers Eas
   assert.ok(!fs.existsSync(path.join(at, '.easel', 'helper', 'node')), 'no second Node when the computer has one');
   assert.ok(!fs.existsSync(path.join(at, '.fake-claude-auth.log')), 'signed in already: no sign-in is started');
   // Started the way the browser starts it, with the bare environment the browser gives it.
-  assert.deepEqual(await askHelper(at, { id: 1, cmd: 'status' }), { id: 1, ok: true, helper: 2, claude: true, signedIn: true, plan: 'max' });
+  assert.deepEqual(await askHelper(at, { id: 1, cmd: 'status' }), { id: 1, ok: true, helper: 3, claude: true, signedIn: true, plan: 'max' });
 
   // Run again for another copy of Easel: both may use it. Nothing is asked twice.
   assert.equal(connect(at, [OTHER]).code, 0);
@@ -140,7 +141,7 @@ test('one line, on a computer with nothing: Node and Claude Code are fetched, an
   assert.equal(fs.readFileSync(path.join(at, '.fake-claude-auth.log'), 'utf8'), 'login\n', 'Claude Code\'s own sign-in, once');
   // The helper runs on the private copy, finds Claude Code where the installer put it, and sees it signed in.
   assert.match(fs.readFileSync(manifestOf(at).path, 'utf8'), new RegExp(`for node in "${path.join(at, '.easel', 'helper', 'node', 'bin', 'node').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`));
-  assert.deepEqual(await askHelper(at, { id: 1, cmd: 'status' }), { id: 1, ok: true, helper: 2, claude: true, signedIn: true, plan: 'max' });
+  assert.deepEqual(await askHelper(at, { id: 1, cmd: 'status' }), { id: 1, ok: true, helper: 3, claude: true, signedIn: true, plan: 'max' });
 
   // Run again: what is there is kept. Nothing is downloaded twice (nodejs.org is unreachable here) and nothing is asked.
   const again = connect(at, [ID], { PATH: '/usr/bin:/bin' });

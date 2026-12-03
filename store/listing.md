@@ -75,16 +75,16 @@ assistant's included, read or click on Web Store pages. Everything below is read
 | Host permission `https://*.instructure.com/*` | Reads the signed-in student's own courses, assignments, grades, announcements, syllabus, and the modules, pages and files of those courses from their school's Canvas, with GET requests only. A wildcard is needed because every school has its own subdomain. |
 | Host permission `https://*.inscloudgate.net/*` | Canvas serves file downloads (a syllabus PDF, an assignment's template, lecture slides in a module) from this domain. |
 | Optional host permission `https://*/*` | Some schools run Canvas on their own domain, for example canvas.school.edu. The student types that address once and the extension asks for access to that one site. A student who chooses to run the optional AI features on their own ChatGPT plan presses "Continue with ChatGPT", and the extension asks for access to OpenAI's sign-in and API (auth.openai.com and api.openai.com), where it sends the course text to be summarized under the student's own account. It never requests access to all sites. |
-| Optional host permission `http://127.0.0.1/*` | Asked for together with the two OpenAI sites, and only when the student presses "Continue with ChatGPT". OpenAI's sign-in for open-source apps finishes by sending the browser to an address on the student's own computer, and accepts no other kind. The extension needs this permission to see that the sign-in tab has arrived there and read the answer from its address. It requests nothing from that address and nothing listens there. |
+| Optional host permission `http://127.0.0.1/*` | Asked for together with the two OpenAI sites, and only when the student presses "Continue with ChatGPT". OpenAI's sign-in for open-source apps finishes by sending the browser to an address on the student's own computer, and accepts no other kind. The extension needs this permission to see that the sign-in tab has arrived there and read the answer from its address. The sign-in tab itself loads that address at the end of the sign-in; the extension fetches nothing from it, and nothing listens there. |
 | `nativeMessaging` | Lets a student who uses Claude Code have it write summaries and answer questions on their own computer, through a small helper program the student installs themselves with one setup command shown under AI in Settings. The extension only ever talks to that one helper (`com.easel.ai`), which accepts this extension alone. Without the helper the permission does nothing, and the extension works fully without it. It is a required permission, not an optional one, so that connecting takes the student one step: asked for later, Chrome needs a second prompt and a restart of the extension before it takes effect. |
 
-The dashboard has one box for all host permissions (1,000 characters). Paste this (988):
+The dashboard has one box for all host permissions (1,000 characters). Paste this (979):
 
 ```
 https://*.instructure.com/*: reads the signed-in student's own courses, assignments, grades, announcements, syllabus, modules, pages and files from their school's Canvas, with GET requests only. A wildcard is needed because every school has its own subdomain.
 https://*.inscloudgate.net/*: Canvas serves file downloads (a syllabus PDF, lecture slides in a module) from this domain.
 Optional https://*/*: some schools run Canvas on their own domain (e.g. canvas.school.edu); the student types it once and the extension asks for that one site. A student who turns on the optional AI with their own ChatGPT plan is asked for auth.openai.com and api.openai.com, to sign in and send course text to OpenAI under their own account. It never requests all sites.
-Optional http://127.0.0.1/*: asked for with the OpenAI sites only. OpenAI's sign-in ends by sending the tab to an address on the student's computer; the extension reads the answer from that tab's address. Nothing is requested from it.
+Optional http://127.0.0.1/*: asked for with the OpenAI sites only. OpenAI's sign-in ends with the tab loading an address on the student's computer; the extension reads the answer from that address and fetches nothing from it.
 ```
 
 **Are you using remote code?** No. Every script is in the package, including pdf.js
@@ -123,16 +123,16 @@ Free. All regions, unless you want to limit it. Visibility as decided above.
 
 ## Notes for the reviewer (the "test instructions" box)
 
-The box (Test instructions, "Additional instructions") takes 500 characters. Paste this (493):
+The box (Test instructions, "Additional instructions") takes 500 characters. Paste this (498):
 
-> Easel needs a Canvas login. A free account at canvas.instructure.com ("Free for Teacher") works: create a course, enrol a student account, then open Easel from the toolbar and enter https://canvas.instructure.com. It only sends GET requests to that Canvas site and to *.inscloudgate.net (Canvas files). The AI features are optional, off by default, and not needed for review: ChatGPT uses OpenAI's own sign-in; Claude uses a helper the user installs, which is why nativeMessaging is requested.
+> Easel needs a Canvas login. A free account at canvas.instructure.com ("Free for Teacher") works: create a course, enrol a student account, open Easel from the toolbar and enter https://canvas.instructure.com. On its first page Easel checks, without a click, up to three open instructure.com tabs for Canvas. It only sends GET requests, to Canvas and *.inscloudgate.net (files). AI is optional, off by default: ChatGPT uses OpenAI's sign-in; Claude uses a helper the user installs (nativeMessaging).
 
 The longer version below explains the same in full, for a reviewer who asks.
 
 > Easel needs a Canvas login to show data. Its dashboard opens once by itself right after
 > installing, and from the toolbar icon after that. Without a Canvas login, the first page
-> is what appears: it asks for the link to a Canvas site and reads nothing until one is
-> given. A free Canvas account at canvas.instructure.com ("Free for Teacher") is enough to
+> is what appears: it asks for the link to a Canvas site and reads no class data until one
+> is given. It does check, without a click, up to three open instructure.com tabs to see whether they are Canvas, so it can offer one by name. A free Canvas account at canvas.instructure.com ("Free for Teacher") is enough to
 > see it work: sign in there, create a course and enrol a student account, then open the
 > extension and enter https://canvas.instructure.com.
 > The extension only issues GET requests to that Canvas site and to

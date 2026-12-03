@@ -2,8 +2,10 @@
 // browser's own storage (easelFetch, see bridge.js and lib/api.js), a sync is a message to
 // the background script, a link to Canvas opens in a tab, and the first page asks for the
 // school's Canvas address.
-// Course colours: mid-tones that hold 3:1 against both the light and the dark card.
-const COLORS = ['#0a72e8', '#e8730c', '#1f9d55', '#a550d8', '#e8365d', '#1a98ad', '#5e5ce6', '#b8860b'];
+// Course colours: mid-tones that hold 3:1 against the page and the card, light and dark.
+const COLORS = ['#0a72e8', '#da6a06', '#1f9d55', '#a550d8', '#e8365d', '#1a98ad', '#5e5ce6', '#b08008'];
+// For a class Canvas no longer lists.
+const GREY = '#858589';
 const HOUR = 3600e3, DAY = 24 * HOUR;
 // Canvas is read when this page is opened and on Refresh, not on a timer: what was read is called old after this long.
 const STALE_MS = 6 * HOUR;
@@ -13,14 +15,20 @@ const store = {
 };
 let data = null;
 let hiddenCourses = new Set(store.get('cm.hiddenCourses', []));
+// Read again before it is changed, and when another tab of Easel changed it: two tabs that each
+// wrote the whole of what they remembered would undo one another.
+const readHidden = () => { hiddenCourses = new Set(store.get('cm.hiddenCourses', [...hiddenCourses])); };
 let showDone = store.get('cm.showDone', true);
 let statFilter = null; // the box you clicked in To do: 'overdue', 'today', 'week' or 'extra'
 let syncError = null;
 let markError = null;
+let loads = 0; // looks at what is kept that this page has begun
+let markErrorAt = 0; // how many had begun when markError was set: a later one that works takes the banner away
 let manualDone = new Set(); // ids you marked done by hand
 let showAllAnnouncements = store.get('cm.allAnnouncements', false);
 let addCourses = []; // classes offered in the "Add item" sheet
-const extensionHere = () => true; // this page is the extension
+let aiSwitchedOn = false; // AI is turned on in Settings, whether or not it can be reached right now
+let aiName = 'Claude'; // what the student chose to run it on
 
 const VIEWS = ['todo', 'classes', 'updates'];
 let view = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : store.get('cm.view', 'todo');
@@ -71,9 +79,7 @@ const ICONS = {
   copy: ['M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z', 'M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2'],
   download: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm7 10 5 5 5-5', 'M12 15V3'],
   refresh: ['M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8', 'M21 3v5h-5', 'M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16', 'M8 16H3v5'],
-  chat: ['M7.9 20A9 9 0 1 0 4 16.1L2 22z'],
   sparkle: ['M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z', 'M20 3v4', 'M22 5h-4'],
-  easel: ['M12 14.2v7', 'M12 2 4.9 22', 'M12 2l7.1 20', 'M2.8 14.2h18.4'],
   lock: ['M7 11V7a5 5 0 0 1 10 0v4', 'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z'],
   megaphone: ['m3 11 18-5v12L3 14v-3z', 'M11.6 16.8a3 3 0 1 1-5.8-1.6'],
 };
@@ -139,12 +145,18 @@ async function post(path, payload) {
     return true;
   } catch (e) {
     markError = e.message;
+    markErrorAt = loads;
     return false;
   } finally {
     render();
   }
 }
-const setMark = (id, done) => post('/api/mark', { id, done });
+async function setMark(id, done) {
+  const ok = await post('/api/mark', { id, done });
+  // The assignment sheet listens for this, wherever the mark was asked from, and draws its own button and status again.
+  document.dispatchEvent(new CustomEvent('easel-marks', { detail: { id, error: ok ? null : `Couldn’t save that: ${markError}` } }));
+  return ok;
+}
 
 // ----- Views -----
 function setView(next, focusTab) {
@@ -160,9 +172,12 @@ function setView(next, focusTab) {
 function syncTabs() {
   const tabs = document.getElementById('tabs');
   tabs.hidden = !data || data.needsSetup;
-  document.getElementById('add').hidden = tabs.hidden;
+  // Add item needs a class to add to.
+  document.getElementById('add').hidden = tabs.hidden || !data.courses.length;
   // Until a Canvas is connected there is nothing to refresh and nothing to set: the bar is only the name.
   const connected = Boolean(data && data.baseUrl);
+  // With nothing else in the bar, a narrow window still has room for the name.
+  document.documentElement.classList.toggle('unconnected', Boolean(data && data.needsSetup));
   for (const id of ['sync', 'refresh', 'settings']) document.getElementById(id).hidden = !connected;
   document.querySelector('.bar .rule').hidden = !connected;
   for (const t of tabs.querySelectorAll('[role=tab]')) {
@@ -180,7 +195,8 @@ function syncCounts(m) {
   // Read out as "To Do, 5 to do" rather than "To Do 5".
   document.getElementById('tab-todo').setAttribute('aria-label', open ? `To Do, ${open} to do` : 'To Do');
   const seen = store.get('cm.updatesSeen', null) || new Date(m.now - 3 * DAY).toISOString();
-  const fresh = view === 'updates' ? 0 : (data.announcements || []).filter((a) => m.classIds.has(a.courseId) && m.shown(a) && a.postedAt && a.postedAt > seen).length;
+  // Only what the tab lists under the filter it is on: opening it marks these as seen, so none may be counted and then left out.
+  const fresh = view === 'updates' ? 0 : annListed(m).filter((a) => a.postedAt && a.postedAt > seen).length;
   const badge = document.getElementById('count-updates');
   badge.textContent = fresh || '';
   badge.classList.toggle('new', fresh > 0);
@@ -201,25 +217,29 @@ function foundNote(i, now) {
     : `No date on this item in Canvas. ${capital(f.where)} gave ${say(f)} as the deadline, which has passed.${others}`;
 }
 
-// Decide where an item belongs right now.
-function bucket(i, now) {
-  const due = i.due ? Date.parse(i.due) : null;
-  const future = due != null && due >= now;
-  if (i.kind === 'event') {
-    if (!future) return null;
-    return i.key ? { list: 'upcoming' } : { hidden: 'Calendar event, not an assignment' };
+// "in 3 hours", or "today" for something that has the whole of today.
+const wholeToday = (i, now) => Boolean(i.allDay && i.due && dayDiff(new Date(i.due), new Date(now)) === 0);
+const dueWords = (i, now) => (wholeToday(i, now) ? 'today' : relative(new Date(i.due), now));
+
+// A class an item still points at after Canvas stopped listing it (the term ended, the class was
+// dropped, another Canvas was connected): the row still draws, so the item can be read and removed.
+const goneClass = (id) => ({ id, code: 'No longer in Canvas', name: 'A class Canvas no longer lists', color: GREY, gone: true });
+
+// One colour per class, worked out from the class numbers alone, so a class keeps its colour when
+// the order changes, when another class could not be read, or while it has nothing to show. Each
+// number has a place of its own among the colours; where two land on the same one, the higher
+// number moves on to the next free colour, so the classes of one term can be told apart.
+function classColors(ids) {
+  const out = new Map();
+  const taken = new Set();
+  for (const id of [...ids].sort((a, b) => a - b)) {
+    const seed = Math.abs(Number(id)) || 0;
+    let n = Math.floor(((seed * 0.6180339887) % 1) * COLORS.length);
+    if (taken.size < COLORS.length) while (taken.has(n)) n = (n + 1) % COLORS.length;
+    taken.add(n);
+    out.set(id, COLORS[n]);
   }
-  if (i.reminderFor) return future ? { hidden: `Date placeholder; the date is shown on “${i.reminderFor}”` } : null;
-  if (i.kind === 'ungraded') {
-    if (future || (due == null && !canvasDone(i) && !i.inPerson && !i.locked)) return { hidden: i.why };
-    return null;
-  }
-  if (future) return { list: 'upcoming' };
-  if (canvasDone(i)) return null;
-  const marked = manualDone.has(i.id);
-  if (due != null) return !i.inPerson && !i.locked ? { list: marked ? 'marked' : 'overdue' } : null;
-  if (i.inPerson) return { hidden: 'Gradebook column with no date and nothing to submit online' };
-  return i.locked ? null : { list: marked ? 'marked' : 'nodate' };
+  return out;
 }
 
 function row(i, course, now, opts = {}) {
@@ -241,22 +261,27 @@ function row(i, course, now, opts = {}) {
   if (i.dueFrom) notes.push(`No date on this item in Canvas. Date taken from “${i.dueFrom}”.`);
   if (i.found) notes.push(foundNote(i, now));
   if (i.unlockAt && Date.parse(i.unlockAt) > now) notes.push(`Opens ${fmtShortTime.format(new Date(i.unlockAt))}`);
+  // Locked with no opening date ahead and no closing date behind: most often a module that asks for something else first.
+  else if (i.locked && !done && !(i.lockAt && Date.parse(i.lockAt) <= now)) notes.push('Locked in Canvas for now. Its module may ask for something else first.');
   if (i.lockAt && due && Date.parse(i.lockAt) - due > HOUR && Date.parse(i.lockAt) > now) {
     notes.push(`Still accepted until ${fmtShortTime.format(new Date(i.lockAt))}`);
   }
 
+  // Spans, not blocks: the row is a button, and a button holds only words.
   let when;
   if (!due && i.found) {
     // A deadline the class stated elsewhere, already behind us: shown, but not as a date of Canvas.
-    when = h('div', { class: 'when' }, h('div', { class: 't' }, fmtShort.format(new Date(i.found.at))), h('div', { class: 'r' }, 'has passed'));
+    when = h('span', { class: 'when' }, h('span', { class: 't' }, fmtShort.format(new Date(i.found.at))), h('span', { class: 'r' }, 'has passed'));
   } else if (!due) {
-    when = h('div', { class: 'when' }, h('div', { class: 'r' }, 'No date'));
+    when = h('span', { class: 'when' }, h('span', { class: 'r' }, 'No date'));
   } else {
     const ms = due - now;
-    const cls = ms < 0 ? 'late' : ms < DAY && !done ? 'soon' : '';
-    when = h('div', { class: 'when' },
-      h('div', { class: 't' }, i.allDay ? (opts.withDate ? fmtShort.format(due) : 'All day') : opts.withDate ? fmtShortTime.format(due) : fmtTime.format(due)),
-      h('div', { class: 'r ' + cls }, relative(due, now)));
+    // Something for the whole of today is not late at any hour of it.
+    const today = wholeToday(i, now);
+    const cls = !today && ms < 0 ? 'late' : ms < DAY && !done ? 'soon' : '';
+    when = h('span', { class: 'when' },
+      h('span', { class: 't' }, i.allDay ? (opts.withDate ? fmtShort.format(due) : 'All day') : opts.withDate ? fmtShortTime.format(due) : fmtTime.format(due)),
+      h('span', { class: 'r ' + cls }, dueWords(i, now)));
   }
 
   const manual = isManual(i);
@@ -277,20 +302,20 @@ function row(i, course, now, opts = {}) {
   const link = h(isEvent ? 'a' : 'button', isEvent
     ? { class: 'link', href: i.url, target: '_blank', rel: 'noopener', title: 'Open in Canvas' }
     : { class: 'link', type: 'button', 'aria-haspopup': 'dialog', onclick: () => openAssignment(i, course) },
-    h('div', { class: 'main' },
-      h('div', { class: 'title' }, i.name,
+    h('span', { class: 'main' },
+      h('span', { class: 'title' }, i.name,
         i.kind === 'extra' && h('span', { class: 'badge ec' }, 'Extra credit'),
         i.inPerson && !opts.reason && h('span', { class: 'badge' }, 'No online submission'),
         isEvent && !opts.reason && h('span', { class: 'badge' }, 'Calendar event'),
         i.custom && h('span', { class: 'badge' }, 'Not in Canvas'),
         done && h('span', { class: 'badge done' }, icon('check'), doneLabel)),
-      h('div', { class: 'meta' }, h('span', { class: 'code' }, course.code), metaBits.length ? ' · ' + metaBits.join(' · ') : ''),
-      notes.map((n) => h('div', { class: 'note' }, n))),
+      h('span', { class: 'meta' }, h('span', { class: 'code' }, course.code), metaBits.length ? ' · ' + metaBits.join(' · ') : ''),
+      notes.map((n) => h('span', { class: 'note' }, n))),
     when,
     icon(isEvent ? 'out' : 'chevron', 'chev'));
   const removeButton = i.custom && h('div', { class: 'side' }, h('button', {
     class: 'btn icon', type: 'button', title: 'Remove this item you added', 'aria-label': `Remove: ${i.name}`,
-    onclick: () => { if (confirm(`Remove “${i.name}” from the dashboard?`)) post('/api/custom', { remove: i.id }); },
+    onclick: () => removeItem(i),
   }, icon('trash')));
   // The row carries the item's id, so the keyboard can be put back on it after its sheet closes.
   return h('div', { class: 'row' + (done ? ' done' : '') + (opts.reason ? ' muted' : ''), 'data-item': i.id }, lead, link, removeButton);
@@ -300,6 +325,8 @@ function row(i, course, now, opts = {}) {
 function banner(kind, text, acts = [], detail) {
   const say = h('div', {}, text);
   if (detail) say.append(h('details', {}, h('summary', {}, 'Details'), ' ', detail));
+  // A button that would lead nowhere is left out.
+  acts = acts.filter(([, go]) => go);
   return h('div', { class: 'banner ' + kind }, icon(kind === 'bad' ? 'alert' : 'info'), say,
     acts.length ? h('div', { class: 'acts' }, acts.map(([label, go]) => (typeof go === 'string'
       ? h('a', { class: 'btn small', href: go, target: '_blank', rel: 'noopener' }, label)
@@ -309,19 +336,28 @@ function banner(kind, text, acts = [], detail) {
 // What is wrong right now. Drawn again only when what the banners say changes, and said aloud once
 // then; the "47 minutes ago" inside them is kept current without a word.
 let bannerKey = '';
+// What the background script keeps as the reason when a read of Canvas ran out of time.
+const SLOW = /^Canvas did not answer in time\./;
 const listed = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 function showBanners(staleMs) {
   const box = document.getElementById('banners');
   const list = []; // [what it is about, kind, words, buttons, detail]
   const since = () => h('span', { class: 'since' });
-  const showing = () => (data.fetchedAt ? [' Showing ', since(), '.'] : []);
+  const showing = () => (data.fetchedAt ? [' Showing what was read ', since(), '.'] : []);
   const again = ['Try again', () => load(true)];
   const stale = data.fetchedAt && Date.now() - Date.parse(data.fetchedAt) > staleMs;
   const answered = /Canvas answered (\d+)/.exec(data.error || '');
-  if (data.signedOut) {
+  // On the first page no Canvas is connected: how the last read of an earlier one went is not news here.
+  const connected = Boolean(data.baseUrl);
+  if (!connected) {
+    // Only what the student just did on this page can have gone wrong.
+  } else if (data.signedOut) {
     list.push(['out', 'bad', [h('b', {}, 'You’re signed out of Canvas.'), ...showing()], [['Sign in to Canvas', data.baseUrl]]]);
   } else if (answered) {
     list.push(['down' + answered[1], 'bad', [h('b', {}, 'Canvas isn’t responding right now.'), ...showing()], [again], `Error ${answered[1]}`]);
+  } else if (SLOW.test(data.error || '')) {
+    // Not the same as signed out: Canvas was asked and took too long over it.
+    list.push(['slow', 'bad', [h('b', {}, 'Canvas didn’t answer in time.'), ...showing()], [again]]);
   } else if (data.error && /signed out|reach Canvas|Failed to fetch/i.test(data.error)) {
     // The school's own sign-in page answered instead of Canvas, or nothing did: Easel cannot tell which.
     list.push(['reach', 'bad', [h('b', {}, 'Couldn’t reach Canvas.'), ' You may be signed out.', ...showing()], [['Open Canvas', data.baseUrl], again]]);
@@ -334,7 +370,7 @@ function showBanners(staleMs) {
   if (syncError) list.push(['sync' + syncError, 'warn', [`Couldn’t refresh: ${syncError}`]]);
   // Parts of Canvas that could not be read this time, as "<class code>: why", "Announcements: why" or "Calendar: why".
   const classes = [], whys = [];
-  for (const w of data.warnings || []) {
+  for (const w of (connected && data.warnings) || []) {
     const [, part, why] = /^([^:]{1,60}):\s*(.*)$/.exec(w) || [null, 'a class', w];
     const status = /Canvas answered (\d+)/.exec(why);
     const detail = status ? `Error ${status[1]}` : why;
@@ -362,12 +398,13 @@ function emptyState(title, text, neutral, action) {
 }
 
 function courseChips(m) {
-  return data.courses.filter((c) => m.active.has(c.id)).map((c) => {
+  return m.classes.filter((c) => m.active.has(c.id)).map((c) => {
     const off = hiddenCourses.has(c.id);
     return h('button', {
       class: 'chip' + (off ? ' off' : ''), type: 'button', title: (off ? 'Show ' : 'Hide ') + c.name, 'aria-pressed': String(!off),
       style: `--c:${m.courseById.get(c.id).color}`,
       onclick: () => {
+        readHidden();
         if (off) hiddenCourses.delete(c.id); else hiddenCourses.add(c.id);
         store.set('cm.hiddenCourses', [...hiddenCourses]);
         render();
@@ -404,19 +441,11 @@ function render() {
 
   manualDone = new Set(data.manualDone || []);
   const now = Date.now();
-  const lists = { overdue: [], upcoming: [], nodate: [], marked: [] };
-  const hidden = [];
+  // Which list an item is on is decided in lib/todo.js.
+  const sorted = todoView(data, { now, manualDone });
+  const lists = { overdue: sorted.overdue, upcoming: sorted.upcoming, nodate: sorted.nodate, marked: sorted.marked };
+  const hidden = sorted.hidden.map((x) => ({ i: x.item, reason: x.reason }));
   const courseById = new Map();
-  const eventItems = (data.events || []).map((e) => ({
-    id: 'e-' + e.id, courseId: e.courseId, name: e.title, url: e.url, kind: 'event', key: e.key,
-    status: 'todo', points: 0, due: e.start, allDay: e.allDay,
-  }));
-  for (const i of [...data.items, ...eventItems]) {
-    const b = bucket(i, now);
-    if (!b) continue;
-    if (b.hidden) hidden.push({ i, reason: b.hidden });
-    else lists[b.list].push(i);
-  }
   // Classes you are actually being graded in right now.
   const classIds = new Set([...lists.overdue, ...lists.upcoming, ...lists.nodate, ...lists.marked]
     .filter((i) => i.kind !== 'event').map((i) => i.courseId));
@@ -431,19 +460,31 @@ function render() {
       Math.abs(Date.parse(i.due) - Date.parse(c.due)) < 36 * HOUR && [...words(i.name)].some((w) => mine.has(w)));
     c.twin = twin ? twin.name : null;
   }
-  // Only courses that have something to show get a colour and a chip.
+  // Only courses that have something to show get a chip.
   const active = new Set([...classIds, ...lists.upcoming.map((i) => i.courseId), ...hidden.map((x) => x.i.courseId), ...flagged.map((a) => a.courseId)]);
-  let n = 0;
-  for (const c of data.courses) {
-    courseById.set(c.id, { ...c, color: active.has(c.id) ? COLORS[n++ % COLORS.length] : '#8e8e93' });
-  }
-  addCourses = data.courses.filter((c) => classIds.has(c.id));
+  const colors = classColors(data.courses.map((c) => c.id));
+  for (const c of data.courses) courseById.set(c.id, { ...c, color: colors.get(c.id) });
+  const classOf = (id) => courseById.get(id) || goneClass(id);
+  // The classes in one order of their own, by code: Canvas's order changes when a class could not be read.
+  const classes = [...data.courses].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }) || a.id - b.id);
+  // Every class can have something Canvas doesn't list, most of all one whose instructor posts nothing there.
+  addCourses = classes;
   const shown = (i) => !hiddenCourses.has(i.courseId);
   const byDue = (a, b) => (a.due || '').localeCompare(b.due || '') || a.name.localeCompare(b.name);
-  const m = { now, staleMs, lists, hidden, courseById, classIds, flagged, active, shown, byDue };
+  const m = { now, staleMs, lists, hidden, courseById, classOf, classes, classIds, flagged, active, shown, byDue };
 
   syncCounts(m);
-  const out = view === 'classes' ? viewClasses(m) : view === 'updates' ? viewUpdates(m) : viewTodo(m);
+  let out;
+  try {
+    out = view === 'classes' ? viewClasses(m) : view === 'updates' ? viewUpdates(m) : viewTodo(m);
+  } catch (err) {
+    // One tab that cannot be drawn must not leave the page on its loading blocks, or take the other tabs with it.
+    console.error(err);
+    out = [h('div', { class: 'empty', style: 'margin-top:28px' }, h('div', { class: 'orb neutral' }, icon('alert')),
+      h('h1', {}, 'Easel couldn’t draw this tab'),
+      'The other tabs still work. Press Refresh. If it stays like this, reload the page.',
+      h('details', { style: 'margin-top:8px' }, h('summary', { class: 'linkish' }, 'Details'), ' ', (err && err.message) || 'No reason given.'))];
+  }
 
   // Keep the keyboard where it was across the periodic re-render, with the caret of a field being typed in.
   const FOCUSABLE = 'button, a[href], input, select, textarea, summary';
@@ -469,7 +510,7 @@ function render() {
 }
 
 function viewTodo(m) {
-  const { now, lists, courseById, classIds, shown, byDue } = m;
+  const { now, lists, courseById, classOf, classIds, shown, byDue } = m;
   const today = new Date(now);
   const overdue = lists.overdue.filter(shown).sort(byDue);
   const upcomingAll = lists.upcoming.filter(shown).sort(byDue);
@@ -489,8 +530,8 @@ function viewTodo(m) {
   const next = todo[0];
   const sub = h('p', { class: 'hero-sub' });
   if (overdue.length) sub.append(h('b', {}, `${overdue.length} overdue. `));
-  if (next) sub.append('Next up: ', h('b', {}, next.name), `, due ${relative(new Date(next.due), now)}.`);
-  else sub.append(overdue.length ? 'Nothing else with a date is left to do.' : quiet ? 'You’re all caught up.' : 'Nothing with a date is left to do.');
+  if (next) sub.append('Next up: ', h('b', {}, next.name), `, due ${dueWords(next, now)}.`);
+  else sub.append(overdue.length ? 'Nothing else with a date is left to do.' : !data.courses.length ? 'Canvas lists no classes for you right now.' : quiet ? 'You’re all caught up.' : 'Nothing with a date is left to do.');
   out.push(h('div', { class: 'hero' },
     h('div', { class: 'hero-text' },
       h('div', { class: 'eyebrow' }, fmtLong.format(today)),
@@ -514,7 +555,7 @@ function viewTodo(m) {
       class: 'stat' + (items.length ? ' ' + (cls || '') : ' zero') + (on ? ' on' : ''), type: 'button',
       'aria-pressed': String(on), disabled: !items.length, title: on ? 'Show everything again' : items.length ? `Show only: ${label.toLowerCase()}` : null,
       onclick: () => { statFilter = on ? null : key; render(); },
-    }, h('div', { class: 'n' }, items.length), h('div', { class: 'l' }, label));
+    }, h('span', { class: 'n' }, items.length), h('span', { class: 'l' }, label));
   };
   if (!quiet) out.push(h('div', { class: 'stats' }, stat('overdue'), stat('today'), stat('week'), stat('extra')));
   const only = pick && new Set(pick.items);
@@ -532,16 +573,20 @@ function viewTodo(m) {
       pick
         ? h('span', { class: 'only' }, `Only showing: ${pick.label.toLowerCase()}`,
           h('button', { class: 'btn small', type: 'button', onclick: () => { statFilter = null; render(); } }, 'Show everything'))
-        : h('label', { class: 'switch' }, doneBox, h('span', { class: 'track' }), `Show completed (${doneCount})`)));
+        : h('label', { class: 'switch' }, doneBox, h('span', { class: 'track' }), `Show done (${doneCount})`)));
   }
 
   if (overdueShown.length) {
     out.push(h('section', {},
       h('h2', { class: 'danger' }, 'Overdue', h('span', { class: 'count' }, 'not submitted, Canvas still accepts it')),
-      h('div', { class: 'list' }, overdueShown.map((i) => row(i, courseById.get(i.courseId), now, { withDate: true })))));
+      h('div', { class: 'list' }, overdueShown.map((i) => row(i, classOf(i.courseId), now, { withDate: true })))));
   }
 
-  if (quiet && !upcomingShown.length) {
+  if (quiet && !upcomingShown.length && !data.courses.length) {
+    // No classes at all is not "all caught up": more often it is the wrong Canvas, the wrong account, or the weeks between terms.
+    out.push(h('section', {}, emptyState('No classes in Canvas', 'Canvas lists no current classes for this login. Between terms that is normal. If this is the wrong Canvas or the wrong account, change it in Settings.', true,
+      h('a', { class: 'btn tint', href: 'settings.html#canvas' }, 'Open Settings'))));
+  } else if (quiet && !upcomingShown.length) {
     out.push(h('section', {}, emptyState('Nothing due', `${data.fetchedAt ? `Updated ${ago(data.fetchedAt, true)}. ` : ''}${NEW_WORK_NOTE}`, false,
       h('button', { class: 'btn tint', type: 'button', 'aria-haspopup': 'dialog', onclick: () => openAdd() }, icon('plus'), 'Add item'))));
   } else {
@@ -565,7 +610,7 @@ function viewTodo(m) {
         up.append(
           h('h3', {}, tag ? [h('span', { class: 'tag' }, tag), h('span', { class: 'sub' }, fmtDay.format(new Date(d)))]
             : [fmtDay.format(new Date(d)), h('span', { class: 'sub' }, `in ${plural(diff, 'day')}`)]),
-          h('div', { class: 'list' }, list.map((i) => row(i, courseById.get(i.courseId), now))));
+          h('div', { class: 'list' }, list.map((i) => row(i, classOf(i.courseId), now))));
       }
     }
     // A box with nothing dated in it (overdue, or extra credit without dates) has no Upcoming part.
@@ -576,14 +621,14 @@ function viewTodo(m) {
     out.push(h('section', {},
       h('h2', {}, 'No due date', h('span', { class: 'count' }, `${nodateShown.length} not submitted`)),
       h('p', { class: 'hint' }, 'Canvas has no date for these. Check the syllabus.'),
-      h('div', { class: 'list' }, nodateShown.map((i) => row(i, courseById.get(i.courseId), now)))));
+      h('div', { class: 'list' }, nodateShown.map((i) => row(i, classOf(i.courseId), now)))));
   }
 
   if (marked.length && !pick) {
     out.push(h('section', {},
       h('h2', {}, 'Marked done', h('span', { class: 'count' }, String(marked.length))),
       h('p', { class: 'hint' }, 'Done according to you, not yet according to Canvas.'),
-      h('div', { class: 'list' }, marked.map((i) => row(i, courseById.get(i.courseId), now, { withDate: true })))));
+      h('div', { class: 'list' }, marked.map((i) => row(i, classOf(i.courseId), now, { withDate: true })))));
   }
 
   // Graded categories with nothing posted: the usual sign of an exam that lives only in the syllabus.
@@ -602,7 +647,7 @@ function viewTodo(m) {
       h('div', { class: 'list' }, gaps.map(({ c, g }) => h('div', { class: 'plain' },
         h('span', { class: 'lead' }, h('span', { class: 'cdot', style: `--c:${courseById.get(c.id).color}` })),
         h('div', { class: 'main' }, h('div', { class: 'title' }, g.name), h('div', { class: 'meta' }, h('span', { class: 'code' }, c.code), ` · ${g.weight}% of grade`)),
-        h('a', { class: 'btn small', href: `${c.url}/assignments/syllabus`, target: '_blank', rel: 'noopener' }, 'Syllabus'),
+        h('a', { class: 'btn small', href: `${c.url}/assignments/syllabus`, target: '_blank', rel: 'noopener' }, 'Syllabus in Canvas'),
         h('button', { class: 'btn small tint', type: 'button', 'aria-haspopup': 'dialog', 'aria-label': `Add item: ${c.code} ${g.name}`, onclick: () => openAdd({ courseId: c.id, name: g.name }) }, 'Add item'))))));
   }
 
@@ -610,7 +655,7 @@ function viewTodo(m) {
   if (hid.length && !pick) {
     const det = h('details', { class: 'more', ontoggle: (e) => store.set('cm.hiddenOpen', e.target.open) },
       h('summary', {}, icon('chevron', 'chev'), `Not shown above (${hid.length})`),
-      h('div', { class: 'list' }, hid.map((x) => row(x.i, courseById.get(x.i.courseId), now, { reason: x.reason, withDate: true }))));
+      h('div', { class: 'list' }, hid.map((x) => row(x.i, classOf(x.i.courseId), now, { reason: x.reason, withDate: true }))));
     det.open = store.get('cm.hiddenOpen', false);
     out.push(det);
   }
@@ -619,10 +664,12 @@ function viewTodo(m) {
   return out;
 }
 
-// The foot of the page: the name, and the ways to the tour and the settings. No instructions.
+// The foot of every tab: the name, and the ways to the tour and the settings. No instructions.
+// A narrow window has no room in the bar for when Canvas was last read, or for the gear: both are here.
 function pageFooter() {
   const dot = () => h('span', { 'aria-hidden': 'true' }, '·');
   return h('footer', {}, h('div', { class: 'tagline' }, `Easel. ${SLOGAN}`),
+    h('div', { class: 'read' }, document.getElementById('syncText').textContent),
     h('div', { class: 'nav' }, h('button', { class: 'linkish', type: 'button', onclick: () => startTour() }, 'Take the tour'), dot(), FOOTER_LINKS(dot)));
 }
 
@@ -631,6 +678,7 @@ function pageFooter() {
 const calcTried = new Set(); // class ids already asked for since this page loaded
 const calcErrors = new Map(); // class id -> why it could not be read
 const calcReading = new Set(); // class ids being read right now, two at a time
+const calcWas = new Map(); // class id -> the state its calculation was in when the Classes tab last drew it
 const calcOf = (c) => c.calculated || { state: 'no-syllabus' };
 const calcWaiting = (c) => calcReading.has(c.id) || (['none', 'stale'].includes(calcOf(c).state) && Boolean(data.chatReady) && !calcTried.has(c.id));
 async function wantCalculated(classes) {
@@ -649,7 +697,7 @@ async function wantCalculated(classes) {
         if (now && body.calculated) now.calculated = body.calculated;
         if (body.error) calcErrors.set(c.id, body.error);
       } catch (err) {
-        calcErrors.set(c.id, err instanceof TypeError ? 'Could not reach Easel.' : err.message);
+        calcErrors.set(c.id, err instanceof TypeError ? 'Couldn’t reach Easel.' : err.message);
       } finally {
         calcReading.delete(c.id);
         if (view === 'classes') render(); // shows it and starts the next class
@@ -658,8 +706,11 @@ async function wantCalculated(classes) {
   }
 }
 
-const pct = (n) => `${Math.round(n * 10) / 10}%`;
-const amount = (n) => Number(Number(n).toFixed(2)).toLocaleString();
+// A number too large to be one is shown as no number, not as "∞".
+const pct = (n) => (Number.isFinite(n) ? `${Math.round(n * 10) / 10}%` : '–');
+const amount = (n) => (Number.isFinite(Number(n)) ? Number(Number(n).toFixed(2)).toLocaleString() : '–');
+// AI is turned on, but what it runs on does not answer: that is not "off", and turning it on would not help.
+const aiUnreachable = () => aiSwitchedOn && !(data && data.chatReady);
 
 // The two grades side by side, each labelled with where it comes from, and what to make of a difference.
 function gradeBlock(c) {
@@ -691,10 +742,13 @@ function gradeBlock(c) {
   } else if (mine) {
     verdict = null;
   } else {
-    const why = error ? `Could not calculate a grade: ${error}`
+    // One sentence about the syllabus, and one that agrees with what the card offers below it.
+    const some = Boolean(c.syllabus && c.syllabus.chars > 0);
+    const why = error ? `Couldn’t calculate a grade: ${error}`
       : calc.state === 'ready' ? 'No calculated grade yet: nothing is graded in the categories the syllabus lists.'
       : calc.state === 'no-breakdown' ? 'No calculated grade: the syllabus does not say how the grade is built.'
-      : calc.state === 'no-syllabus' ? 'No calculated grade: Canvas has no syllabus text for this class.'
+      : calc.state === 'no-syllabus' ? (some ? 'No calculated grade: the syllabus in Canvas is too short to tell how the grade is built.' : 'No calculated grade: Canvas has no syllabus text for this class.')
+      : aiUnreachable() ? ['Easel can’t reach your AI right now, so this grade is not calculated. ', aiLink('Check AI in Settings')]
       : !data.chatReady ? ['Easel can work out this grade from the syllabus when AI is on. ', aiLink('Turn on AI')]
       : 'No calculated grade.';
     verdict = h('div', { class: 'verdict' }, icon('info'), h('span', {}, why, error ? ' ' : null,
@@ -719,20 +773,27 @@ function gradeBlock(c) {
         if (k.note) detail.push(k.note);
         return h('li', {},
           h('span', {}, k.name, k.extra ? h('span', { class: 'badge ec' }, 'Extra credit') : null),
-          h('span', { class: 'w' }, k.weight ? unit(k.weight) : ''),
-          h('span', { class: 'r' + (off ? ' off' : '') }, text),
+          h('span', { class: 'w' }, k.weight ? [h('span', { class: 'sr' }, 'weight '), unit(k.weight)] : ''),
+          h('span', { class: 'r' + (off ? ' off' : '') }, h('span', { class: 'sr' }, 'score '), text),
           detail.length ? h('span', { class: 'd' }, detail.join(' · ')) : null);
       })),
       (calc.notes || []).length ? h('div', {}, 'Also in the syllabus, and not part of this number:') : null,
       (calc.notes || []).length ? h('ul', { class: 'keylines', style: 'color:inherit' }, calc.notes.map((n) => h('li', {}, n))) : null,
       h('div', { class: 'fine' }, 'AI read the breakdown from the syllabus and matched it to your gradebook. The arithmetic is Easel’s. Check it against the syllabus before relying on it.',
-        calc.state === 'stale' ? ' The syllabus or gradebook has changed since; it is being read again.' : '')];
+        calc.state !== 'stale' ? '' : calcWaiting(c) ? ' The syllabus or gradebook has changed since; it is being read again.' : ' The syllabus or gradebook has changed since, so this may be out of date.')];
   }
   return { tiles: h('div', { class: 'grades' }, canvas, mine), verdict, working };
 }
 
 // ----- What it takes: the scores needed on what is still ungraded to finish at a chosen grade. -----
-const targets = new Map(Object.entries(store.get('cm.targets', {}))); // class id -> the percentage you are aiming for
+const targets = new Map(); // class id -> the percentage you are aiming for
+// Read again before one is changed and when another tab of Easel changed one, like the hidden classes.
+function readTargets() {
+  const kept = store.get('cm.targets', Object.fromEntries(targets)) || {};
+  targets.clear();
+  for (const [k, v] of Object.entries(kept)) targets.set(k, v);
+}
+readTargets();
 // curve[n] is the final grade if everything left comes in at n percent.
 function needFor(curve, target) {
   if (curve[0] >= target) return { secured: true };
@@ -744,6 +805,7 @@ function needFor(curve, target) {
 // Which class has its list of grades open, and a target being typed: kept here so both survive the page drawing itself again.
 let pickOpen = null;
 const otherDraft = new Map();
+const otherWrong = new Map(); // class id -> why what was typed cannot be a target
 function needBlock(c, course) {
   const calc = calcOf(c);
   const ahead = calc.outlook;
@@ -772,32 +834,48 @@ function needBlock(c, course) {
   const open = pickOpen === id;
   const toPick = () => { const b = document.querySelector(`.pick[data-class="${id}"]`); if (b) b.focus(); };
   const choose = (value) => {
+    readTargets();
     if (value == null) targets.delete(id); else targets.set(id, value);
     store.set('cm.targets', Object.fromEntries(targets));
     otherDraft.delete(id);
+    otherWrong.delete(id);
     pickOpen = null;
     render();
     toPick();
   };
   // The grade aimed for sits in the sentence as a button; pressing it opens the grades to pick from.
-  const pick = h('button', { class: 'pick', type: 'button', 'data-class': id, 'aria-expanded': String(open), 'aria-controls': 'targets-' + id,
+  const pick = h('button', { class: 'pick', type: 'button', 'data-class': id, 'aria-expanded': String(open), 'aria-controls': open ? 'targets-' + id : null,
     'aria-label': `Grade to aim for in ${c.code}: ${label}`, onclick: () => { pickOpen = open ? null : id; render(); toPick(); } }, label, icon('chevron'));
   // Any other percentage. What is typed is kept while the page redraws, and taken when the field is left or Return is pressed.
+  // What cannot be a target is said under the field, and stays in the field to be put right.
+  const wrong = h('div', { class: 'form-error', id: 'targets-wrong-' + id, role: 'alert', hidden: !otherWrong.has(id), style: 'margin:2px 10px 4px' }, otherWrong.get(id) || '');
+  const take = (field) => {
+    if (!field.isConnected || !otherDraft.has(id)) return;
+    const text = otherDraft.get(id).trim().replace(/\s*%$/, '');
+    if (text === '') { otherDraft.delete(id); otherWrong.delete(id); wrong.hidden = true; if (!picked) choose(null); return; }
+    const v = /^\d{1,3}(?:[.,]\d{1,2})?$/.test(text) ? Number(text.replace(',', '.')) : NaN;
+    if (v > 0 && v <= 110) return choose(v);
+    otherWrong.set(id, 'Type a percentage from 1 to 110, like 85.');
+    wrong.textContent = otherWrong.get(id);
+    wrong.hidden = false;
+    field.setAttribute('aria-invalid', 'true');
+  };
   const other = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: 'e.g. 85', 'aria-label': `Another target for ${c.code}, in percent`,
+    'aria-invalid': otherWrong.has(id) ? 'true' : null, 'aria-describedby': 'targets-wrong-' + id,
     oninput: (e) => otherDraft.set(id, e.target.value),
-    onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
-    onblur: (e) => {
-      if (!e.target.isConnected || !otherDraft.has(id)) return;
-      const text = otherDraft.get(id).trim().replace(',', '.').replace('%', '');
-      const v = Number(text);
-      if (text === '') { otherDraft.delete(id); if (!picked) choose(null); } else if (v > 0 && v <= 110) choose(v);
-    } });
+    onkeydown: (e) => { if (e.key === 'Enter') take(e.target); },
+    onblur: (e) => take(e.target) });
   other.value = otherDraft.has(id) ? otherDraft.get(id) : picked ? '' : String(aim);
-  const menu = open ? h('ul', { class: 'targets', id: 'targets-' + id, onkeydown: (e) => { if (e.key === 'Escape') { pickOpen = null; otherDraft.delete(id); render(); toPick(); } } },
+  const shut = (e) => {
+    if (e.key !== 'Escape' || pickOpen !== id) return;
+    e.stopPropagation(); // the list closes, not whatever else Escape would close
+    pickOpen = null; otherDraft.delete(id); otherWrong.delete(id); render(); toPick();
+  };
+  const menu = open ? h('ul', { class: 'targets', id: 'targets-' + id },
     rows.map((r) => h('li', {}, h('button', { class: 'target' + (r.out ? ' out' : ''), type: 'button', 'aria-pressed': String(r.percent === aim), onclick: () => choose(r.percent) },
       h('span', { class: 'l' }, r.label), h('span', { class: 'c' }, r.plain ? '' : pct(r.percent)),
       r.secured ? h('span', { class: 'r ok' }, 'already secured') : r.out ? h('span', { class: 'r off' }, 'out of reach') : h('span', { class: 'r' }, `${amount(r.need)}% average`)))),
-    h('li', {}, h('label', { class: 'other' }, 'Other', other, '%'))) : null;
+    h('li', {}, h('label', { class: 'other' }, 'Other', other, '%'), wrong)) : null;
 
   const itemOf = new Map(data.items.map((i) => [String(i.id), i]));
   const left = ahead.remaining.map((r) => ({ ...r, item: itemOf.get(String(r.id)) }))
@@ -805,7 +883,8 @@ function needBlock(c, course) {
   const points = (p) => result.need != null ? `${amount(Math.ceil(p * result.need) / 100)} of ${amount(p)}` : result.secured ? 'any score' : `over ${amount(p)}`;
   const count = left.length + ahead.unposted.length;
   const now = Date.now();
-  const node = h('div', { class: 'need' },
+  // Escape closes the list from the button that opened it as well as from inside it.
+  const node = h('div', { class: 'need', onkeydown: shut },
     h('p', { class: 'answer' },
       result.secured ? ['For ', pick, ' you’re already there. Zeros on everything left would still leave you at ', h('b', {}, pct(curve[0])), '.']
         : result.out ? [pick, ' is out of reach. Full marks on everything left gets you to ', h('b', {}, pct(curve[100])), '.']
@@ -820,21 +899,27 @@ function needBlock(c, course) {
         left.slice(0, 40).map((r) => {
           const i = r.item;
           const when = !i ? null : i.status === 'submitted' ? 'handed in, not graded yet' : i.due ? `due ${fmtShortTime.format(new Date(i.due))}${Date.parse(i.due) < now ? ' · past due' : ''}` : 'no date';
-          const cells = [h('span', {}, r.name), h('span', { class: 'r' }, points(r.points)), h('span', { class: 'd' }, [r.category, when].filter(Boolean).join(' · '))];
+          const cells = [h('span', {}, r.name), h('span', { class: 'r' }, h('span', { class: 'sr' }, 'needed: '), points(r.points)), h('span', { class: 'd' }, [r.category, when].filter(Boolean).join(' · '))];
           return h('li', { 'data-item': i ? i.id : null }, i ? h('button', { class: 'row-btn', type: 'button', 'aria-haspopup': 'dialog', onclick: () => openAssignment(i, course) }, cells) : cells);
         }),
-        ahead.unposted.map((k) => h('li', {}, h('span', {}, k.name), h('span', { class: 'r' }, result.need != null ? `${amount(result.need)}%` : result.secured ? 'any score' : 'over 100%'),
+        ahead.unposted.map((k) => h('li', {}, h('span', {}, k.name), h('span', { class: 'r' }, h('span', { class: 'sr' }, 'needed: '), result.need != null ? `${amount(result.need)}%` : result.secured ? 'any score' : 'over 100%'),
           h('span', { class: 'd' }, `${calc.basis === 'points' ? `${amount(k.weight)} pts` : `${amount(k.weight)}%`} of the grade · not in Canvas yet`))))) : null);
   return { node, fine: `Assumes the same score on everything left and no extra credit. Range: ${pct(curve[0])} to ${pct(curve[100])}.` };
 }
 
 function viewClasses(m) {
-  const classes = data.courses.filter((c) => m.classIds.has(c.id));
+  const classes = m.classes.filter((c) => m.classIds.has(c.id));
   const out = [h('h1', { class: 'page-title' }, 'Classes'),
     h('p', { class: 'page-sub' }, 'The grade Canvas reports, next to the grade Easel calculates from your scores and the syllabus’s own breakdown.')];
   if (!classes.length) {
-    out.push(emptyState('No classes yet', 'Classes appear here once Canvas lists something graded in them.', true));
+    out.push(emptyState('No classes yet', 'Classes appear here once Canvas lists something graded in them.', true), pageFooter());
     return out;
+  }
+  // A calculation that was current and is not any more (a new gradebook column, a changed syllabus) is asked for again.
+  for (const c of classes) {
+    const state = calcOf(c).state;
+    if (state === 'stale' && calcWas.has(c.id) && calcWas.get(c.id) !== 'stale') { calcTried.delete(c.id); calcErrors.delete(c.id); }
+    calcWas.set(c.id, state);
   }
   out.push(h('div', { class: 'cards' }, classes.map((c) => {
     const course = m.courseById.get(c.id);
@@ -866,9 +951,11 @@ function viewClasses(m) {
       classNotes(c),
       h('div', { class: 'links' },
         h('a', { class: 'btn small', href: `${c.url}/grades`, target: '_blank', rel: 'noopener' }, 'Grades in Canvas'),
-        sy ? syllabusLink(c, 'Syllabus', 'btn small') : h('a', { class: 'btn small', href: `${c.url}/assignments/syllabus`, target: '_blank', rel: 'noopener' }, 'Syllabus')));
+        // Easel's saved copy when it has any text; otherwise the page in Canvas, named as that.
+        sy && sy.chars > 0 ? syllabusLink(c, 'Syllabus', 'btn small') : h('a', { class: 'btn small', href: `${c.url}/assignments/syllabus`, target: '_blank', rel: 'noopener' }, 'Syllabus in Canvas')));
   })));
   wantCalculated(classes);
+  out.push(pageFooter());
   return out;
 }
 
@@ -886,24 +973,33 @@ function whatChanged(a, m) {
   return null;
 }
 
+// The announcements the Updates tab lists under the filter it is on: the ones that mention a date, or all of them.
+const ANN_FIRST = 60; // of "All", until the rest is asked for
+let annEvery = false;
+function annListed(m) {
+  const list = (showAllAnnouncements ? data.announcements || [] : m.flagged).filter(m.shown);
+  return list.slice(0, showAllAnnouncements ? (annEvery ? list.length : ANN_FIRST) : 12);
+}
+
 function viewUpdates(m) {
-  const { courseById, shown } = m;
+  const { classOf, shown } = m;
   const out = [h('h1', { class: 'page-title' }, 'Updates'),
     h('p', { class: 'page-sub' }, 'Instructors often announce deadlines that never make it into the assignment list. Click one to read the full announcement in Canvas.'),
     h('div', { class: 'filters' }, courseChips(m))];
 
-  const anns = (showAllAnnouncements ? data.announcements || [] : m.flagged).filter(shown).slice(0, showAllAnnouncements ? 60 : 12);
+  const anns = annListed(m);
   const annTotal = (data.announcements || []).filter(shown).length;
-  const pick = (all) => () => { showAllAnnouncements = all; store.set('cm.allAnnouncements', all); render(); };
+  const pick = (all) => () => { showAllAnnouncements = all; annEvery = false; store.set('cm.allAnnouncements', all); render(); };
   const toggle = h('div', { class: 'seg end', role: 'group', 'aria-label': 'Which announcements to show', style: `--n:2;--i:${showAllAnnouncements ? 1 : 0}` },
     h('span', { class: 'seg-thumb', 'aria-hidden': 'true' }),
     h('button', { type: 'button', 'aria-pressed': String(!showAllAnnouncements), onclick: pick(false) }, 'With dates'),
     h('button', { type: 'button', 'aria-pressed': String(showAllAnnouncements), onclick: pick(true) }, `All ${annTotal}`));
   out.push(h('section', {},
-    h('h2', {}, 'Announcements', h('span', { class: 'count' }, showAllAnnouncements ? 'last 3 weeks, every class' : 'that mention a date'), annTotal ? toggle : null),
+    // The switch sits beside the heading, not in it: a heading is read out with everything inside it.
+    h('div', { class: 'head' }, h('h2', {}, 'Announcements', h('span', { class: 'count' }, showAllAnnouncements ? 'last 3 weeks, every class' : 'that mention a date')), annTotal ? toggle : null),
     anns.length
       ? h('div', { class: 'list' }, anns.map((a) => {
-          const course = courseById.get(a.courseId);
+          const course = classOf(a.courseId);
           const summary = annSummaryOf(a);
           let body;
           if (summary) body = h('div', { class: 'note ai' }, icon('sparkle'), h('span', {}, summary));
@@ -923,6 +1019,8 @@ function viewUpdates(m) {
               icon('out', 'chev')));
         }))
       : emptyState('Nothing to flag', annTotal ? 'No recent announcement mentions a date.' : 'No announcements in the last 3 weeks.', true),
+    showAllAnnouncements && anns.length < annTotal ? h('p', { class: 'hint' }, `Showing the newest ${anns.length} of ${annTotal}. `,
+      h('button', { class: 'linkish', type: 'button', onclick: () => { annEvery = true; render(); } }, `Show all ${annTotal}`)) : null,
     anns.some(annSummaryOf) ? h('div', { class: 'ai-note' }, icon('sparkle'), 'Summaries are written by AI from the announcement text. Click one to read it in full.') : null));
   wantAnnSummaries(anns);
 
@@ -939,6 +1037,7 @@ function viewUpdates(m) {
         h('div', { class: 'list' }, log.map((a) => h('div', { class: 'logrow' },
           h('span', { class: 'at' }, fmtShortTime.format(new Date(a.at))), h('span', {}, a.message)))))));
   }
+  out.push(pageFooter());
   return out;
 }
 
@@ -972,31 +1071,14 @@ async function wantAnnSummaries(list) {
 function classNotes(c) {
   const sy = c.syllabus, mat = c.materials;
   const lines = [];
-  if (sy && sy.chars < 400) lines.push(h('div', { class: 'warn' }, 'Canvas has almost no syllabus text for this class. It may be handed out somewhere else.'));
+  // Short, not missing: said in a way that holds whether or not the short text says how the grade is built,
+  // and not at all once a grade has been worked out from it. No text at all is told once, where the grade would be.
+  if (sy && sy.chars > 0 && sy.chars < 400) {
+    if (calcOf(c).percent == null) lines.push(h('div', { class: 'warn' }, 'The syllabus in Canvas is short. If it does not say how the grade is built, the full one may be handed out somewhere else.'));
+  } else if (sy && !sy.chars && calcOf(c).state !== 'no-syllabus') lines.push(h('div', { class: 'warn' }, 'Canvas has no syllabus text for this class. It may be handed out somewhere else.'));
   for (const p of (sy && sy.problems) || []) lines.push(h('div', { class: 'warn' }, `Couldn’t read ${p}`));
   if (mat && mat.pending) lines.push(h('div', {}, `Still reading ${plural(mat.pending, 'file')} from this class’s modules.`));
   return lines.length ? h('div', { class: 'syl' }, lines) : null;
-}
-
-// A sheet with a title, a close button, a body and, if wanted, a foot that stays in view. The title
-// takes the keyboard when it opens, and what had it gets it back on close.
-function openSheet({ title, meta, body, foot, narrow }) {
-  const from = document.activeElement;
-  const id = 'sheet-' + Math.random().toString(36).slice(2, 8);
-  const heading = h('h2', { id, tabindex: '-1' }, title);
-  const dialog = h('dialog', { class: 'sheet' + (narrow ? ' narrow' : ''), 'aria-labelledby': id },
-    h('div', { class: 'sheet-head' },
-      h('div', { class: 'spacer' }, meta ? h('div', { class: 'meta' }, meta) : null, heading),
-      h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Close', title: 'Close', onclick: () => dialog.close() }, icon('x'))),
-    h('div', { class: 'sheet-body' }, body),
-    foot ? h('div', { class: 'sheet-foot' }, foot) : null);
-  dialog.addEventListener('close', () => { dialog.remove(); if (from && from.isConnected) from.focus(); }, { once: true });
-  // A click on the dimmed area around the sheet closes it.
-  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
-  document.body.append(dialog);
-  dialog.showModal();
-  heading.focus();
-  return dialog;
 }
 
 // The copy of a syllabus that Easel saved has a page of its own.
@@ -1074,6 +1156,22 @@ function openAdd(prefill = {}) {
 // instructure.com, and the site is asked whether it answers like Canvas, before it is kept.
 let setupBusy = false;
 const CANVAS_EXAMPLE = 'https://school.instructure.com';
+// Chrome's permission for a site that turned out not to be Canvas is given back: Easel has nothing
+// to read there. Not for a site the manifest grants to every install (that cannot be given back).
+// A failure changes nothing.
+async function giveBack(origin) {
+  const host = new URL(origin).host;
+  const always = ((chrome.runtime.getManifest && chrome.runtime.getManifest().host_permissions) || []).some((pattern) => {
+    const m = /^https:\/\/(\*\.)?([^/]+)\//.exec(pattern);
+    return Boolean(m) && (host === m[2] || (Boolean(m[1]) && host.endsWith('.' + m[2])));
+  });
+  if (always) return;
+  try {
+    await chrome.permissions.remove({ origins: [origin + '/*'] });
+  } catch {
+    // Kept: Chrome still lists it under the extension's site access.
+  }
+}
 async function connectCanvas(input, say) {
   // A link that starts with http:// is read as https://, the only way Chrome lets Easel read Canvas.
   const typed = String(input || '').trim().replace(/^http:\/\//i, 'https://');
@@ -1084,7 +1182,7 @@ async function connectCanvas(input, say) {
   if (!canvas) return say(`That doesn’t look like a link. Paste the link to your Canvas, like ${CANVAS_EXAMPLE}.`);
   const origins = [canvas + '/*'];
   const host = new URL(canvas).host;
-  const unreachable = `Couldn’t reach ${host}. Check the address and your internet connection, then try again.`;
+  const unreachable = `Couldn’t reach ${host}. Check the link and your internet connection, then try again.`;
   let allowed = await chrome.permissions.contains({ origins }).catch(() => false);
   if (!allowed) {
     say(`Checking ${host}…`, true);
@@ -1096,7 +1194,11 @@ async function connectCanvas(input, say) {
   say(`Checking ${host}…`, true);
   const isCanvas = await looksLikeCanvas(canvas);
   if (isCanvas === null) return say(unreachable);
-  if (!isCanvas) return say(`${host} isn’t Canvas. If it’s your school’s sign-in page, sign in first, then copy the link from the page that lists your classes.`);
+  if (isCanvas === 'down') return say(`${host} isn’t responding right now. Try again in a few minutes.`);
+  if (!isCanvas) {
+    await giveBack(canvas);
+    return say(`${host} isn’t Canvas. If it’s your school’s sign-in page, sign in first, then copy the link from the page that lists your classes.`);
+  }
   const res = await easelFetch('/api/canvas', { method: 'POST', body: JSON.stringify({ canvas }) });
   if (!res.ok) return say((await res.json()).error || 'Easel couldn’t keep that link.');
   data = await res.json();
@@ -1110,16 +1212,34 @@ function toast(text, actionLabel, action) {
   const old = document.querySelector('.toast');
   if (old) old.remove();
   clearTimeout(toastTimer);
-  const el = h('div', { class: 'toast', role: 'status', 'aria-live': 'polite' }, h('span', {}, text),
+  const el = h('div', { class: 'toast' }, h('span', {}, text),
     actionLabel ? h('button', { type: 'button', onclick: () => { el.remove(); action(); } }, actionLabel) : null);
   // Inside the sheet when one is open: anything behind a sheet cannot be reached.
   (document.querySelector('dialog[open]') || document.body).append(el);
   toastTimer = setTimeout(() => el.remove(), 6000);
+  // Read out from the page's one status line: a status that arrives already filled is often not read at all.
+  announce(actionLabel ? `${text}. ${actionLabel} is available.` : text);
 }
 async function markDone(i, done) {
   const ok = await setMark(i.id, done);
   if (ok) toast(done ? `Marked done: ${i.name}` : `Back on your list: ${i.name}`, done ? 'Undo' : null, () => markDone(i, false));
   return ok;
+}
+
+// ----- Removing an item you added, with the same way back -----
+// The item is taken off file at once, so it is gone whatever happens to this page next. Undo adds
+// it again as it was, done mark and all. An item whose class Canvas no longer lists could not be
+// added again, so for that one no Undo is offered.
+async function removeItem(i) {
+  const marked = manualDone.has(i.id);
+  if (!(await post('/api/custom', { remove: i.id }))) return;
+  const back = data.courses.some((c) => c.id === i.courseId);
+  toast(`Removed: ${i.name}`, back ? 'Undo' : null, async () => {
+    const had = new Set(data.items.map((x) => x.id));
+    if (!(await post('/api/custom', { name: i.name, courseId: i.courseId, kind: i.kind, due: i.due, note: i.note, url: i.url }))) return;
+    const again = data.items.find((x) => x.custom && !had.has(x.id));
+    if (marked && again) await setMark(again.id, true);
+  });
 }
 
 // ----- First time here: what Easel is, then a short walk around the page -----
@@ -1130,14 +1250,6 @@ function welcomePoints() {
     point('check', 'Only what counts', 'Graded work from every class, by day.'),
     point('calendar', 'The dates Canvas buries', 'Deadlines that only appear in a syllabus or announcement.'),
     point('lock', 'Read-only and yours', 'Nothing changes in Canvas.'));
-}
-function welcome() {
-  return h('div', { class: 'welcome' },
-    h('span', { class: 'glyph', 'aria-hidden': 'true' }, icon('easel')),
-    h('h1', {}, 'Welcome to Easel'),
-    h('p', { class: 'tag' }, SLOGAN),
-    h('p', { class: 'lede' }, 'Canvas spreads your work over modules, calendars, announcements and gradebooks. Easel shows what needs to get done.'),
-    welcomePoints());
 }
 
 // Three steps, each pointing at something else. Ask Easel is only mentioned while it can answer.
@@ -1198,13 +1310,29 @@ function showTourStep(n) {
   setTimeout(placeTour, 600);
   ui.next.focus();
 }
+// The keys of the tour, heard wherever the keyboard is: a click on the dimmed page takes it off the card.
+function tourKeys(e) {
+  if (!tour.open || !tour.ui) return;
+  const { ui } = tour;
+  if (e.key === 'Escape') return endTour();
+  if (e.key === 'ArrowRight' && tour.n < tour.steps.length - 1) return showTourStep(tour.n + 1);
+  if (e.key === 'ArrowLeft' && tour.n > 0) return showTourStep(tour.n - 1);
+  if (e.key !== 'Tab') return;
+  // The keyboard stays with the card while it is up.
+  const stops = [ui.skip, ui.back, ui.next].filter((b) => !b.hidden);
+  const here = stops.indexOf(document.activeElement);
+  e.preventDefault();
+  stops[(here + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
+}
 function endTour() {
   if (!tour.open) return;
   tour.open = false;
   window.removeEventListener('scroll', placeTour);
   window.removeEventListener('resize', placeTour);
+  document.removeEventListener('keydown', tourKeys);
   tour.ui.root.remove();
   tour.ui = null;
+  syncBehind();
   document.getElementById('tab-todo').focus();
 }
 function startTour() {
@@ -1235,21 +1363,14 @@ function startTour() {
   // The words are a live region, so each step is read out as it comes up.
   ui.card = h('div', { class: 'tour-card' }, h('div', { 'aria-live': 'polite' }, ui.title, ui.text), h('div', { class: 'tour-foot' }, ui.count, ui.skip, ui.back, ui.next));
   ui.root = h('div', { class: 'tour', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tour-title',
-    onkeydown: (e) => {
-      if (e.key === 'Escape') return endTour();
-      if (e.key === 'ArrowRight' && tour.n < tour.steps.length - 1) return showTourStep(tour.n + 1);
-      if (e.key === 'ArrowLeft' && tour.n > 0) return showTourStep(tour.n - 1);
-      if (e.key !== 'Tab') return;
-      // The keyboard stays with the card while it is up.
-      const stops = [ui.skip, ui.back, ui.next].filter((b) => !b.hidden);
-      const here = stops.indexOf(document.activeElement);
-      e.preventDefault();
-      stops[(here + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
-    } }, ui.hole, ui.card);
+    // A click beside the card would leave the keyboard nowhere: it goes back to the card.
+    onclick: (e) => { if (!ui.card.contains(e.target)) ui.next.focus(); } }, ui.hole, ui.card);
   tour.ui = ui;
   document.body.append(ui.root);
   window.addEventListener('scroll', placeTour, { passive: true });
   window.addEventListener('resize', placeTour);
+  document.addEventListener('keydown', tourKeys);
+  syncBehind();
   showTourStep(0);
 }
 
@@ -1279,6 +1400,8 @@ function setupCard() {
     note.textContent = text;
     note.hidden = false;
     note.className = working ? 'help' : 'form-error';
+    // "Checking…" is progress, not something gone wrong.
+    note.setAttribute('role', working ? 'status' : 'alert');
     if (working) input.removeAttribute('aria-invalid'); else input.setAttribute('aria-invalid', 'true');
   };
   const connect = async (address) => {
@@ -1335,10 +1458,11 @@ function renderSetup(app) {
     const host = new URL(data.baseUrl).host;
     app.replaceChildren(h('div', { class: 'setup' },
       h('h1', {}, data.error ? `Couldn’t read ${host} yet` : 'Reading your Canvas…'),
-      h('p', { class: 'lede' }, data.error
+      // The pulsing dot belongs to the reading, so it sits with those words and not beside the link below.
+      h('p', { class: 'lede' }, SLOW.test(data.error || '') ? 'Canvas didn’t answer in time. Press Refresh to try again.' : data.error
         ? ['Make sure this browser is ', h('a', { href: data.baseUrl, target: '_blank', rel: 'noopener' }, 'signed in to Canvas'), ', then press Refresh.']
-        : `${host}. This takes a few seconds.`),
-      h('div', { class: 'status' }, data.error ? null : h('span', { class: 'pulse' }),
+        : [h('span', { class: 'pulse' }), `${host}. This takes a few seconds.`]),
+      h('div', { class: 'status' },
         h('button', { class: 'linkish', type: 'button', onclick: async () => {
           data = await (await easelFetch('/api/canvas', { method: 'POST', body: JSON.stringify({ canvas: null }) })).json();
           render();
@@ -1352,14 +1476,15 @@ function renderSetup(app) {
 }
 
 // ----- Ask Easel: questions answered by the AI the student connected (Claude or ChatGPT), from the data on this page -----
-const chat = { open: store.get('cm.chatOpen', false), sessionId: null, messages: [], busy: false, abort: null, ui: null };
-{
+const chat = { open: store.get('cm.chatOpen', false), sessionId: null, messages: [], busy: false, abort: null, ui: null, behind: false };
+// The conversation as it is kept: read when the page opens, and again when another tab of Easel has written it.
+function readChat() {
   const saved = store.get('cm.chat', null);
-  if (saved && Array.isArray(saved.messages)) {
-    chat.sessionId = typeof saved.sessionId === 'string' ? saved.sessionId : null;
-    chat.messages = saved.messages.filter((m) => m && typeof m.text === 'string' && (m.text || m.error)).slice(-60);
-  }
+  const kept = saved && Array.isArray(saved.messages);
+  chat.sessionId = kept && typeof saved.sessionId === 'string' ? saved.sessionId : null;
+  chat.messages = kept ? saved.messages.filter((m) => m && typeof m.text === 'string' && (m.text || m.error)).slice(-60) : [];
 }
+readChat();
 const saveChat = () => store.set('cm.chat', {
   sessionId: chat.sessionId,
   messages: chat.messages.slice(-60).map(({ role, text, error, stopped }) => ({ role, text, error, stopped })),
@@ -1372,7 +1497,8 @@ function mdLink(label, url) {
 }
 function mdInline(text) {
   const out = [];
-  const re = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>)\]]+)|(?<![\w*])\*([^*\s][^*]*?)\*(?![\w*])/g;
+  // The name and the address of a link have a longest length, so a long line of brackets is not searched to its end from each one.
+  const re = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]{1,300})\]\((https?:\/\/[^\s)]{1,2000})\)|(https?:\/\/[^\s<>)\]]+)|(?<![\w*])\*([^*\s][^*]*?)\*(?![\w*])/g;
   let last = 0, m;
   while ((m = re.exec(text))) {
     if (m.index > last) out.push(text.slice(last, m.index));
@@ -1439,12 +1565,16 @@ function buildChat() {
   const ui = {};
   ui.ask = document.getElementById('ask'); // lives in the top bar
   ui.ask.addEventListener('click', () => setChatOpen(!chat.open));
-  ui.log = h('div', { class: 'chat-log', 'aria-live': 'polite' });
+  // Not a live region: an answer is drawn again many times a second while it arrives. It is read out once, when it is whole.
+  ui.log = h('div', { class: 'chat-log' });
   ui.input = h('textarea', {
     rows: '1', placeholder: 'Ask about your classes…', 'aria-label': 'Your question', maxlength: '6000',
     oninput: () => { ui.input.style.height = 'auto'; ui.input.style.height = Math.min(ui.input.scrollHeight + 2, 140) + 'px'; },
     onkeydown: (e) => {
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ui.form.requestSubmit(); }
+      if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+      e.preventDefault();
+      // While an answer is being written, Return leaves it alone and keeps what was typed: only the Stop button stops.
+      if (!chat.busy) ui.form.requestSubmit();
     },
   });
   ui.send = h('button', { class: 'btn primary send', type: 'submit', 'aria-label': 'Send' }, icon('arrowUp'));
@@ -1464,9 +1594,9 @@ function buildChat() {
     renderChatLog();
     ui.input.focus();
   } }, 'New chat');
+  ui.close = h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Close chat', title: 'Close', onclick: () => setChatOpen(false) }, icon('x'));
   ui.panel = h('div', { class: 'chat', role: 'dialog', 'aria-label': 'Ask Easel', hidden: true,
     onkeydown: (e) => {
-      if (e.key === 'Escape') return setChatOpen(false);
       // Filling the screen of a phone, the chat keeps the keyboard to itself like any other dialog.
       if (e.key !== 'Tab' || !narrow.matches) return;
       const stops = [...ui.panel.querySelectorAll('button, a[href], textarea')].filter((el) => !el.disabled && !el.hidden && el.getClientRects().length);
@@ -1477,12 +1607,18 @@ function buildChat() {
     } },
     h('div', { class: 'chat-head' },
       h('div', { class: 't' }, 'Ask Easel', h('span', { class: 's' }, 'Answers from your Canvas data')),
-      ui.fresh,
-      h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Close chat', title: 'Close', onclick: () => setChatOpen(false) }, icon('x'))),
+      ui.fresh, ui.close),
     ui.log, ui.form,
     // Said wherever answers come out of the student's ChatGPT plan, with the way to its limits.
     ui.plan = h('div', { class: 'chat-plan', hidden: true }, 'Using ChatGPT plan · ', ui.usage = h('a', { target: '_blank', rel: 'noopener' }, 'Manage usage')));
   document.body.append(ui.panel);
+  // Escape closes the chat when the keyboard is in it, on its button, or nowhere: the question field is
+  // switched off while AI is, so the keyboard may never have got into the panel.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || ui.panel.hidden || tour.open || document.querySelector('dialog[open]')) return;
+    const at = document.activeElement;
+    if (!at || at === document.body || at === ui.ask || ui.panel.contains(at)) setChatOpen(false);
+  });
   chat.ui = ui;
   renderChatLog();
 }
@@ -1493,8 +1629,16 @@ function setChatOpen(open) {
   syncChat();
   if (open) {
     chat.ui.log.scrollTop = chat.ui.log.scrollHeight;
-    chat.ui.input.focus();
+    // The question field when it can be typed in; otherwise the way to turn AI on, or the close button.
+    (chat.ui.input.disabled ? chat.ui.log.querySelector('.chat-empty a[href]') || chat.ui.close : chat.ui.input).focus();
   } else chat.ui.ask.focus();
+}
+
+// While the tour is up, or the chat fills the screen of a phone, the page behind is out of reach.
+function syncBehind() {
+  const modal = Boolean(chat.ui && data && !data.needsSetup && chat.open && narrow.matches);
+  for (const el of document.querySelectorAll('.bar, .wrap')) el.inert = modal || tour.open;
+  return modal;
 }
 
 // Show or hide the chat and reflect whether it can be used right now.
@@ -1513,9 +1657,7 @@ function syncChat() {
   // The one solid blue button in the bar only while it has something to offer.
   ui.ask.classList.toggle('primary', ready);
   // On a phone the open chat covers the page, so the page behind it is out of reach until it closes.
-  const modal = usable && chat.open && narrow.matches;
-  for (const el of document.querySelectorAll('.bar, .wrap')) el.inert = modal;
-  ui.panel.setAttribute('aria-modal', String(modal));
+  ui.panel.setAttribute('aria-modal', String(syncBehind()));
   ui.form.hidden = !ready;
   ui.input.disabled = !ready;
   ui.send.disabled = !ready;
@@ -1527,21 +1669,31 @@ function syncChat() {
     ui.send.classList.toggle('primary', !chat.busy);
   }
   ui.fresh.hidden = !chat.messages.length;
-  if (ui.ready !== ready && !chat.messages.length) renderChatLog();
+  if (ui.state !== chatState()) renderChatLog();
+}
+
+// Whether Ask Easel can answer right now, and if not, which of the two reasons it is.
+const chatState = () => (!data || data.chatReady ? 'ready' : aiUnreachable() ? 'unreachable' : 'off');
+function chatNote(state) {
+  return state === 'unreachable'
+    ? h('div', { class: 'chat-empty' },
+        h('div', {}, h('b', {}, 'Easel can’t reach your AI right now.'), `AI is turned on, but ${aiName} is not answering. It may need signing in or setting up again.`),
+        aiButton('Check AI in Settings'))
+    : h('div', { class: 'chat-empty' },
+        h('div', {}, h('b', {}, 'Ask Easel is off.'), CHAT_OFF_NOTE),
+        aiButton('Turn on AI'));
 }
 
 function renderChatLog() {
   const { ui } = chat;
-  ui.ready = Boolean(data && data.chatReady);
+  ui.state = chatState();
   ui.live = null;
   if (!chat.messages.length) {
-    ui.log.replaceChildren(ui.ready || !data
+    ui.log.replaceChildren(ui.state === 'ready'
       ? h('div', { class: 'chat-empty' },
-          h('div', {}, h('b', {}, 'Ask anything about your classes.'), 'Ask Easel answers from what Easel has read in Canvas: assignments and their instructions, grades, announcements and each syllabus. It can read, not change anything.'),
+          h('div', {}, h('b', {}, 'Ask anything about your classes.'), 'Ask Easel answers from what Easel has read in Canvas: assignments and their instructions, grades, announcements and each syllabus. It only reads: it cannot change anything in Canvas.'),
           h('div', { class: 'chat-suggest' }, chatSuggestions().map((q) => h('button', { type: 'button', onclick: () => askChat(q) }, q))))
-      : h('div', { class: 'chat-empty' },
-          h('div', {}, h('b', {}, 'Ask Easel is off.'), CHAT_OFF_NOTE),
-          aiButton('Turn on AI')));
+      : chatNote(ui.state));
   } else {
     ui.log.replaceChildren(...chat.messages.map((m) => {
       if (m.role === 'user') return h('div', { class: 'msg user' }, m.text);
@@ -1550,6 +1702,8 @@ function renderChatLog() {
       if (m.pending) ui.live = el;
       return el;
     }));
+    // With a conversation up and no way to go on with it, the reason is said under it, where the field was.
+    if (ui.state !== 'ready') ui.log.append(chatNote(ui.state));
   }
   ui.log.scrollTop = ui.log.scrollHeight;
   syncChat();
@@ -1599,18 +1753,38 @@ async function askChat(question) {
     answer.text = answer.text.trim();
     chat.busy = false;
     chat.abort = null;
+    const shown = chat.messages.includes(answer);
+    if (chat.behind) {
+      // Another tab of Easel wrote the conversation while this answer was coming: what it wrote is kept, and this exchange goes after it.
+      chat.behind = false;
+      const mine = shown ? chat.messages.slice(chat.messages.indexOf(answer) - 1) : [];
+      const session = chat.sessionId;
+      readChat();
+      chat.sessionId = session;
+      chat.messages.push(...mine);
+    }
     saveChat();
-    if (chat.messages.includes(answer)) renderChatLog();
-    else syncChat();
+    if (shown) {
+      renderChatLog();
+      // Said once, now that it is whole.
+      const said = h('div', {});
+      fillAnswer(said, answer);
+      if (chat.open) announce(`${answer.text ? 'Answer: ' : ''}${[...said.childNodes].map((n) => n.textContent).join(' ')}`);
+    } else syncChat();
   }
 }
 
 // A sync is a message to the background script, which reads Canvas and keeps what it read.
+// Chrome may stop the background script in the middle of a read. Asking again starts it afresh, so
+// that is tried once. Only an Easel that was itself replaced leaves this page with nobody to ask.
 async function syncViaExtension() {
-  try {
-    return (await chrome.runtime.sendMessage({ type: 'sync' })) || { ok: false, error: 'Easel didn’t answer. Reload this page.' };
-  } catch {
-    return { ok: false, error: 'Easel was updated. Reload this page.' };
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return (await chrome.runtime.sendMessage({ type: 'sync' })) || { ok: false, error: 'Easel didn’t answer. Reload this page.' };
+    } catch (err) {
+      if (!chrome.runtime.id || /context invalidated/i.test(String(err && err.message))) return { ok: false, error: 'Easel was updated. Reload this page.' };
+      if (attempt === 2) return { ok: false, error: 'Easel was interrupted. Press Refresh again.' };
+    }
   }
 }
 
@@ -1635,12 +1809,13 @@ async function readDueMaterials() {
       if (!answer.pending || !(answer.outlines || answer.files)) break;
     }
   } catch {
-    // Easel was updated or the browser is closing: the next opening of this page goes on.
+    // The background script was stopped or the browser is closing: the next opening of this page goes on.
   } finally {
     readingMaterials = false;
   }
 }
 
+let refreshing = 0; // reads of Canvas this page is waiting for
 async function load(force) {
   const btn = document.getElementById('refresh');
   const setBusy = (busy) => {
@@ -1648,8 +1823,10 @@ async function load(force) {
     btn.classList.toggle('busy', busy);
     btn.querySelector('.lbl').textContent = busy ? 'Refreshing…' : 'Refresh';
   };
+  const mine = loads += 1;
   try {
     if (force) {
+      refreshing += 1;
       setBusy(true);
       syncError = null;
       const result = await syncViaExtension();
@@ -1658,8 +1835,14 @@ async function load(force) {
     }
     const res = await easelFetch('/api/data');
     data = await res.json();
+    // Whether AI is turned on, apart from whether it can be reached: the two are told apart where Ask Easel cannot answer.
+    const ai = (await easelStorage().kept.get('ai').catch(() => null)) || {};
+    aiSwitchedOn = Boolean(ai.on);
+    aiName = ai.provider === 'chatgpt' ? 'ChatGPT' : 'Claude';
     // A failed sync is already said by the banner for the last check; not twice.
     if (syncError && data.error) syncError = null;
+    // A mark that could not be kept has been said; it is not said again after every later look.
+    if (markError && mine > markErrorAt) markError = null;
   } catch (err) {
     document.getElementById('dot').className = 'dot bad';
     document.getElementById('syncText').textContent = 'Easel couldn’t open its storage';
@@ -1672,7 +1855,8 @@ async function load(force) {
     }
     return;
   } finally {
-    setBusy(false);
+    // Only a read of Canvas ends the spinning it began; the page's own look at what is kept does not.
+    if (force && (refreshing -= 1) === 0) setBusy(false);
   }
   render();
   if (force && !syncError && !data.error) announce('Updated.');
@@ -1709,8 +1893,9 @@ async function load(force) {
 }
 
 document.getElementById('refresh').addEventListener('click', () => load(true));
-// What is on file is shown at once; then Canvas is read, as on every opening of this page.
-load(false).then(() => { if (data && data.baseUrl) load(true); });
+// What is on file is shown at once; then Canvas is read, as on every opening of this page,
+// also when what is on file could not be drawn.
+load(false).catch((err) => console.error(err)).then(() => { if (data && data.baseUrl) load(true); });
 // Another tab, or the background script, changed something: show it. (Also keeps "Updated 5 min ago" current.)
 {
   let pending = null;
@@ -1723,5 +1908,17 @@ load(false).then(() => { if (data && data.baseUrl) load(true); });
   });
 }
 setInterval(() => load(false), 60e3);
+// Another tab of Easel hid a class, set a grade to aim for, or went on with the conversation: this one follows.
+window.addEventListener('storage', (e) => {
+  if (e.key === 'cm.hiddenCourses') readHidden();
+  else if (e.key === 'cm.targets') readTargets();
+  else if (e.key === 'cm.chat') {
+    // An answer that is still arriving here is not thrown away: the two are put together when it is whole.
+    if (chat.busy) chat.behind = true;
+    else { readChat(); if (chat.ui) renderChatLog(); }
+    return;
+  } else return;
+  if (data) render();
+});
 // Coming back to this tab after signing in to Canvas (or after Canvas was down) reads Canvas again, so nobody has to press Refresh.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(Boolean(data && data.baseUrl && (data.signedOut || data.error))); });

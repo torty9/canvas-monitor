@@ -87,7 +87,7 @@ test('the listing: within the store\'s limits, and saying what the extension doe
   assert.match(name, /^Easel\b/);
   assert.match(description, /not affiliated with or endorsed by Instructure/);
   // What is promised is what is so: read-only, kept on the computer, AI off until turned on.
-  for (const claim of [/only reads/, /never sees your password/, /never reads in the background/, /stays in your browser, on your computer/, /No Easel account, no ads, no tracking/, /off until you turn it on/]) assert.match(description, claim);
+  for (const claim of [/only reads/, /never sees your password/, /reads only while Easel is open, never when it's closed/, /stays in your browser, on your computer/, /No Easel account, no ads, no tracking/, /off until you turn it on/]) assert.match(description, claim);
   // It opens on the student's trouble and on what Easel does about it, not with the slogan the summary already has;
   // that it is free and how to start come right after.
   const [hook, what, free] = description.split('\n\n');
@@ -109,7 +109,7 @@ test('the listing: within the store\'s limits, and saying what the extension doe
   const ai = block('IF YOU TURN ON AI');
   for (const said of [/goes to OpenAI or Anthropic under your own account, and to no one else/, /your grades, your due dates and the text of your class pages and files/,
     /ChatGPT: nothing to install/, /your name, email address and sign-in are kept in your browser/, /Claude: runs through Claude Code on your computer\. It needs a Mac or Linux and one Terminal setup command/,
-    /\.easel in your home folder\) that you delete yourself/]) assert.match(ai, said);
+    /\.easel in your home folder\) that Erase everything in Settings clears. If it can.t, you delete the folder yourself/]) assert.match(ai, said);
   assert.match(description, /not affiliated with or endorsed by Instructure \(the maker of Canvas\), OpenAI or Anthropic\.$/);
   // No hype, nothing technical, and the store's own word for spam: one keyword more than a few times.
   assert.doesNotMatch(description, /API key|\.docx|\.rtf|helper program|optional AI|never miss|best |#1|guarantee/i);
@@ -142,7 +142,7 @@ test('the privacy policy: one page, with no script, that says what the code does
   assert.doesNotMatch(policy, /<script|@import|url\(/i);
   assert.doesNotMatch(store.policyPage(), /<script|<link|<img|src=|@import|url\(/i, 'it stands alone, wherever it is published');
   const text = wordsOf(policy);
-  for (const said of ['never sees, asks for or stores your password', 'It only ever reads', 'when you open its dashboard, when you open an assignment in it, when you press Refresh', 'does not read Canvas in the background',
+  for (const said of ['never sees, asks for or stores your password', 'It only ever reads', 'when you open its dashboard, when you open an assignment in it, when you press Refresh', 'never once its pages are closed',
     'files you have already submitted', 'the .easel folder in your home folder', 'receive nothing',
     'off until you turn them on', 'holds no API key', 'not your scores', 'Erase everything', 'not affiliated with or endorsed by Instructure']) {
     assert.ok(text.includes(said), said);
@@ -164,8 +164,10 @@ test('the privacy policy: one page, with no script, that says what the code does
 test('your data: everything kept is listed, exported as readable files, and erased', async () => {
   const storage = memoryStorage();
   assert.deepEqual(await dataInventory(storage), []);
-  const empty = await exportData(storage, Date.parse('2026-12-01T12:00:00Z'));
-  assert.deepEqual([empty.filename, empty.count], ['easel-data-2026-12-01.zip', 0]);
+  // The file's name carries the student's own date, not the UTC one.
+  const when = Date.parse('2026-12-01T12:00:00Z'), day = new Date(when), two = (n) => String(n).padStart(2, '0');
+  const empty = await exportData(storage, when);
+  assert.deepEqual([empty.filename, empty.count], [`easel-data-${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}.zip`, 0]);
 
   const state = await new EaselState(storage).load();
   await state.setCanvas('https://canvas.example.edu');
@@ -180,7 +182,7 @@ test('your data: everything kept is listed, exported as readable files, and eras
   const list = await dataInventory(storage);
   assert.deepEqual(list.map((x) => `${x.place}/${x.key}`).sort(), ['cache/../odd key', 'cache/packet.10-100', 'cache/raw', 'cache/syllabus.10', 'kept/ai', 'kept/canvas', 'kept/classes', 'kept/custom', 'kept/overrides', 'kept/status']);
   assert.ok(list.every((x) => x.bytes > 0 && x.what.length > 10));
-  assert.equal(list.find((x) => x.key === 'syllabus.10').what, 'One class’s syllabus, as saved');
+  assert.equal(list.find((x) => x.key === 'syllabus.10').what, 'One class’s syllabus, as saved: BIO 101');
   assert.ok(list[0].bytes >= list.at(-1).bytes, 'largest first');
 
   const { bytes, count } = await exportData(storage);
@@ -191,7 +193,7 @@ test('your data: everything kept is listed, exported as readable files, and eras
   // Names are made from Easel's own keys and cannot leave the archive.
   assert.ok(names.every((name) => /^(README\.txt|(kept|cache)\/[A-Za-z0-9._-]+\.json)$/.test(name)), names.join(' '));
   const read = async (name) => new TextDecoder().decode(await entries.get(name)());
-  assert.deepEqual(JSON.parse(await read('kept/overrides.json')).done[100] !== undefined, true);
+  assert.deepEqual(JSON.parse(await read('kept/overrides.json')).marks['https://canvas.example.edu'][100] !== undefined, true);
   assert.equal(JSON.parse(await read('cache/raw.json')).snapshot[0].as[0].description, 'Write up the enzyme lab.');
   assert.match(await read('README.txt'), /kept\/custom\.json {2}\(\d+ bytes\) {2}Items you added/);
 

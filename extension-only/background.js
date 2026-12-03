@@ -20,6 +20,7 @@ import './lib/syllabus-text.js';
 import './lib/summaries.js';
 import './lib/canvas.js';
 import './lib/storage.js';
+import './lib/your-data.js';
 import './lib/state.js';
 import './lib/file-text.js';
 import './lib/syllabus-store.js';

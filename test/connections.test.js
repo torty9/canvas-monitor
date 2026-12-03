@@ -174,7 +174,8 @@ test('the prompt and the summary are written from what was found, and say where 
 
   const built = buildAssignmentPrompt({ ...input, found: find('Harmon') }, { attachments: false });
   assert.equal(built.hasInstructions, true); // empty in Canvas, yet there is something to summarise
-  assert.match(built.source, /Due: No date on the assignment in Canvas\nDeadline stated elsewhere in the class: 9\/17\/2026, 5:00:00 PM [A-Z]+, in the announcement “Harmon Extra Credit Info” \(Sep 14\)/);
+  // The zone is named as the computer names it: "CDT" in Chicago, "GMT+2" in Berlin.
+  assert.match(built.source, /Due: No date on the assignment in Canvas\nDeadline stated elsewhere in the class: 9\/17\/2026, 5:00:00 PM [A-Z]+(?:[+-]\d{1,2}(?::\d{2})?)?, in the announcement “Harmon Extra Credit Info” \(Sep 14\)/);
   assert.match(built.source, /A different deadline is stated in the syllabus: 9\/17\/2026, 8:00:00 PM/);
   assert.match(built.source, /## Found elsewhere in the class\n[\s\S]*\n### From the syllabus\nhttps:\/\/canvas\.example\.edu\/syllabus\n\n[^\n]*selfie next to an item/);
   assert.match(built.source, /- https:\/\/forms\.example\.org\/harmon \(in the announcement “Harmon Selfie” \(Sep 10\)\)/);

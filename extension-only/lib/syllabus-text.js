@@ -9,12 +9,15 @@ const KEY_WORD =
 const DATE_OR_SHARE =
   /(\d{1,2}\/\d{1,2}|\b(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.? \d{1,2}|\b\d{1,2}(:\d{2})? ?(am|pm)\b|\d{1,3} ?%|\b\d{1,3} percent\b)/i;
 
-// A text as it is kept: one kind of line break, runs of blanks collapsed, bounded.
+// A text as it is kept: one kind of line break, runs of blanks collapsed, bounded. Cut before
+// anything else to twice what is kept (collapsed blanks make room), and every pattern takes time
+// in step with the length, whatever the text holds.
 const tidyText = (text) =>
   String(text || '')
+    .slice(0, 800000)
     .replace(/\r/g, '\n')
-    .replace(/[ \t\u00a0]+/g, ' ')
-    .replace(/\s*\n\s*/g, '\n')
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ ?\n\s*/g, '\n')
     .trim()
     .slice(0, 400000);
 

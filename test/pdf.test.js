@@ -53,13 +53,13 @@ test('the pdf.js files in the repo are exactly the ones Mozilla published', () =
 test('PDF: every line of every page, in order', async () => {
   const { pdfText } = await load();
   const bytes = makePdf([
-    ['BIO 311C Syllabus, Fall 2026', 'Homework is 40% of the grade (lowest dropped).', 'Exam 1: September 18, 2:00 pm'],
+    ['BIO 110C Syllabus, Fall 2026', 'Homework is 40% of the grade (lowest dropped).', 'Exam 1: September 18, 2:00 pm'],
     ['Late work loses 10% per day.'],
   ]);
   const before = Buffer.from(bytes).toString('latin1');
   const out = await pdfText(bytes);
   assert.equal(out.pages, 2);
-  assert.equal(out.text, 'BIO 311C Syllabus, Fall 2026\nHomework is 40% of the grade (lowest dropped).\nExam 1: September 18, 2:00 pm\n\nLate work loses 10% per day.');
+  assert.equal(out.text, 'BIO 110C Syllabus, Fall 2026\nHomework is 40% of the grade (lowest dropped).\nExam 1: September 18, 2:00 pm\n\nLate work loses 10% per day.');
   // The caller's bytes are still theirs afterwards (Easel checks their size and version).
   assert.equal(Buffer.from(bytes).toString('latin1'), before);
 });

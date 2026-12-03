@@ -1,6 +1,6 @@
 /* Easel's shared stylesheet, for every page that is not the dashboard: Settings, Privacy and
-   the saved syllabus. The tokens and the basic controls (buttons, switch, inputs, dialog,
-   focus ring) are the dashboard's own, value for value (see the style block of dashboard.html),
+   the saved syllabus. The tokens these pages use and the basic controls (buttons, switch, inputs,
+   dialog, focus ring) are the dashboard's own, value for value (see the style block of dashboard.html),
    so a change there is made here too. Light and dark are a pair.
    Nothing in this file loads anything: no font, no image, no second stylesheet. */
 :root {
@@ -9,10 +9,8 @@
   --surface: #fff;
   --fill: rgba(118, 118, 128, .12);
   --fill-strong: rgba(118, 118, 128, .2);
-  --hover: rgba(0, 0, 0, .035);
   --text: #1d1d1f;
   --text-2: #636366;
-  --text-3: #8e8e93;
   --sep: rgba(60, 60, 67, .13);
   --edge: #86868b;
   --accent: #0071e3;
@@ -21,12 +19,8 @@
   --link: #0062c4;
   --accent-soft: rgba(0, 113, 227, .1);
   --red: #c40013;
-  --red-soft: rgba(255, 59, 48, .1);
   --orange: #a34900;
-  --orange-soft: rgba(255, 149, 0, .14);
   --green: #1f7a35;
-  --green-soft: rgba(52, 199, 89, .16);
-  --purple: #8944ab;
   --switch-on: #248a3d;
   --card-shadow: 0 0 0 .5px rgba(0, 0, 0, .05), 0 1px 2px rgba(0, 0, 0, .04), 0 6px 20px rgba(0, 0, 0, .04);
   --pop-shadow: 0 0 0 .5px rgba(0, 0, 0, .08), 0 14px 44px rgba(0, 0, 0, .2);
@@ -45,22 +39,16 @@
     --surface: #1c1c1e;
     --fill: rgba(118, 118, 128, .24);
     --fill-strong: rgba(118, 118, 128, .36);
-    --hover: rgba(255, 255, 255, .05);
     --text: #f5f5f7;
     --text-2: #a1a1a6;
-    --text-3: #6e6e73;
     --sep: rgba(84, 84, 88, .6);
     --edge: #7c7c80;
     /* The accent stays the light one: white text on the brighter dark-mode blue is too faint to read. */
     --link: #409cff;
     --accent-soft: rgba(10, 132, 255, .2);
     --red: #ff6961;
-    --red-soft: rgba(255, 69, 58, .16);
     --orange: #ff9f0a;
-    --orange-soft: rgba(255, 159, 10, .16);
     --green: #30d158;
-    --green-soft: rgba(48, 209, 88, .18);
-    --purple: #da8fff;
     --switch-on: #248a3d;
     --card-shadow: 0 0 0 .5px rgba(255, 255, 255, .08);
     --pop-shadow: 0 0 0 .5px rgba(255, 255, 255, .14), 0 14px 44px rgba(0, 0, 0, .6);
@@ -121,7 +109,6 @@ code { font: 13px/1.4 var(--mono); background: var(--fill); border-radius: 6px; 
 .btn.primary { background: var(--accent); color: var(--on-accent); }
 .btn.primary:hover { background: var(--accent-hover); }
 .btn.primary:disabled { background: var(--accent); }
-.btn.small { min-height: 28px; padding: 0 11px; font-size: 13px; }
 /* The one thing a card is there for. */
 .btn.big { min-height: 40px; padding: 0 20px; font-size: 15px; }
 /* "Continue with ChatGPT", in ChatGPT's own black and white. */

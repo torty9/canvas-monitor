@@ -18,9 +18,12 @@ const DATE_WORD =
 
 const STEP_LABEL = { reply_to_topic: 'First post', reply_to_entry: 'Replies' };
 
+// "Final Exam (no bonus questions)" says what it is not.
+const isExtra = (name) => EXTRA_CREDIT.test(String(name || '').replace(/\b(no|not|without|non)[\s-]+(extra[\s-]*credit|bonus)\b/gi, ' '));
+
 function kindOf(a, group, weightsActive) {
   const types = a.submission_types || [];
-  if (EXTRA_CREDIT.test(a.name || '') || EXTRA_CREDIT.test((group && group.name) || '')) {
+  if (isExtra(a.name) || isExtra(group && group.name)) {
     return { kind: 'extra' };
   }
   if (a.grading_type === 'not_graded' || types.includes('not_graded')) {
@@ -169,6 +172,9 @@ function buildItems(snapshot, baseUrl, extras = {}) {
       let stepDue = null;
       if (steps) {
         if (steps.every((x) => x.done)) status = status === 'todo' ? 'submitted' : status;
+        // Canvas calls the discussion submitted after the first post; while it says a step is
+        // still open, there is still something to do. Without step details its word stands.
+        else if (status === 'submitted' && ((s.subs && s.subs.length) || (s.sub_assignment_submissions && s.sub_assignment_submissions.length))) status = 'todo';
         const next = steps.find((x) => !x.done && x.due) || [...steps].reverse().find((x) => x.due);
         stepDue = next ? next.due : null;
       }

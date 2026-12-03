@@ -10,6 +10,7 @@
   let busy = false;
   let note = ''; // what went wrong, or what is being done right now
   let typed = '';
+  let keep = ''; // the id of the control the keyboard was on
 
   function h(tag, attrs, ...kids) {
     const el = document.createElement(tag);
@@ -26,6 +27,33 @@
     return el;
   }
 
+  // Said once by a screen reader, from the page's one status line (#say): the section is drawn
+  // again whole, so it is not a live region itself.
+  function announce(text) {
+    const line = document.getElementById('say');
+    if (!line || !text) return;
+    line.textContent = '';
+    setTimeout(() => { line.textContent = text; }, 60);
+  }
+
+  // Chrome's permission for a site Easel no longer reads is given back, unless the manifest
+  // grants that site to every install anyway (then it cannot be given back). A failure changes nothing.
+  function covered(origin) {
+    const host = new URL(origin).host;
+    return ((chrome.runtime.getManifest && chrome.runtime.getManifest().host_permissions) || []).some((pattern) => {
+      const m = /^https:\/\/(\*\.)?([^/]+)\//.exec(pattern);
+      return Boolean(m) && (host === m[2] || (Boolean(m[1]) && host.endsWith('.' + m[2])));
+    });
+  }
+  async function giveBack(origin) {
+    if (!origin || covered(origin)) return;
+    try {
+      await chrome.permissions.remove({ origins: [origin + '/*'] });
+    } catch {
+      /* kept: Chrome still lists it under the extension's site access */
+    }
+  }
+
   // The same checks, in the same order, as the dashboard's first page: a link and never a
   // login, Chrome's permission for that site, and a look at whether Canvas answers there.
   // What was read from the Canvas before stays in this browser and is not shown under the new
@@ -35,6 +63,9 @@
       note = text;
       busy = working;
       render();
+      announce(text);
+      // Something went wrong: back to the box, to fix what was typed.
+      if (!working && document.getElementById('canvas-link')) document.getElementById('canvas-link').focus();
     };
     let text = String(input || '').trim();
     if (!text) return say(`Paste the link to your Canvas, like ${EXAMPLE}.`);
@@ -44,10 +75,12 @@
     const address = /\s/.test(text) ? null : canvasFromInput(text);
     if (!address) return say(`That doesn’t look like a link. Paste the link to your Canvas, like ${EXAMPLE}.`);
     const host = new URL(address).host;
-    if (address === canvas) return say(`Easel already reads ${host}.`);
     const origins = [address + '/*'];
-    const unreachable = `Couldn’t reach ${host}. Check the address and your internet connection, then try again.`;
+    const unreachable = `Couldn’t reach ${host}. Check the link and your internet connection, then try again.`;
     let allowed = await chrome.permissions.contains({ origins }).catch(() => false);
+    // The same link, still allowed: nothing to do. Without Chrome's permission (taken back in
+    // Chrome's settings) it is asked for again below, which is what the dashboard sends the student here for.
+    if (address === canvas && allowed) return say(`Easel already reads ${host}.`);
     if (!allowed) {
       // Nothing at that address: said before Chrome is asked, so no prompt names a site that does not exist.
       say(`Checking ${host}…`, true);
@@ -59,12 +92,19 @@
     say(`Checking ${host}…`, true);
     const isCanvas = await looksLikeCanvas(address);
     if (isCanvas === null) return say(unreachable);
-    if (!isCanvas) return say(`${host} isn’t Canvas. If it’s your school’s sign-in page, sign in first, then copy the link from the page that lists your classes.`);
+    if (isCanvas === 'down') return say(`${host} isn’t responding right now. Try again in a few minutes.`);
+    // Not Canvas: Chrome's permission for it is given back. (Not when the site was only down: it may well be Canvas.)
+    if (!isCanvas) {
+      await giveBack(address);
+      return say(`${host} isn’t Canvas. If it’s your school’s sign-in page, sign in first, then copy the link from the page that lists your classes.`);
+    }
+    const before = canvas;
     try {
       await new EaselState(storage).setCanvas(address);
     } catch (err) {
-      return say((err && err.message) || 'Could not keep that link.');
+      return say((err && err.message) || 'Couldn’t keep that link.');
     }
+    if (before && before !== address) await giveBack(before);
     // The dashboard reads the new Canvas as soon as it opens.
     location.href = 'dashboard.html';
   }
@@ -80,7 +120,7 @@
         h('label', { for: 'canvas-link' }, 'Canvas link'),
         input,
         h('div', { class: 'help', id: 'canvas-help' }, 'The link, not your username or password. Any Canvas page works: your dashboard, a class, an assignment.')),
-      h('p', { class: busy ? 'status-line' : 'form-error', id: 'canvas-note', role: busy ? 'status' : 'alert' }, busy && h('span', { class: 'pulse', 'aria-hidden': 'true' }), note),
+      h('p', { class: busy ? 'status-line' : 'form-error', id: 'canvas-note' }, busy && h('span', { class: 'pulse', 'aria-hidden': 'true' }), note),
       h('div', { class: 'actions' },
         h('button', { class: 'btn primary', type: 'submit', id: 'canvas-connect', disabled: busy }, busy ? 'Checking…' : 'Connect'),
         canvas && h('button', { class: 'btn', type: 'button', id: 'canvas-cancel', disabled: busy, onclick: () => {
@@ -95,8 +135,9 @@
   function render() {
     const host = canvas ? new URL(canvas).host : '';
     const open = changing || !canvas;
-    // Drawn again whole: the keyboard stays in the box it was typing in.
-    const typing = document.activeElement && document.activeElement.id === 'canvas-link';
+    // Drawn again whole: the keyboard stays on the control it was on, found again by its id,
+    // also across the moment in which that control is switched off while Easel checks.
+    if (app.contains(document.activeElement) && document.activeElement.id) keep = document.activeElement.id;
     app.replaceChildren(h('div', { class: 'card' },
       h('div', { class: 'set' },
         h('div', { class: 'set-text' },
@@ -109,9 +150,11 @@
           render();
           document.getElementById('canvas-link').focus();
         } }, 'Change')),
-      open && canvas && h('p', {}, 'Connect a different Canvas link. Your marks, the items you added and your settings stay. What Easel read from ', h('b', {}, host), ' is kept in this browser and comes back if you connect it again.'),
+      open && canvas && h('p', {}, 'Connect a different Canvas link. Your settings stay. Your marks and the items you added for ', h('b', {}, host), ' stay in this browser and come back if you connect it again. Everything else Easel read from ', h('b', {}, host), ' is replaced once the new Canvas has been read, and its class files are removed.'),
       open && form()));
-    if (typing && document.getElementById('canvas-link') && !busy) document.getElementById('canvas-link').focus();
+    const again = keep && document.getElementById(keep);
+    if (again && !again.disabled && document.activeElement !== again) again.focus();
+    if (!busy) keep = '';
   }
 
   async function load() {

@@ -42,6 +42,12 @@ const isNumber = (w) => /^\d{1,3}$/.test(w);
 const BULLET = /^\s*(?:[•◦▪●○■\-*–—]|\(?\d{1,2}[.)]|\(?[a-zA-Z][.)])\s+/;
 // A line that reads as a heading: short, starts with a capital or a digit, and does not end a sentence.
 const headingLike = (line) => line.length >= 3 && line.length <= 70 && /^[A-Z0-9]/.test(line) && !/[.!?;,]$/.test(line) && wordsOf(line).length <= 10;
+// A line Easel's own syllabus log writes between the parts of a saved syllabus ("===== File: Syllabus.pdf =====").
+// It parts two texts, and is nobody's words to quote.
+const SEPARATOR = /^={3,}(?:\s.*\s={3,})?$/;
+// The saved syllabus as the class wrote it: without the two lines the log puts above it, and without
+// the line it writes where Canvas has no text (see syllabusLogged in syllabus-text.js).
+const classWords = (body) => text(body).replace(/^[^\n]*\nSyllabus as logged [^\n]*\n/, '').replace('(Canvas has no syllabus text for this class.)', '');
 
 // Cuts a text into passages. Text out of a PDF arrives with a line break at the end of every
 // printed line, so lines are joined until a bullet, a heading or a gap starts something new.
@@ -57,7 +63,7 @@ function passagesOf(body) {
   for (const l of lines) widest = Math.max(widest, Math.min(l.length, 200));
   let last = '';
   for (const line of lines) {
-    if (!line) { close(); last = ''; continue; }
+    if (!line || SEPARATOR.test(line)) { close(); last = ''; continue; }
     if (/^\d{1,3}$/.test(line)) continue; // a page number
     const bullet = BULLET.test(line);
     // The line before stopped short of the margin at a full stop: a paragraph ended there.
@@ -73,19 +79,34 @@ function passagesOf(body) {
   return out;
 }
 
+// Sources are linked from Easel's pages, so only an address on the connected Canvas is handed on, the
+// way classify.js cleans the dashboard's links. Anything else becomes null.
+function onCanvas(base) {
+  let origin = null;
+  try { origin = new URL(base).origin; } catch { /* no Canvas to compare with: no links */ }
+  if (!/^https?:\/\//.test(origin || '')) origin = null;
+  return (url) => {
+    if (typeof url !== 'string' || !origin) return null;
+    if (url.startsWith('/') && !url.startsWith('//')) return origin + url;
+    return url.startsWith(origin + '/') ? url : null;
+  };
+}
+
 // One class's sources, each cut into passages.
-//   input: { syllabus: { text, url }, announcements: [{ id, title, postedAt, url, text }],
+//   input: { base, syllabus: { text, url }, announcements: [{ id, title, postedAt, url, text }],
 //            pages: [{ title, url, text, updatedAt }], files: [{ id, name, from, url, text }],
 //            modules: [{ name, items: [{ type, title, url, due, fileId }] }], events: [{ title, start, url }] }
-// Returns [{ kind, title, url, at, passages: [{ text, low, heading }] }].
+//   base: an address on the connected Canvas. Without one, where the syllabus is tells which Canvas it is.
+// Returns [{ kind, title, url, at, order, passages: [{ text, low, heading }] }].
 function courseSources(input = {}) {
   const out = [];
+  const safe = onCanvas(input.base || (input.syllabus && input.syllabus.url));
   const add = (kind, title, url, at, body, extra = {}) => {
     const passages = passagesOf(body).map((p) => ({ ...p, low: p.text.toLowerCase() }));
     if (!passages.length && !extra.keepEmpty) return;
-    out.push({ kind, title: squash(title).slice(0, 200), low: squash(title).toLowerCase(), url: url || null, at: at || null, passages, ...extra });
+    out.push({ kind, title: squash(title).slice(0, 200), low: squash(title).toLowerCase(), url: safe(url), at: at || null, passages, order: slashOrder(`${text(title)}\n${text(body)}`), ...extra });
   };
-  if (input.syllabus && text(input.syllabus.text).trim()) add('syllabus', 'Syllabus', input.syllabus.url, null, input.syllabus.text);
+  if (input.syllabus && classWords(input.syllabus.text).trim()) add('syllabus', 'Syllabus', input.syllabus.url, null, classWords(input.syllabus.text));
   for (const a of input.announcements || []) {
     if (a) add('announcement', a.title || 'Announcement', a.url || a.html_url, a.postedAt || a.posted_at, a.text, { keepEmpty: true, id: a.id });
   }
@@ -96,12 +117,12 @@ function courseSources(input = {}) {
   for (const m of input.modules || []) {
     for (const it of (m && m.items) || []) {
       if (!it || it.type === 'SubHeader' || it.type === 'File') continue; // files are sources of their own
-      out.push({ kind: 'module', title: squash(it.title).slice(0, 200), low: squash(it.title).toLowerCase(), url: it.url || it.link || null, at: null,
+      out.push({ kind: 'module', title: squash(it.title).slice(0, 200), low: squash(it.title).toLowerCase(), url: safe(it.url || it.link), at: null,
         passages: [], module: squash(m.name).slice(0, 200), itemType: it.type, due: it.due || null });
     }
   }
   for (const e of input.events || []) {
-    if (e && e.title) out.push({ kind: 'event', title: squash(e.title).slice(0, 200), low: squash(e.title).toLowerCase(), url: e.url || null, at: e.start || null, passages: [], start: e.start || null, allDay: Boolean(e.allDay) });
+    if (e && e.title) out.push({ kind: 'event', title: squash(e.title).slice(0, 200), low: squash(e.title).toLowerCase(), url: safe(e.url), at: e.start || null, passages: [], start: e.start || null, allDay: Boolean(e.allDay) });
   }
   return out;
 }
@@ -121,7 +142,9 @@ function statsOf(sources) {
       count(source.low);
       for (const p of source.passages) count(p.low);
     }
-    STATS.set(sources, { n, df, near: new Map() });
+    // How the class writes its dates in numbers, where its sources agree (see slashOrder).
+    const orders = new Set(sources.map((source) => source.order).filter(Boolean));
+    STATS.set(sources, { n, df, near: new Map(), order: orders.size === 1 ? [...orders][0] : null });
   }
   return STATS.get(sources);
 }
@@ -162,13 +185,17 @@ function initialisms(name) {
 // "Exam #3 (in-class)" -> { prefix: ['exam'], numbers: ['3'] }. Null when the name carries no small number.
 function numbered(name) {
   const dated = /\b(\d{1,2})\/(\d{1,2})\b/.exec(text(name));
-  const words = wordsOf(text(name).replace(/\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b/g, ' '));
+  const bare = text(name).replace(/\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b/g, ' ');
+  const words = wordsOf(bare);
   const at = dated ? words.length : words.findIndex((w) => isNumber(w) && !isYear(w));
   if (at < 0 || (dated ? wordsOf(text(name).slice(0, dated.index)) : words.slice(0, at)).length === 0) return null;
   const before = dated ? wordsOf(text(name).slice(0, dated.index)) : words.slice(0, at);
   const prefix = before.filter((w) => !GENERIC.has(w) && !isYear(w) && !/^\d+$/.test(w));
   if (!prefix.some((w) => !TYPE.has(w))) return null; // "Week 2 Reading": the week is not what it is
-  const numbers = dated ? [`${Number(dated[1])}/${Number(dated[2])}`] : words.slice(at).filter(isNumber).slice(0, 3);
+  // Its own number is the first one, with any joined to it ("Lab 5-6", "Quiz 3 & 4"). A number further
+  // on belongs to something else: "Quiz 2 (Chapters 3-4)" is quiz 2, "Lab 4: Chapter 7" is lab 4.
+  const own = /(?<![a-z0-9])\d{1,3}(?![a-z0-9])(?:(?:\s*(?:&|\+|and)\s*|[-–])\d{1,3}(?![a-z0-9]))*/.exec(bare.toLowerCase());
+  const numbers = dated ? [`${Number(dated[1])}/${Number(dated[2])}`] : (own ? own[0].match(/\d+/g) : []).slice(0, 3);
   return { prefix, key: prefix.join(' '), numbers, dated: Boolean(dated) };
 }
 
@@ -181,6 +208,14 @@ function edits(a, b) {
     prev = row;
   }
   return prev[b.length];
+}
+
+// A name as it is looked for in a text: all of it and no more. "Homework 1" is not in "Homework 12",
+// "Homework 1b" or "Homework 1.5", and "Exam I" is not in "Exam II". Between its words anything but a
+// letter or a digit may stand. "Homework 1-3" still names it: a range begins with it.
+function wholeName(flat) {
+  const tail = /\d$/.test(flat) ? '(?!\\.\\d)' : '';
+  return new RegExp(`(?<![a-z0-9])${flat.split(' ').map(esc).join('[^a-z0-9]+')}(?![a-z0-9])${tail}`);
 }
 
 // A word as it may be written: itself, its plural, a shorter form.
@@ -213,8 +248,8 @@ function profileOf(item, siblings = [], aliases = [], stats = null) {
   const nameSets = [name, ...aliases].map((n) => [...new Set(wordsOf(n).filter((w) => !GENERIC.has(w) && !TYPE.has(w) && !/^\d+$/.test(w) && !courseCode(w) &&
     (w.length >= 3 || acronyms.some((a) => a.toLowerCase() === w))))]);
 
-  const profile = { item, name, exact, extra: item.kind === 'extra', family: null, sets: [], caps, acronyms };
-  if (mine && family.length) {
+  const profile = { item, name, exact, named: exact.map(wholeName), extra: item.kind === 'extra', family: null, sets: [], caps, acronyms };
+  if (mine) {
     const identity = mine.prefix.filter((w) => !TYPE.has(w));
     const stems = [mine.prefix[mine.prefix.length - 1], ...mine.prefix.filter((w) => TYPE.has(w))];
     const stemForms = [...new Set(stems.flatMap((w) => [w, ...(SHORTER[w] || [])]))].map(esc).join('|');
@@ -231,16 +266,22 @@ function profileOf(item, siblings = [], aliases = [], stats = null) {
       if (said) pairs.push(`\\b(?:${said.slice(0, 2).join('|')})\\s+(?:${stemForms})\\b`, `\\b(?:${stemForms})\\s+${said[2]}\\b`);
       for (const c of caps) capPairs.push(`\\b${c}\\s*(?:#|no\\.?\\s*)?0*${n}\\b(?![\\/.:-]?\\d)`);
     }
-    profile.family = {
+    const byNumber = {
       identity: (identity.length ? identity : mine.prefix).map((w) => wordPattern(w)),
       caps: caps.map((c) => new RegExp(`\\b${c}s?\\b`)),
       pair: new RegExp(pairs.join('|')),
       capPair: capPairs.length ? new RegExp(capPairs.join('|')) : null,
-      // Any one of the kind by its number: a line that names another one is not about them all.
-      one: new RegExp(`\\b(?:${[stemForms, ...caps].join('|')})(?:e?s)?\\.?\\s*(?:#|no\\.?\\s*|number\\s*)?\\d{1,3}\\b`, 'i'),
+      // Any one of the kind by its number ("Lab 7", "Lab 1b"): a line that names another one is not about them all.
+      one: new RegExp(`\\b(?:${[stemForms, ...caps].join('|')})(?:e?s)?\\.?\\s*(?:#|no\\.?\\s*|number\\s*)?\\d{1,3}[a-z]?\\b`, 'i'),
       label: mine.prefix.join(' '),
     };
-    return profile;
+    if (family.length) {
+      profile.family = byNumber;
+      return profile;
+    }
+    // The only one of its kind in Canvas so far is still found by its words, but not where the
+    // kind is given another number: the syllabus's "Reading Quiz 11" is not "Reading Quiz 1".
+    profile.number = byNumber;
   }
   for (const words of nameSets) {
     if (!words.length) continue;
@@ -263,8 +304,7 @@ const EXTRA_CUE = /\bextra[\s-]*credit\b|\bbonus\b|\boptional\b/;
 // Is this passage about the assignment? Returns 'named' (it is named there), 'about' (enough of
 // its words), 'family' (about the group of assignments it belongs to, not this one), or null.
 function matchPassage(profile, low, original, titleLow = '') {
-  const flat = low.replace(/[^a-z0-9]+/g, ' ');
-  if (profile.exact.some((n) => flat.includes(n))) return 'named';
+  if (profile.named.some((whole) => whole.test(low))) return 'named';
   const f = profile.family;
   if (f) {
     const who = f.identity.filter((p) => p.test(low) || p.test(titleLow)).length / f.identity.length >= 0.5 || f.caps.some((p) => p.test(original));
@@ -272,6 +312,8 @@ function matchPassage(profile, low, original, titleLow = '') {
     if (who && f.pair.test(low)) return 'named';
     return who && f.identity.every((p) => p.test(low)) && !f.one.test(original) ? 'family' : null;
   }
+  const n = profile.number;
+  if (n && n.one.test(original) && !n.pair.test(low) && !(n.capPair && n.capPair.test(original))) return null;
   for (const set of profile.sets) {
     if (!covers(set, low, original)) continue;
     if (set.length === 1) {
@@ -343,13 +385,96 @@ const DATE_B = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/g;
 const DATE_C = new RegExp(`\\b(?:(this|next|last)\\s+)?${WEEKDAY_RE}\\b|\\b(today|tonight|tomorrow)\\b`, 'gi');
 const TIME = /\b(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)(?![a-z])|\b(noon|midnight)\b/gi;
 const DUE_CUE = /\b(due|deadline|by|before|until|no later than|closes?|submit(?:ted)?|turn(?:ed)? in|last (?:day|chance|opportunity))\b/i;
+// Words that say when something is handed out or opens, not when it is due: "posted Nov 30", "opens on Dec 4".
+const OPEN_CUE = /\b(?:posted|opens?|opened|available|released|assigned|handed out|unlocks?|unlocked|goes (?:out|live|up))\s+(?:(?:on|from|at|as of|starting|since)\s+)?(?:the\s+)?$/i;
+const opening = (sentence, d) => OPEN_CUE.test(sentence.slice(Math.max(0, d.index - 40), d.index));
+
+// Two numbers with a stroke between them are not always a date: "1/3 of the points", "8/10 or better",
+// "pages 3/4". What stands right before and right after tells.
+const AFTER_FRACTION = /^\s*(?:of\b|points?\b|pts?\b|marks?\b|percent\b|credit\b|correct\b|or\s+(?:better|higher|above|more|less|lower|below)\b|stars?\b|majority\b|ratio\b|scale\b|on\s+(?:(?:the|your|this|that|a|an|my|each|every)\s+)?(?:quiz|quizzes|exam|test|midterm|final|homework|assignment|paper|essay|lab|project|rubric)\b)/;
+const SCORE_BEFORE = /\b(?:scor(?:e|es|ed|ing)|grade of|mark of|earn(?:s|ed|ing)?|got|gets?|getting|receiv(?:e|es|ed|ing)|averag(?:e|es|ed|ing)|at least|minimum|need(?:s|ed)?|worth)\s+(?:(?:a|an|the|of|is|was|your|only|about|just|at least)\s+){0,3}$/;
+const PENALTY_BEFORE = /\b(?:los(?:e|es|t|ing)|deduct(?:s|ed|ing|ion)?|penalt(?:y|ies)|minus|reduc(?:e|es|ed|tion)|lower(?:s|ed)?|cut|docked|ratio)\s+(?:(?:a|an|the|of|by|is|was|your|to|than|up to)\s+){0,3}$/;
+const REFERENCE_BEFORE = /(?:\b(?:pages?|pp?|chapters?|chap|ch|sections?|sec|units?|modules?|parts?|problems?|questions?|exercises?|ex|figures?|figs?|tables?|slides?|verses?|steps?|rooms?|rm|versions?|vol|volumes?|lessons?|weeks?|levels?|items?|numbers?)\.?|§)\s*$/;
+const WEEKDAY_BEFORE = new RegExp(`\\b${WEEKDAY_RE}\\.?,?\\s*(?:the\\s+)?$`);
+// The everyday fractions are dates only where the words around them say so: "due 3/4", "Exam 2: 3/4 at 9am".
+const EVERYDAY = /^(?:1\/2|1\/3|2\/3|1\/4|3\/4)$/;
+const DATE_WORD = /\b(?:due|on|before|until|till|deadline|dated?)\s*(?:the\s+)?$/;
+const DATE_LEAD = /(?:\b(?:by|from|through|thru)|[:(–—-])\s*(?:the\s+)?$/;
+const DATE_TAIL = /^\s*(?:$|[.,;:)!?–—-]|\(|at\b|by\b|in\b|@|\d)/;
+// m: a match of DATE_B in `sentence`.
+function fractionLike(sentence, m) {
+  if (m[3]) return false; // written with its year
+  const before = sentence.slice(Math.max(0, m.index - 40), m.index).toLowerCase();
+  const after = sentence.slice(m.index + m[0].length, m.index + m[0].length + 40).toLowerCase();
+  if (/[\/.$#]$/.test(before) || /^(?:\/|[.,]\d|\s*%)/.test(after) || m[0] === '24/7') return true;
+  if (WEEKDAY_BEFORE.test(before)) return false; // "Friday 9/10"
+  if (AFTER_FRACTION.test(after) || SCORE_BEFORE.test(before) || PENALTY_BEFORE.test(before) || REFERENCE_BEFORE.test(before)) return true;
+  return EVERYDAY.test(m[0]) && !DATE_WORD.test(before) && !(DATE_LEAD.test(before) && DATE_TAIL.test(after));
+}
+
+// How a text writes its dates in numbers: 'md' when it shows the month first ("9/17" can only be
+// September 17), 'dm' when it shows the day first ("17/9"), null when it shows neither or both.
+function slashOrder(body) {
+  let md = 0;
+  let dm = 0;
+  for (const m of text(body).matchAll(DATE_B)) {
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+    if (fractionLike(body, m)) continue;
+    if (a >= 1 && a <= 12 && b > 12 && b <= 31) md++;
+    else if (b >= 1 && b <= 12 && a > 12 && a <= 31) dm++;
+  }
+  return md && !dm ? 'md' : dm && !md ? 'dm' : null;
+}
+
+// The language the browser is set to, where there is a browser.
+const browserLanguage = () => (typeof navigator === 'object' && navigator && typeof navigator.language === 'string' ? navigator.language : null);
+// How a date in numbers is read where a language is spoken: the month first in the United States
+// (and for English with no country given), the day first everywhere else. Null when no language is known.
+function orderFor(language) {
+  const parts = text(language).trim().split(/[-_]/);
+  if (!/^[a-z]{2,3}$/i.test(parts[0])) return null;
+  const region = parts.slice(1).find((part) => /^(?:[a-z]{2}|\d{3})$/i.test(part));
+  return (region ? region.toUpperCase() === 'US' : parts[0].toLowerCase() === 'en') ? 'md' : 'dm';
+}
+
+// No sentence is read further than this. Text that runs on without an end (a table out of a PDF) is
+// taken a stretch at a time, so a very long line costs no more than its length.
+const LONGEST = 2000;
+function stretches(s) {
+  const out = [];
+  let from = 0;
+  while (s.length - from > LONGEST) {
+    const space = s.lastIndexOf(' ', from + LONGEST);
+    const to = space > from + LONGEST / 2 ? space : from + LONGEST;
+    out.push(s.slice(from, to));
+    from = s[to] === ' ' ? to + 1 : to;
+  }
+  if (from < s.length) out.push(s.slice(from));
+  return out;
+}
 
 // The dates one sentence gives. `posted` (ms) is when it was written, for "Thursday" and "tomorrow";
-// `term` is { from, to } (ms), the stretch of the class, for a date written without its year.
-function datesIn(sentence, { posted = null, term = null, now = Date.now() } = {}) {
+// `term` is { from, to } (ms), the stretch of the class, for a date written without its year, and
+// for telling "12/4" in a fall class (December 4) from April 12;
+// `order` is how its source writes dates in numbers ('md' or 'dm', see slashOrder), where that is known.
+// `language` is the reader's own (as a browser names it: "en-US"), by default the browser's: the last
+// thing to go by for "11/12". With none known, a date that nothing tells apart comes back as both
+// readings, each marked shaky and `either`.
+function datesIn(whole, { posted = null, term = null, now = Date.now(), order = null, language = browserLanguage() } = {}) {
+  const sentence = text(whole).slice(0, LONGEST);
   const found = [];
-  const taken = [];
-  const free = (i, n) => !taken.some(([a, b]) => i < b && i + n > a);
+  // What a pattern has taken is not read again by the next. Each pattern's matches come from left to
+  // right, so the stretches taken before it are walked once, not once for every match.
+  const written = [];
+  const numbers = [];
+  const clear = (spans) => {
+    let k = 0;
+    return (i, n) => {
+      while (k < spans.length && spans[k][1] <= i) k++;
+      return k === spans.length || spans[k][0] >= i + n;
+    };
+  };
   const times = [...sentence.matchAll(TIME)].map((m) => {
     if (m[4]) return { index: m.index, h: m[4].toLowerCase() === 'noon' ? 12 : 23, min: m[4].toLowerCase() === 'noon' ? 0 : 59 };
     let h = Number(m[1]) % 12;
@@ -393,20 +518,50 @@ function datesIn(sentence, { posted = null, term = null, now = Date.now() } = {}
     const y = m[4] ? Number(m[4]) : yearFor(month, dayOf, weekday);
     const hit = build(y, month, dayOf, m.index, m[0].length);
     if (!hit) continue;
-    taken.push([m.index, m.index + m[0].length]);
+    written.push([m.index, m.index + m[0].length]);
     found.push({ ...hit, raw: m[0], index: m.index, shaky: weekday != null && hit.at.getDay() !== weekday });
   }
+  const notWritten = clear(written);
   for (const m of sentence.matchAll(DATE_B)) {
-    const month = Number(m[1]) - 1;
-    const dayOf = Number(m[2]);
-    if (month < 0 || month > 11 || dayOf < 1 || dayOf > 31 || !free(m.index, m[0].length)) continue;
-    const y = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : yearFor(month, dayOf, null);
-    const hit = build(y, month, dayOf, m.index, m[0].length);
-    if (!hit) continue;
-    taken.push([m.index, m.index + m[0].length]);
-    found.push({ ...hit, raw: m[0], index: m.index, shaky: false });
+    if (!notWritten(m.index, m[0].length) || fractionLike(sentence, m)) continue;
+    const named = WEEKDAY_BEFORE.exec(sentence.slice(Math.max(0, m.index - 20), m.index).toLowerCase());
+    const weekday = named ? WEEKDAYS.indexOf(named[1].slice(0, 3)) : null;
+    const read = (month, dayOf) => {
+      if (month < 0 || month > 11 || dayOf < 1 || dayOf > 31) return null;
+      const y = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : yearFor(month, dayOf, weekday);
+      return build(y, month, dayOf, m.index, m[0].length);
+    };
+    const monthFirst = read(Number(m[1]) - 1, Number(m[2]));
+    const dayFirst = Number(m[1]) === Number(m[2]) ? null : read(Number(m[2]) - 1, Number(m[1]));
+    if (!monthFirst && !dayFirst) continue;
+    numbers.push([m.index, m.index + m[0].length]);
+    const one = (hit, open) => found.push({ ...hit, raw: m[0], index: m.index, shaky: open, ...(open ? { either: true } : {}) });
+    if (!monthFirst || !dayFirst) { one(monthFirst || dayFirst, false); continue; }
+    // Both readings are dates. A weekday written with it decides ("Friday 12/4"), then what the
+    // source shows elsewhere; failing that, when it was written: a deadline falls soon after, not
+    // months away or weeks before. Then the term: a deadline lies among the class's own dates. Last,
+    // how the reader's own language writes dates. With no language known it stays open.
+    const fits = (d) => weekday != null && d.at.getDay() === weekday;
+    let pick = fits(monthFirst) !== fits(dayFirst) ? (fits(monthFirst) ? 'md' : 'dm') : order;
+    if (!pick && posted != null) {
+      const soon = (d) => d.at - posted >= -3 * DAY && d.at - posted <= 60 * DAY;
+      const far = (d) => d.at - posted < -21 * DAY || d.at - posted > 120 * DAY;
+      pick = soon(monthFirst) && far(dayFirst) ? 'md' : soon(dayFirst) && far(monthFirst) ? 'dm' : null;
+    }
+    if (!pick && term) {
+      // Inside: among the dates Canvas has for the class, with two weeks more for finals. The last of
+      // those dates may be weeks before the class really ends, so a reading only counts as outside
+      // when it is well past a term of four months from its first date.
+      const inside = (d) => d.at >= term.from && d.at <= term.to + 14 * DAY;
+      const outside = (d) => d.at < term.from - 21 * DAY || d.at > Math.max(term.to, term.from + 120 * DAY) + 45 * DAY;
+      pick = inside(monthFirst) && outside(dayFirst) ? 'md' : inside(dayFirst) && outside(monthFirst) ? 'dm' : null;
+    }
+    if (!pick) pick = orderFor(language);
+    if (pick) one(pick === 'dm' ? dayFirst : monthFirst, false);
+    else { one(monthFirst, true); one(dayFirst, true); }
   }
   if (posted != null) {
+    const free = clear([...written, ...numbers].sort((a, b) => a[0] - b[0]));
     for (const m of sentence.matchAll(DATE_C)) {
       if (!free(m.index, m[0].length) || (m[1] && /next|last/i.test(m[1]))) continue;
       const from = new Date(posted);
@@ -421,24 +576,34 @@ function datesIn(sentence, { posted = null, term = null, now = Date.now() } = {}
   return found;
 }
 
-const sentencesOf = (s) => text(s).split(/(?<=[.!?])\s+(?=[A-Z(“"])|\n+/).map((x) => x.trim()).filter(Boolean);
+const sentencesOf = (s) => text(s).split(/(?<=[.!?])\s+(?=[A-Z(“"])|\n+/).map((x) => x.trim()).filter(Boolean).flatMap(stretches);
 
 // Is one of these dates what the sentence calls due? The word has to sit right before the date
 // ("due by this Thursday", "deadline is September 17th") or right after it ("Nov 19: project due").
 function dueDates(sentence, options) {
   const cues = [...sentence.matchAll(new RegExp(DUE_CUE.source, 'gi'))].map((m) => [m.index, m.index + m[0].length]);
   if (!cues.length) return [];
-  return datesIn(sentence, options).filter((d) => cues.some(([from, to]) => (d.index >= to && d.index - to <= 30) || (from >= d.index + d.raw.length && from - (d.index + d.raw.length) <= 20)));
+  const dates = datesIn(sentence, options).filter((d) => !opening(sentence, d));
+  const due = new Set();
+  for (const [from, to] of cues) {
+    const after = dates.filter((d) => d.index >= to && d.index - to <= 30);
+    const before = dates.filter((d) => from >= d.index + d.raw.length && from - (d.index + d.raw.length) <= 20);
+    // A word that leads straight up to a date ("opens Dec 4 and closes Dec 11") is about that one, not the one before it.
+    const led = after.some((d) => d.index - to <= 12);
+    for (const d of led ? after : [...after, ...before]) due.add(d);
+  }
+  return dates.filter((d) => due.has(d));
 }
 
 // The deadlines a passage about an assignment states.
 function deadlinesIn(passage, options) {
   const out = [];
   const seen = new Set();
-  // A line of a schedule ("Exam 3: December 3") is a date without saying "due".
+  // A line of a schedule ("Exam 3: December 3") is a date without saying "due", but never the
+  // day something is posted or opens ("Homework 5: posted Nov 30, due Dec 7").
   const scheduleLine = passage.length <= 90 && /:\s/.test(passage);
   for (const s of sentencesOf(passage)) {
-    for (const d of scheduleLine ? datesIn(s, options) : dueDates(s, options)) {
+    for (const d of scheduleLine ? datesIn(s, options).filter((x) => !opening(s, x)) : dueDates(s, options)) {
       const key = d.at.getTime();
       if (seen.has(key)) continue;
       seen.add(key);
@@ -469,10 +634,14 @@ function sourceLabel(source) {
 }
 
 // What the class says about one assignment.
-//   options: { aliases, term: { from, to }, now, limit }
+//   options: { aliases, term: { from, to }, now, limit, language }
+//   language: the reader's own, for a date like "11/12" (see datesIn). Left out, it is the browser's.
 // Returns { passages: [{ kind, title, url, at, level, quote, where }], dates: [...], due, links: [{ url, where }] }
 //   due: the deadline the class states for it, newest word first:
 //        { at (ISO), timed, where, url, quote, agree, others: [{ at, timed, where }] } or null
+//   dates: every date found for it. One marked `shaky` is never the deadline: its weekday does not fit,
+//        or (`either`) it is one of the two readings of a date like "5/12" that nothing settles,
+//        not even the reader's language.
 function connect(item, siblings, sources, options = {}) {
   const stats = statsOf(sources);
   // Other names the class uses: options.aliases(item) -> [names].
@@ -510,7 +679,7 @@ function connect(item, siblings, sources, options = {}) {
       // What is said of the whole group ("all quizzes are open book") is taken from the syllabus and the pages only.
       if (level === 'family' && source.kind !== 'syllabus' && source.kind !== 'page') continue;
       // Inside a file, only a line that carries a date (a schedule) is taken on its words alone.
-      if (source.kind === 'file' && !inTitle && !datesIn(p.text, { term: options.term || null, now }).length) continue;
+      if (source.kind === 'file' && !inTitle && !sentencesOf(p.text).some((s) => datesIn(s, { term: options.term || null, now, language: options.language }).length)) continue;
       const got = [p];
       // A heading that names the assignment brings the section under it along.
       if (p.heading && level !== 'family' && !/:\s*\S/.test(p.text)) {
@@ -554,7 +723,7 @@ function connect(item, siblings, sources, options = {}) {
       continue;
     }
     const posted = h.source.kind === 'announcement' && h.source.at ? Date.parse(h.source.at) : null;
-    const opts = { posted, term: options.term || null, now };
+    const opts = { posted, term: options.term || null, now, order: h.source.order || (stats && stats.order) || null, language: options.language };
     const found = [];
     if (h.titleCounts) for (const d of dueDates(h.source.title, opts)) found.push({ ...d, quote: h.source.title });
     // A date counts when its own sentence names the assignment, or nothing else is talked about around it.
@@ -563,7 +732,7 @@ function connect(item, siblings, sources, options = {}) {
     for (const d of found) {
       if (seen.has(d.at.getTime())) continue;
       seen.add(d.at.getTime());
-      dates.push({ ...base, at: d.at.toISOString(), timed: d.timed, quote: d.quote, shaky: d.shaky });
+      dates.push({ ...base, at: d.at.toISOString(), timed: d.timed, quote: d.quote, shaky: d.shaky, either: Boolean(d.either) });
     }
   }
 
@@ -636,11 +805,13 @@ function schemeAliases(scheme) {
 
 // Every announcement of the term where the class's materials were read, and the ones the last
 // sync brought (they can be newer than the materials). Both shapes Easel keeps are taken.
-function allAnnouncements(term, recent) {
+// With `base`, an address on the connected Canvas, only links that lead there are kept (see onCanvas).
+function allAnnouncements(term, recent, base) {
   const out = new Map();
+  const safe = base ? onCanvas(base) : (url) => url || null;
   for (const a of [...(term || []), ...(recent || [])]) {
     if (!a || a.id == null) continue;
-    const one = { id: String(a.id), title: text(a.title), postedAt: a.postedAt || a.posted_at || null, url: a.url || a.html_url || null, text: text(a.text) };
+    const one = { id: String(a.id), title: text(a.title), postedAt: a.postedAt || a.posted_at || null, url: safe(a.url || a.html_url), text: text(a.text) };
     const had = out.get(one.id);
     // Of two copies of one announcement, the fuller text: one of them is kept without its links.
     out.set(one.id, had && had.text.length > one.text.length ? { ...had, url: had.url || one.url } : one);

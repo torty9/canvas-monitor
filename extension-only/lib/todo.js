@@ -7,28 +7,43 @@
 // `marked` holds the ids the student marked done by hand.
 function todoBucket(i, now, marked) {
   const due = i.due ? Date.parse(i.due) : null;
-  const future = due != null && due >= now;
+  // Something for a whole day is stamped with the start of that day, and is not over before the day is.
+  const future = due != null && (i.allDay ? todoDayEnd(due) : due) >= now;
   const canvasDone = i.status !== 'todo';
+  // Canvas also calls an assignment locked while a module asks for something else first, or its
+  // opening date is still ahead. Only one whose closing date has passed is gone for good.
+  const closed = Boolean(i.locked && i.lockAt && Date.parse(i.lockAt) <= now);
   if (i.kind === 'event') {
     if (!future) return null;
     return i.key ? { list: 'upcoming' } : { hidden: 'Calendar event, not an assignment' };
   }
   if (i.reminderFor) return future ? { hidden: `Date placeholder; the date is shown on “${i.reminderFor}”` } : null;
   if (i.kind === 'ungraded') {
-    if (future || (due == null && !canvasDone && !i.inPerson && !i.locked)) return { hidden: i.why };
+    if (future || (due == null && !canvasDone && !i.inPerson && !closed)) return { hidden: i.why };
     return null;
   }
   if (future) return { list: 'upcoming' };
   if (canvasDone) return null;
   const byHand = marked.has(i.id);
-  if (due != null) return !i.inPerson && !i.locked ? { list: byHand ? 'marked' : 'overdue' } : null;
+  if (due != null) {
+    if (i.inPerson || closed) return null;
+    if (byHand) return { list: 'marked' };
+    // Optional work that was not done is not late work.
+    return i.kind === 'extra' ? { hidden: 'Extra credit, and its date has passed' } : { list: 'overdue' };
+  }
   if (i.inPerson) return { hidden: 'Gradebook column with no date and nothing to submit online' };
-  return i.locked ? null : { list: byHand ? 'marked' : 'nodate' };
+  return closed ? null : { list: byHand ? 'marked' : 'nodate' };
+}
+
+// The last moment of the local day that `ms` falls on.
+function todoDayEnd(ms) {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() - 1;
 }
 
 // data: what buildItems() returns. options: { now (ms), manualDone (ids marked done by hand) }.
-// Returns { overdue, days: [{ day, items }], nodate, marked, hidden: [{ item, reason }], counts }.
-// `day` is local midnight in ms; every list is sorted the way the dashboard shows it.
+// Returns { overdue, upcoming, days: [{ day, items }], nodate, marked, hidden: [{ item, reason }], counts }.
+// `days` is `upcoming` by day; `day` is local midnight in ms. Every list is sorted the way the dashboard shows it.
 function todoView(data, options = {}) {
   const now = options.now == null ? Date.now() : options.now;
   const marked = new Set(options.manualDone || []);
@@ -73,8 +88,8 @@ function todoView(data, options = {}) {
     dueWeek: todo.filter((i) => Date.parse(i.due) - now < 7 * 24 * 3600e3).length,
     extraCredit: [...todo, ...lists.nodate].filter((i) => i.kind === 'extra').length,
   };
-  return { overdue: lists.overdue, days, nodate: lists.nodate, marked: lists.marked, hidden, counts };
+  return { overdue: lists.overdue, upcoming: lists.upcoming, days, nodate: lists.nodate, marked: lists.marked, hidden, counts };
 }
 
-if (typeof module !== 'undefined') module.exports = { todoBucket, todoView };
-else Object.assign(globalThis, { todoBucket, todoView });
+if (typeof module !== 'undefined') module.exports = { todoBucket, todoView, todoDayEnd };
+else Object.assign(globalThis, { todoBucket, todoView, todoDayEnd });

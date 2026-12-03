@@ -1,8 +1,13 @@
 // Builds what is uploaded to the Chrome Web Store: a ZIP of extension-only/, with the name
 // and summary of the listing in its manifest, after checking that it is fit to upload.
 //
-//   node store/package.js            checks, and writes store/build/easel-<version>.zip
-//   node store/package.js --check    checks only
+//   node store/package.js                 checks, and writes store/build/easel-<version>.zip
+//   node store/package.js --out <folder>  the same, into another folder
+//   node store/package.js --check         checks only
+//
+// What goes in is what git knows of in extension-only/, never a file .gitignore hides (a key,
+// a log). A package is only written from a folder with nothing uncommitted or untracked in it,
+// so what is uploaded is exactly a commit.
 //
 // Nothing here changes extension-only/ itself: the folder you load unpacked stays "Easel
 // (extension-only)", so it can be told apart from the Easel installed from the store.
@@ -13,6 +18,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const SOURCE = path.join(ROOT, 'extension-only');
@@ -26,10 +32,29 @@ function storePage(html) {
   return html.replace(/<title>([^<]*)<\/title>/, (all, title) => `<title>${title.replace(/\s*\(extension-only\)/gi, '').trim() || 'Easel'}</title>`);
 }
 
+const git = (args) => execFileSync('git', args, { cwd: SOURCE, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+// The folder's files that git knows of: committed, or new and not ignored. Links are left out.
+function known() {
+  return [...new Set(git(['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '.']).split('\0').filter(Boolean))]
+    .filter((name) => {
+      try {
+        return fs.lstatSync(path.join(SOURCE, name)).isFile();
+      } catch {
+        return false; // deleted, and not committed yet
+      }
+    });
+}
+
+// What in extension-only/ differs from the last commit: changed, new or deleted files. Empty when it is clean.
+function uncommitted() {
+  return git(['status', '--porcelain=v1', '--untracked-files=all', '--', '.']).split('\n').filter(Boolean);
+}
+
 // Every file that goes into the package, as [name with forward slashes, bytes], sorted.
 function files() {
-  return fs.readdirSync(SOURCE, { recursive: true }).map(String).map((f) => f.split(path.sep).join('/')).sort()
-    .filter((name) => fs.statSync(path.join(SOURCE, name)).isFile() && !LEFT_OUT.some((re) => re.test(name)))
+  return known().sort()
+    .filter((name) => !LEFT_OUT.some((re) => re.test(name)))
     .map((name) => {
       if (name === 'manifest.json') return [name, Buffer.from(JSON.stringify(storeManifest(), null, 2) + '\n')];
       const bytes = fs.readFileSync(path.join(SOURCE, name));
@@ -190,11 +215,18 @@ if (require.main === module) {
   if (process.argv.includes('--check')) {
     console.log(`Fit to upload: "${storeManifest().name}" ${storeManifest().version}, ${files().length} files.`);
   } else {
-    const made = build();
-    console.log(`Wrote ${path.relative(ROOT, made.zipFile)}: ${made.count} files, ${(made.bytes / 1024).toFixed(0)} KB.`);
-    console.log(`Wrote ${path.relative(ROOT, made.policyFile)}: the page published as the privacy policy.`);
-    console.log(`Wrote ${path.relative(ROOT, made.descriptionFile)}: the listing's description, ready to paste.`);
+    const changed = uncommitted();
+    if (changed.length) {
+      console.error(`Not packaged: extension-only/ has changes that are not committed. Commit them (or put them away), then run this again:\n  ${changed.join('\n  ')}`);
+      process.exit(1);
+    }
+    const at = process.argv.indexOf('--out');
+    const made = build(at > 0 && process.argv[at + 1] ? path.resolve(process.argv[at + 1]) : undefined);
+    const shown = (file) => (path.relative(ROOT, file).startsWith('..') ? file : path.relative(ROOT, file));
+    console.log(`Wrote ${shown(made.zipFile)}: ${made.count} files, ${(made.bytes / 1024).toFixed(0)} KB.`);
+    console.log(`Wrote ${shown(made.policyFile)}: the page published as the privacy policy.`);
+    console.log(`Wrote ${shown(made.descriptionFile)}: the listing's description, ready to paste.`);
   }
 }
 
-module.exports = { files, storeManifest, problems, build, zipOf, policyPage, shownOnPage, shownByScript, LISTING };
+module.exports = { files, uncommitted, storeManifest, problems, build, zipOf, policyPage, shownOnPage, shownByScript, LISTING };

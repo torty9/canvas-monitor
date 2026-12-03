@@ -1,13 +1,14 @@
 {
   "name": "easel",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "private": true,
+  "license": "MIT",
   "description": "Easel, the tool that holds up your Canvas: clears away the clutter and shows what really needs to get done",
   "scripts": {
-    "test": "node --test",
+    "test": "node --test \"test/*.test.js\"",
     "icons": "node scripts/make-icons.js"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.2"
   }
 }

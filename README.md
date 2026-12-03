@@ -55,8 +55,9 @@ three weeks. Under **What changed** it lists news such as a new class or a chang
 about your classes when AI is on. The gear in the bar opens **Settings**: your Canvas link,
 AI, your data and the tour. Easel follows the light or dark setting of your computer.
 
-Canvas is read when the dashboard is opened and when you press **Refresh**, never in the
-background.
+Canvas is read when the dashboard is opened and when you press **Refresh**. A class's modules
+and files take longer, so Easel goes on reading them for as long as its dashboard tab stays
+open, also behind other tabs. It reads only while its page is open, never when it is closed.
 
 ## AI, if you want it
 
@@ -74,7 +75,7 @@ else. [`extension-only/README.md`](extension-only/README.md) describes both in f
 Everything Easel reads is kept in this browser, under the extension. **Your data** in
 Settings lists what is kept, exports it as a ZIP and erases it. Removing the extension
 removes all of it. With Claude turned on, a copy of your class data is also kept in
-`.easel` in your home folder, which you delete yourself.
+`.easel` in your home folder. **Erase everything** asks the helper to delete that copy and says if it could not; then you delete the folder yourself. Removing the extension does not remove it.
 
 ## For whoever works on it
 
@@ -86,11 +87,13 @@ removes all of it. With Claude turned on, a copy of your class data is also kept
 - [`store/`](store/) is the Chrome Web Store listing. `node store/package.js` checks the
   extension and writes the ZIP that is uploaded; [`store/listing.md`](store/listing.md)
   goes through the developer dashboard field by field.
-- `npm test` runs the tests (Node 22 or newer; there are no packages to install).
+- `npm test` runs the tests (Node 22.2 or newer; there are no packages to install).
 - [`docs/extension-only-plan.md`](docs/extension-only-plan.md) is the plan the extension was
   built from, with the decisions made along the way.
 
 ## Notes
+
+Easel is released under the MIT licence (see [`LICENSE`](LICENSE)).
 
 Easel is an independent project, not affiliated with or endorsed by Instructure, OpenAI or
 Anthropic. Canvas is a trademark of Instructure, Inc.

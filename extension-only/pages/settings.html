@@ -18,17 +18,17 @@
 
   <section id="canvas" aria-labelledby="canvas-title">
     <h2 id="canvas-title">Canvas</h2>
-    <div id="canvas-app" aria-live="polite"></div>
+    <div id="canvas-app"></div>
   </section>
 
   <section id="ai" aria-labelledby="ai-title">
     <h2 id="ai-title">AI</h2>
-    <div id="ai-app" aria-live="polite"></div>
+    <div id="ai-app"></div>
   </section>
 
   <section id="data" aria-labelledby="data-title">
     <h2 id="data-title">Your data</h2>
-    <div id="data-app" aria-live="polite"></div>
+    <div id="data-app"></div>
   </section>
 
   <section id="help" aria-labelledby="help-title">
@@ -50,6 +50,8 @@
       </div>
     </div>
   </section>
+  <!-- The sections are drawn again whole, so none of them is read out: what changed is said here, once. -->
+  <p id="say" class="sr" role="status"></p>
 </main>
 <!-- The libraries the dashboard loads, in its order: the Canvas section uses what the dashboard's first page uses. -->
 <script src="../lib/classify.js"></script>

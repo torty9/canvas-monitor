@@ -1,16 +1,17 @@
-// Lays out everything Easel knows about Canvas as plain files that the chat assistant
-// (the Claude CLI) can read and search. Here they are built, in memory, as a Map of
-// path -> text; the helper for Claude Code writes them into the folder the CLI reads:
+// Lays out everything Easel knows about Canvas as plain files that Ask Easel can read and
+// search. Here they are built, in memory, as a Map of path -> text. With Claude, the helper
+// for Claude Code writes them into the folder the CLI reads; with ChatGPT they stay in the
+// background script's memory (chatgpt-chat.js):
 //
-//   data/chat/overview.md          what is open right now, across all classes
-//   data/chat/courses/<class>.md   one class: grade, categories, every assignment, announcements
-//   data/chat/syllabus/<class>.txt the logged syllabus text
-//   data/chat/instructions/<class>/<assignment>.md   what one assignment asks for, and its rubric
-//   data/chat/materials/<class>/outline.md        the class's modules and what is in each
-//   data/chat/materials/<class>/files/<file>.txt  the text of one course file (slides, study guide, prompt)
-//   data/chat/materials/<class>/pages/<page>.md   one Canvas page
-//   data/chat/materials/<class>/announcements.md  every announcement of the term
-//   data/chat/log.md               Easel's own log (new classes, syllabus changes)
+//   overview.md          what is open right now, across all classes
+//   courses/<class>.md   one class: grade, categories, every assignment, announcements
+//   syllabus/<class>.txt the logged syllabus text
+//   instructions/<class>/<assignment>.md   what one assignment asks for, and its rubric
+//   materials/<class>/outline.md        the class's modules and what is in each
+//   materials/<class>/files/<file>.txt  the text of one course file (slides, study guide, prompt)
+//   materials/<class>/pages/<page>.md   one Canvas page
+//   materials/<class>/announcements.md  every announcement of the term
+//   log.md               Easel's own log (new classes, syllabus changes)
 //
 // Dates are written in this computer's local time so the assistant never has to convert.
 //
@@ -126,6 +127,24 @@ function groupLine(g) {
   return `- ${g.name}: ${bits.join(', ')}`;
 }
 
+// No line of the export is longer than this. Claude Code's file reader may cut a longer line,
+// and ChatGPT's reads a file in parts: wrapped here, both see all of a long paragraph.
+const WRAP = 1500;
+function wrapLines(text) {
+  return text.split('\n').map((line) => {
+    const out = [];
+    let rest = line;
+    while (rest.length > WRAP) {
+      let cut = rest.lastIndexOf(' ', WRAP);
+      if (cut < WRAP / 2) cut = WRAP; // no space near the end: cut where the limit is
+      out.push(rest.slice(0, cut).trimEnd());
+      rest = rest.slice(cut).trimStart();
+    }
+    out.push(rest);
+    return out.join('\n');
+  }).join('\n');
+}
+
 const slugify = (s, n = 50) => String(s).toLowerCase().replace(/\.[a-z0-9]{2,5}$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, n) || 'file';
 // Material a student asks for before an exam.
 const REVIEW = /study guide|review|practice|exam|midterm|final/i;
@@ -159,8 +178,13 @@ function materialFiles(c, rec, slug, store, now) {
   };
 
   const pagePaths = new Map();
+  const taken = new Set();
   for (const p of rec.pages) {
-    const file = `${dir}/pages/${slugify(p.slug, 80)}.md`;
+    // Two long page names can share their first 80 characters; each still gets a file of its own.
+    let name = slugify(p.slug, 80);
+    for (let n = 2; taken.has(name); n++) name = `${slugify(p.slug, 80)}-${n}`;
+    taken.add(name);
+    const file = `${dir}/pages/${name}.md`;
     pagePaths.set(p.slug, file);
     files.set(file, [`# ${p.title}`, '', `Class: ${c.code}: ${c.name}`, p.url ? `Canvas page: ${p.url}` : null,
       p.updatedAt ? `Last changed in Canvas: ${when(p.updatedAt)}` : null, '', p.text].filter((x) => x != null).join('\n') + '\n');
@@ -455,13 +479,13 @@ function buildContext(input, now = Date.now()) {
     for (const g of c.weighted ? c.groups : []) if (g.weight > 0 && g.count === 0) gaps.push(`- [${c.code}] ${g.name}: ${g.weight}% of the grade, nothing posted in Canvas yet`);
   }
   ov.push('', `## Grade categories that count but have nothing posted in Canvas (${gaps.length})`, '', ...(gaps.length ? gaps : ['None.']));
-  const overview = ov.join('\n') + '\n';
-  files.set('overview.md', overview);
+  files.set('overview.md', ov.join('\n') + '\n');
 
   files.set('log.md', ['# Easel log (new classes, syllabus reads and changes), newest first', '',
     ...(input.activity.length ? input.activity.map((a) => `- ${when(a.at)}: ${a.message}`) : ['Nothing logged yet.'])].join('\n') + '\n');
 
-  return { files, overview };
+  for (const [file, text] of files) files.set(file, wrapLines(text));
+  return { files, overview: files.get('overview.md') };
 }
 
 const api = { buildContext };

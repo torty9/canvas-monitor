@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
 <title>Easel</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='64 64 896 896'%3E%3Crect x='64' y='64' width='896' height='896' rx='196' fill='%232c2c2e'/%3E%3Cg transform='translate(64 64) scale(14)' fill='none' stroke-linecap='round'%3E%3Cpath d='M32 37V51' stroke='%238e8e93' stroke-width='5'/%3E%3Cpath d='M32 13 18 52M32 13 46 52M14 37H50' stroke='%23fff' stroke-width='5.5'/%3E%3C/g%3E%3C/svg%3E">
 <style>
@@ -205,7 +206,8 @@
   .banner.warn { background: var(--orange-soft); color: var(--orange); }
   .banner.bad { background: var(--red-soft); color: var(--red); }
   .banner a { color: inherit; font-weight: 600; text-decoration: underline; }
-  .banner > div { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  /* The words start from a width of their own, so on a narrow window it is the buttons that wrap, not the words away from their icon. */
+  .banner > div { flex: 1 1 14em; min-width: 0; overflow-wrap: anywhere; }
   .banner { flex-wrap: wrap; }
   .banner .acts { flex: none; display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0; }
   .banner .btn { background: var(--surface); color: var(--text); text-decoration: none; }
@@ -230,6 +232,7 @@
   .stat:not(:disabled):active { transform: scale(.98); }
   .stat.on, .stat.on:hover { box-shadow: var(--card-shadow), inset 0 0 0 2px var(--accent); }
   .filters .only { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-2); }
+  .stat .n, .stat .l { display: block; }
   .stat .n { font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
   .stat .l { color: var(--text-2); font-size: 13px; margin-top: 3px; }
   .stat.alert .n { color: var(--red); }
@@ -262,9 +265,12 @@
   h2 { font-size: 22px; font-weight: 700; letter-spacing: -.015em; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
   h2 .count { font-size: 15px; font-weight: 400; letter-spacing: 0; color: var(--text-2); }
   h2.danger { color: var(--red); }
-  h2 .end { margin-left: auto; align-self: center; }
+  /* A heading with a control beside it: the control is not part of the heading. */
+  .head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .head .end { margin-left: auto; align-self: center; }
   .hint { color: var(--text-2); font-size: 14px; margin-top: 4px; max-width: 64ch; }
-  h2 + .list, h2 + .cards, h2 + .empty, .hint + .list, .hint + .cards, .hint + .empty { margin-top: 12px; }
+  h2 + .list, h2 + .cards, h2 + .empty, .head + .list, .head + .empty, .hint + .list, .hint + .cards, .hint + .empty { margin-top: 12px; }
+  .list + .hint { margin-top: 10px; }
   h3 { font-size: 15px; font-weight: 600; margin: 20px 4px 8px; display: flex; gap: 8px; align-items: baseline; }
   h3 .sub { font-weight: 400; color: var(--text-2); }
   h3 .tag { color: var(--link); }
@@ -283,16 +289,21 @@
   .tick .ic { width: 13px; height: 13px; stroke-width: 3; }
   .tick.canvas { background: var(--green-soft); color: var(--green); }
   button.check { cursor: pointer; border-radius: 50%; }
+  /* Inside the circle's own box: the list cuts off anything drawn past its edge. */
+  button.check:focus-visible { outline-offset: -4px; }
   button.check .tick { box-shadow: inset 0 0 0 1.75px var(--c); color: transparent; transition: background-color .2s, color .2s, transform .2s var(--ease); }
   button.check:hover .tick { color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); }
   button.check:active .tick { transform: scale(.88); }
   button.check.on .tick { background: var(--c); color: #fff; }
+  /* The row reaches a little to the left of its words, so its focus ring goes around the first letter and not through it. */
   .row .link {
-    flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px 12px 0;
+    flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px 12px 8px; margin-left: -8px;
     color: inherit; text-decoration: none; font: inherit; text-align: left; background: none; border: 0; border-radius: 0; cursor: pointer;
   }
   .row .link:hover { text-decoration: none; }
   .row .link:focus-visible { outline-offset: -3px; border-radius: var(--r-m); }
+  /* A row is a button, and a button holds only words: its parts are spans laid out as blocks. */
+  .link .title, .link .meta, .link .note, .link .when .t, .link .when .r { display: block; }
   .main { flex: 1 1 auto; min-width: 0; }
   .title { font-size: 15px; font-weight: 600; letter-spacing: -.005em; overflow-wrap: anywhere; }
   .meta { color: var(--text-2); font-size: 13px; margin-top: 1px; overflow-wrap: anywhere; }
@@ -300,10 +311,12 @@
   .note { color: var(--text-2); font-size: 13px; margin-top: 3px; overflow-wrap: anywhere; }
   .badge {
     display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; letter-spacing: 0; border-radius: 999px;
-    padding: 1px 8px; margin-left: 6px; vertical-align: 1px; white-space: nowrap; background: var(--fill); color: var(--text-2);
+    padding: 1px 8px; margin-left: 6px; vertical-align: 1px; white-space: nowrap; background: var(--fill);
+    /* A step stronger than the secondary text, so the small letters still hold 4.5:1 on a row that is hovered. */
+    color: color-mix(in srgb, var(--text-2) 90%, var(--text));
   }
   .badge.ec { background: var(--purple-soft); color: var(--purple); }
-  .badge.done { background: var(--green-soft); color: var(--green); }
+  .badge.done { background: var(--green-soft); color: color-mix(in srgb, var(--green) 90%, var(--text)); }
   .badge.new { background: var(--accent-soft); color: var(--link); }
   .badge .ic { width: 11px; height: 11px; stroke-width: 3; }
   .when { flex: none; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -347,13 +360,7 @@
   .toast button:hover { text-decoration: underline; }
   @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 10px); } }
 
-  /* ----- First time here: the welcome, then a walk around the page ----- */
-  .welcome { text-align: center; margin: 40px auto 8px; max-width: 640px; }
-  .welcome .glyph, .scrolled .welcome .glyph { width: 56px; height: 56px; border-radius: var(--r-l); margin: 0 auto 18px; }
-  .welcome .glyph .ic { width: 30px; height: 30px; }
-  .welcome h1 { font-size: 34px; font-weight: 700; line-height: 1.12; letter-spacing: -.022em; }
-  .welcome .tag { font-size: 17px; color: var(--text-2); margin-top: 6px; }
-  .welcome .lede { font-size: 17px; color: var(--text-2); margin: 14px auto 0; max-width: 52ch; text-wrap: balance; }
+  /* ----- First time here: what Easel is, then a walk around the page ----- */
   .points { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 28px; text-align: left; }
   .point { background: var(--surface); border-radius: var(--r-l); padding: 16px; box-shadow: var(--card-shadow); }
   .point .orb { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--link); margin-bottom: 10px; }
@@ -376,25 +383,21 @@
   .tour-foot .btn { min-height: 32px; padding: 0 16px; }
   .tour-foot .linkish { text-decoration: none; }
   footer .tagline { color: var(--text); font-weight: 600; margin-bottom: 4px; }
-  footer .nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 8px; }
+  footer .nav { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 8px; }
+  /* When Canvas was last read: said here once the bar has no room for the words. */
+  footer .read { display: none; margin-bottom: 4px; }
   footer .nav a, footer .nav .linkish { text-decoration: none; font-weight: 500; padding: 4px 2px; }
   footer .nav a:hover, footer .nav .linkish:hover { text-decoration: underline; }
   @media (max-width: 640px) {
     .points { grid-template-columns: 1fr; }
-    .welcome h1 { font-size: 28px; }
   }
   footer { color: var(--text-2); font-size: 13px; margin-top: 40px; text-align: center; max-width: 60ch; margin-inline: auto; }
 
   /* ----- Class cards ----- */
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 14px; align-items: start; }
   .card { background: var(--surface); border-radius: var(--r-l); padding: 18px; box-shadow: var(--card-shadow); display: flex; flex-direction: column; min-width: 0; }
-  .card .top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
   .card .code { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
   .card .name { color: var(--text-2); font-size: 13px; margin-top: 1px; overflow-wrap: anywhere; }
-  .card .grade { text-align: right; flex: none; }
-  .card .grade .n { font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
-  .card .grade .g { color: var(--text-2); font-size: 13px; }
-  .card .grade.none { color: var(--text-2); font-size: 13px; padding-top: 4px; }
   .grades { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px; margin-top: 14px; }
   .gtile { background: var(--fill); border-radius: var(--r-m); padding: 10px 12px; min-width: 0; }
   .gtile.calc { background: var(--accent-soft); }
@@ -402,7 +405,7 @@
   .gtile.calc .k { color: var(--link); }
   .gtile .k .ic { width: 12px; height: 12px; }
   .gtile .n { font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; margin-top: 2px; font-variant-numeric: tabular-nums; }
-  .gtile .n.none { color: var(--text-3); }
+  .gtile .n.none { color: var(--text-2); }
   .gtile .g { color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
   .gtile .sk-line { margin: 10px 0 6px; height: 22px; width: 70%; }
   .verdict { display: flex; gap: 7px; align-items: flex-start; font-size: 13px; margin-top: 10px; color: var(--text-2); overflow-wrap: anywhere; }
@@ -475,6 +478,7 @@
   code { font: 13px/1.4 var(--mono); background: var(--fill); border-radius: var(--r-s); padding: 2px 6px; overflow-wrap: anywhere; }
   .setup .status { display: flex; align-items: center; gap: 9px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--sep); color: var(--text-2); font-size: 14px; }
   .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; animation: pulse 1.2s ease-in-out infinite; }
+  .setup .lede .pulse { display: inline-block; margin-right: 8px; vertical-align: 1px; }
   @keyframes pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
 
   /* ----- Loading skeleton ----- */
@@ -508,14 +512,6 @@
   .sheet-foot { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--sep); }
   .sheet-foot .btn { min-height: 36px; padding: 0 16px; font-size: 14px; }
   .sheet .toast { position: absolute; bottom: 72px; }
-  /* Settings, and the saved syllabus: a few labelled rows, or one long text. */
-  .set-row { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid var(--sep); }
-  .set-row:first-child { border-top: 0; padding-top: 0; }
-  .set-row .what { flex: 1 1 auto; min-width: 0; }
-  .set-row .what b { display: block; font-weight: 600; }
-  .set-row .what span { display: block; color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
-  .set-row .btn { flex: none; }
-  .long-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 72ch; font-size: 15px; line-height: 1.6; }
   .sheet-status { color: var(--text-2); font-size: 13px; min-height: 1.47em; }
   .sheet textarea.prompt {
     display: block; width: 100%; min-height: 320px; resize: vertical; padding: 14px 16px; color: var(--text); background: var(--fill);
@@ -666,6 +662,7 @@
   /* Narrower windows have no room for the spelled-out toolbar: the labels stay tucked away in both states. */
   @media (max-width: 900px) {
     .sync .fold { max-width: 0; opacity: 0; margin: 0; }
+    footer .read { display: block; }
   }
   @media (max-width: 760px) {
     .fold { max-width: 0; opacity: 0; margin-left: 0; margin-right: 0; }
@@ -676,9 +673,15 @@
   @media (max-width: 430px) {
     .bar { padding: 8px 8px; }
     .pill { gap: 2px; padding: 6px; }
-    /* The gear gives way first: Settings is also at the foot of the page. */
+    /* The gear gives way first: Settings is also at the foot of every tab. */
     .brand, .sync, #settings { display: none; }
     .tabs button { padding: 0 10px; }
+  }
+  @media (max-width: 400px) {
+    /* Too narrow for the date beside the words: it goes under them, on one line. */
+    .row .link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+    .row .link .when { grid-row: 2; display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; text-align: left; white-space: normal; }
+    .row .link .chev { grid-column: 2; grid-row: 1 / span 2; }
   }
   @media (max-width: 360px) {
     .bar { padding: 6px 4px; }
@@ -714,6 +717,10 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   }
+
+  /* Before a Canvas is connected the bar holds nothing but the name, so the name is spelled out at every width. */
+  .unconnected .brand { display: flex; }
+  .unconnected .wordmark { max-width: 16em; opacity: 1; margin-left: 8px; }
 
   /* Only in this version: the first screen, the Canvas found in another tab, and the plan line under the chat. */
   .setup h1 { font-size: 22px; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; margin-bottom: 6px; }
@@ -783,7 +790,7 @@
 <div class="sr" id="shout" role="alert"></div>
 <div class="wrap">
   <div id="banners"></div>
-  <main id="main">
+  <main>
   <div id="app" role="tabpanel" aria-labelledby="tab-todo" aria-busy="true" tabindex="-1">
     <div aria-hidden="true">
       <div class="sk t"></div>
@@ -796,6 +803,7 @@
 </div>
 <!-- An extension page may only run script files that ship with the extension: nothing inline. -->
 <script src="../lib/classify.js"></script>
+<script src="../lib/todo.js"></script>
 <script src="../lib/raw.js"></script>
 <script src="../lib/hash.js"></script>
 <script src="../lib/grades.js"></script>

@@ -6,6 +6,11 @@
 > 2026-12-03 and is in the git history; where this document calls it "the current Easel",
 > read "the earlier, server version". Of its files, only the helper for Claude Code remains
 > (`host/ai-host.js` and the three files of `lib/` it loads).
+>
+> The commands that exist today: `npm test` runs the tests; `node store/package.js` (or
+> `--check`) builds or checks the store package; `node scripts/vendor-pdfjs.js --check`
+> compares the bundled pdf.js; `node helper/build.js` builds what the Claude setup command
+> downloads. Commands below that are not in this list belong to the earlier version.
 
 Written 2026-12-01 on branch `claude/exciting-feistel-ddad13`, cut from commit `3ef27c4`.
 It also takes into account the work that was uncommitted in the main checkout that day
@@ -117,7 +122,7 @@ edges of the decision:
 | Risk | How it was tried | Result |
 |---|---|---|
 | The classifier runs in an extension page | `lib/classify.js` moved to `extension/lib/classify.js`; the server loads it through a two-line re-export; a test loads the same file as a plain browser script | Same output both ways; all 10 existing classifier tests pass untouched |
-| A page inside the extension can show the To Do list with no server | `extension/standalone/` (see "The proof of concept") loaded into Chrome for Testing 153 with a throwaway profile, against a stand-in Canvas served over HTTPS at `utexas.instructure.com`, with the extension's dashboard address pointed at a dead port | Setup card, sync, overdue / by-day / no-date / hidden lists, stats, manual "done" mark kept across a reload, signed-out banner that keeps the last data. 10 requests, all GET, all to Canvas. No script errors |
+| A page inside the extension can show the To Do list with no server | `extension/standalone/` (see "The proof of concept") loaded into Chrome for Testing 153 with a throwaway profile, against a stand-in Canvas served over HTTPS at `westfield.instructure.com`, with the extension's dashboard address pointed at a dead port | Setup card, sync, overdue / by-day / no-date / hidden lists, stats, manual "done" mark kept across a reload, signed-out banner that keeps the last data. 10 requests, all GET, all to Canvas. No script errors |
 | Extension pages forbid inline script | The page has none; the browser run listened for policy violations | None |
 | Reading a PDF syllabus without macOS | pdf.js 6.5.438 on the one PDF in your `data/syllabus/files`, compared with what PDFKit had logged | 17,959 characters against 17,961; all 2,842 words the same; 251 lines against 252; 7 of 7 "key lines"; 8 pages in about 0.1 s |
 | pdf.js inside an extension | A scratch extension ran the repo's own `extension/lib/pdf-text.mjs` with the checked-in pdf.js, in a page and in a module service worker (no `Worker` there) | Same 17,959 characters in both, about 0.07 s; no policy violations |

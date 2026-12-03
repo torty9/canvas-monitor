@@ -1,5 +1,4 @@
-// Where Easel keeps things when there is no server and no data/ folder
-// (see docs/extension-only-plan.md, "State").
+// Where Easel keeps things, all of it in this browser (see docs/extension-only-plan.md, "State").
 //
 // Two places behind one interface:
 //   kept   chrome.storage.local. What the student typed and what an AI run wrote. Small
@@ -156,9 +155,12 @@ async function keptFiles(area, names) {
       const snapshot = copyOf(value); // as it is now, not as it is when the write gets its turn
       writing = writing.then(() => area.set(name, snapshot)).catch((err) => { failed = err; });
     },
+    // A failed write is told once, to whoever asks next, and the next save tries again.
     async written() {
       await writing;
-      if (failed) throw failed;
+      const err = failed;
+      failed = null;
+      if (err) throw err;
     },
   };
 }

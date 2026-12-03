@@ -4,7 +4,6 @@ node_modules/
 host/easel-ai-host
 host/easel-ai-host.bat
 .env.*
-!.env.example
 .DS_Store
 *.log
 *.tmp
