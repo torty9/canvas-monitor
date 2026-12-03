@@ -1,9 +1,10 @@
 // Draws the Easel mark and writes it as icons/easel.svg plus the PNG sizes Chrome
 // asks for, into both extensions. No dependencies: the shapes are a rounded square
 // and four round-capped lines, rasterised here and packed with Node's own zlib.
-// The icons in the repository are the files of the final logo package (2 December
-// 2026); this script draws the same logo, so run `npm run icons` only after changing
-// the geometry below. `node scripts/make-icons.js <folder>` writes somewhere else.
+// easel.svg in the repository is the file of the final logo package (2 December 2026);
+// the PNGs are this script's, the same logo without the package's margin. Run
+// `npm run icons` after changing the geometry below. `node scripts/make-icons.js <folder>`
+// writes somewhere else.
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
@@ -18,8 +19,10 @@ const TILE = [0x2c, 0x2c, 0x2e];
 const PALE = [0x8e, 0x8e, 0x93];
 const WHITE = [0xff, 0xff, 0xff];
 const RADIUS = 14;
-// The tile sits inside a clear margin of 1/16 of the picture at every size, as in the final logo.
-const MARGIN = 1 / 16;
+// The PNG icons are the tile edge to edge: Chrome draws them small (16 pixels in the toolbar),
+// and the logo package's 1/16 margin made the icon look shrunk there. Only the SVG artboard
+// keeps that margin.
+const MARGIN = 0;
 const BACK_LEG = { from: [32, 37], to: [32, 51], width: 5, color: PALE };
 const FRONT = [
   { from: [32, 13], to: [18, 52], width: 5.5, color: WHITE },
@@ -60,7 +63,7 @@ function onStroke(x, y, s) {
   return Math.hypot(x - (ax + t * (bx - ax)), y - (ay + t * (by - ay))) <= s.width / 2;
 }
 
-// `pad` is transparent margin in pixels around the tile.
+// `pad` is transparent margin in pixels around the tile; none unless asked for.
 function raster(size, { pad = size * MARGIN } = {}) {
   const SUB = 8;
   const list = STROKES;
