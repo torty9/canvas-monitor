@@ -52,7 +52,7 @@ assistant's included, read or click on Web Store pages. Everything below is read
 | Description | `description` in `listing.json`; the packaging script also writes it as plain text to `store/build/description.txt`, ready to paste |
 | Category | Education |
 | Language | English |
-| Store icon | `extension-only/icons/icon-128.png` |
+| Store icon | `store/store-icon-128.png`: the same logo with the 16-pixel transparent margin the store's image guidelines ask for (a 96-pixel tile). The extension's own icons are edge to edge so they do not look shrunk in the toolbar; this one is only for the listing. Made with `scripts/make-icons.js` (`png(128, raster(128, { pad: 16 }))`) |
 | Screenshots | `store/screenshots/1-to-do.png` to `5-ask-easel.png`, 1280×800, taken from the extension itself running against made-up classes: no real names or grades, no Canvas logo. Pictures 2, 4 and 5 show the optional AI features turned on (the calculated grade, an assignment's summary, Ask Easel); the sentences in them were written for the pictures. If you would rather show only what works without AI, use 1 and 3 |
 | Small promo tile | `store/screenshots/promo-440x280.png` (optional) |
 | Homepage URL | The repository, or leave empty |
