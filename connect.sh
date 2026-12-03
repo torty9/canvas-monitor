@@ -21,7 +21,7 @@
 set -euo pipefail
 
 BASE="${EASEL_HELPER_BASE:-https://torty9.github.io/canvas-monitor}"
-HELPER_SHA="${EASEL_HELPER_SHA:-fb1359c6a0250850faa771f560215fad9bb6ce22cab1b19ca1432927b87fd1b5}"
+HELPER_SHA="${EASEL_HELPER_SHA:-a00e4d8773b6f72165e3ef727a24fd3207995e066a3683057a30244385195502}"
 NAME="com.easel.ai"
 VERBOSE=""
 ROOT="$HOME/.easel/helper"
