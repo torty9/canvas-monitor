@@ -75,6 +75,15 @@ assistant's included, read or click on Web Store pages. Everything below is read
 | Optional host permission `http://127.0.0.1/*` | Asked for together with the two OpenAI sites, and only when the student presses "Continue with ChatGPT". OpenAI's sign-in for open-source apps finishes by sending the browser to an address on the student's own computer, and accepts no other kind. The extension needs this permission to see that the sign-in tab has arrived there and read the answer from its address. It requests nothing from that address and nothing listens there. |
 | `nativeMessaging` | Lets a student who uses Claude Code have it write summaries and answer questions on their own computer, through a small helper program the student installs themselves with one setup command shown under AI in Settings. The extension only ever talks to that one helper (`com.easel.ai`), which accepts this extension alone. Without the helper the permission does nothing, and the extension works fully without it. It is a required permission, not an optional one, so that connecting takes the student one step: asked for later, Chrome needs a second prompt and a restart of the extension before it takes effect. |
 
+The dashboard has one box for all host permissions (1,000 characters). Paste this (963):
+
+```
+https://*.instructure.com/*: reads the signed-in student's own courses, assignments, grades, announcements and syllabus from their school's Canvas, with GET requests only. A wildcard is needed because every school has its own subdomain.
+https://*.inscloudgate.net/*: Canvas serves file downloads (a syllabus PDF, an assignment's template) from this domain.
+Optional https://*/*: some schools run Canvas on their own domain (e.g. canvas.school.edu); the student types it once and the extension asks for that one site. A student who turns on the optional AI with their own ChatGPT plan is asked for auth.openai.com and api.openai.com, to sign in and send course text to OpenAI under their own account. It never requests all sites.
+Optional http://127.0.0.1/*: asked for with the OpenAI sites only. OpenAI's sign-in ends by sending the tab to an address on the student's computer; the extension reads the answer from that tab's address. Nothing is requested from it.
+```
+
 **Are you using remote code?** No. Every script is in the package, including pdf.js
 (Mozilla's published build, unmodified, under `vendor/pdfjs/` with its license).
 
