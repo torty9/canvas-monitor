@@ -111,6 +111,12 @@ Free. All regions, unless you want to limit it. Visibility as decided above.
 
 ## Notes for the reviewer (the "test instructions" box)
 
+The box (Test instructions, "Additional instructions") takes 500 characters. Paste this (493):
+
+> Easel needs a Canvas login. A free account at canvas.instructure.com ("Free for Teacher") works: create a course, enrol a student account, then open Easel from the toolbar and enter https://canvas.instructure.com. It only sends GET requests to that Canvas site and to *.inscloudgate.net (Canvas files). The AI features are optional, off by default, and not needed for review: ChatGPT uses OpenAI's own sign-in; Claude uses a helper the user installs, which is why nativeMessaging is requested.
+
+The longer version below explains the same in full, for a reviewer who asks.
+
 > Easel needs a Canvas login to show data. Its dashboard opens once by itself right after
 > installing, and from the toolbar icon after that. Without a Canvas login, the first page
 > is what appears: it asks for the link to a Canvas site and reads nothing until one is
