@@ -1,6 +1,5 @@
-// What the extension-only dashboard page is answered with (extension-only/lib/api.js): the
-// questions the current Easel's page puts to its server, answered from storage. What must
-// hold is what test/server.test.js asks of the server's routes.
+// What the dashboard page is answered with (extension-only/lib/api.js): its questions, by
+// method and path, answered from storage.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { EaselApi, looksLikeCanvas, somethingAt } = require('../extension-only/lib/api');
@@ -73,7 +72,7 @@ test('api: whether anything is at an address, asked before Chrome\'s permission 
   assert.equal(await somethingAt(CANVAS, async () => { throw new DOMException('timed out', 'TimeoutError'); }), null);
 });
 
-test('api: the view, marks and hand-added items, with the server\'s answers', async () => {
+test('api: the view, marks and hand-added items', async () => {
   const { get, post } = await synced();
   const { body } = await get('/api/data');
   assert.deepEqual([body.needsSetup, body.baseUrl, body.chatReady], [false, CANVAS, false]);

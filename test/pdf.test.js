@@ -37,7 +37,7 @@ async function load() {
   const { log, warn } = console;
   console.log = console.warn = () => {};
   try {
-    return await import('../extension/lib/pdf-text.mjs');
+    return await import('../extension-only/lib/pdf-text.mjs');
   } finally {
     Object.assign(console, { log, warn });
   }
@@ -47,7 +47,7 @@ test('the pdf.js files in the repo are exactly the ones Mozilla published', () =
   assert.deepEqual(vendor.check(), []);
   assert.match(vendor.recorded.version, /^\d+\.\d+\.\d+$/);
   // Only what reading text needs is checked in: two script files and the license.
-  assert.deepEqual(fs.readdirSync(path.join(__dirname, '..', 'extension', 'vendor', 'pdfjs')).sort(), ['LICENSE', 'README.md', 'pdf.min.mjs', 'pdf.worker.min.mjs', 'version.json']);
+  assert.deepEqual(fs.readdirSync(path.join(__dirname, '..', 'extension-only', 'vendor', 'pdfjs')).sort(), ['LICENSE', 'README.md', 'pdf.min.mjs', 'pdf.worker.min.mjs', 'version.json']);
 });
 
 test('PDF: every line of every page, in order', async () => {

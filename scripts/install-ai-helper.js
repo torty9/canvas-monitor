@@ -2,12 +2,12 @@
 // extension can have Claude Code on this computer write summaries and answer questions.
 // Chrome only lets the Easel extension call it.
 //
-//   node scripts/install-ai-helper.js                 for the extension loaded from ./extension
-//   node scripts/install-ai-helper.js --id <id>       also allow this id (the Web Store's, once published)
+//   node scripts/install-ai-helper.js --id <id>       allow this extension (the id on Easel's card on chrome://extensions)
 //   node scripts/install-ai-helper.js --remove
 //
-// Proof of concept (see docs/extension-only-plan.md). Tried on macOS; the Linux and Windows
-// registrations follow Chrome's documentation and have not been run.
+// For whoever runs Easel from this folder; students get the same helper from helper/connect.sh.
+// Tried on macOS; the Linux and Windows registrations follow Chrome's documentation and have
+// not been run.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -44,11 +44,6 @@ const validId = (id) => /^[a-p]{32}$/.test(String(id));
 
 if (require.main === module) {
   const ids = [];
-  try {
-    ids.push(require('../lib/extension').extensionId()); // the id the key in extension/manifest.json gives
-  } catch {
-    /* a manifest without a key: only the ids given with --id */
-  }
   process.argv.forEach((arg, i) => arg === '--id' && ids.push(process.argv[i + 1]));
   const reg = registration({ platform: process.platform, home: os.homedir(), node: process.execPath, root: ROOT, ids: [...new Set(ids)], appData: process.env.LOCALAPPDATA });
 

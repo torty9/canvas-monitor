@@ -2,8 +2,7 @@
 // each assignment whether it is graded, extra credit, or neither.
 //
 // Plain JavaScript with nothing from Node or from Chrome in it, so it runs in an extension
-// page (as a <script>) and in the Node tests. The same rules as extension/lib/classify.js
-// in the current Easel, as a copy of its own for the extension-only one.
+// page (as a <script>) and in the Node tests.
 
 const EXTRA_CREDIT = /\bextra[\s-]*credit\b|\bbonus\b/i;
 const NOTHING_TO_SUBMIT = new Set(['none', 'on_paper', 'not_graded']);

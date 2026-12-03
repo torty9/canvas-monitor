@@ -1,9 +1,7 @@
-// The dashboard of the extension-only Easel: the current Easel's page (public/index.html),
-// as a page of the extension. What it shows and how is the same. What differs is where it
-// asks: every question the current page puts to its server is answered from this
+// The dashboard, as a page of the extension. Every question it asks is answered from this
 // browser's own storage (easelFetch, see bridge.js and lib/api.js), a sync is a message to
 // the background script, a link to Canvas opens in a tab, and the first page asks for the
-// school's Canvas address. Derived from the current page; changed lines say so.
+// school's Canvas address.
 // Course colours: mid-tones that hold 3:1 against both the light and the dark card.
 const COLORS = ['#0a72e8', '#e8730c', '#1f9d55', '#a550d8', '#e8365d', '#1a98ad', '#5e5ce6', '#b8860b'];
 const HOUR = 3600e3, DAY = 24 * HOUR;

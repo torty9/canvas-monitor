@@ -1,8 +1,7 @@
-// What the current Easel's server answers its dashboard page with, worked out here from
-// the storage layer instead. The dashboard page of the extension-only Easel asks the same
-// questions under the same names (GET /api/data, POST /api/mark, ...), so the page itself
-// is the current page with its requests pointed here. Nothing in this file is a network
-// request: request() reads and writes this browser's own storage.
+// What the dashboard page asks, answered from the storage layer. The page asks as it would
+// ask a server, by method and path (GET /api/data, POST /api/mark, ...), because it began
+// as the page of an Easel that had one. Nothing in this file is a network request:
+// request() reads and writes this browser's own storage.
 //
 // What is not answered here is what needs the background script: reading Canvas (a sync,
 // an assignment's materials). The page asks it by message; what it read is then found here.
@@ -81,7 +80,7 @@ class EaselApi {
   //                  ask(prompt, { system, model, think, kind }) -> JSON, for whoever does the asking },
   //            reloadKept: read what AI wrote from storage on every question, for a page that
   //                        shows what the background script writes }
-  // Without `ai` everything works and nothing is summarised, as in the current Easel without the Claude CLI.
+  // Without `ai` everything works and nothing is summarised.
   constructor(storage, options = {}) {
     this.storage = storage;
     this.options = options;
@@ -350,7 +349,7 @@ class EaselApi {
     if (method === 'GET' && syllabusPage) {
       const text = this.syllabi.text(Number(syllabusPage[1]));
       if (text == null) throw new Refused(404, 'No syllabus saved for this class yet.');
-      // `text` is the whole page as plain text, as the current Easel serves it; the rest is the same in parts.
+      // `text` is the whole page as plain text; the rest is the same in parts.
       return { body: { text, ...this.syllabi.saved(Number(syllabusPage[1])) } };
     }
     throw new Refused(404, 'not found');

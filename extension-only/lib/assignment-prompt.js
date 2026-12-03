@@ -1,10 +1,8 @@
 // The prompt and package for one assignment: everything Canvas says about it, the parts of
 // the syllabus and the announcements that bear on it, and the files it links to.
 //
-// The extension-only Easel's own copy of lib/assignment-prompt.js in the current Easel,
-// which is left as it is. Plain JavaScript with nothing from Node, so a page of the
-// extension loads it. The body is not indented inside its wrapper, so the lines read as
-// they do there. What differs: an attachment is handed on as plain bytes.
+// Plain JavaScript with nothing from Node, so a page of the extension loads it. The body
+// is not indented inside its wrapper. An attachment is handed on as plain bytes.
 (function (root) {
 const safeName = (s) => String(s || 'file').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/\.{2,}/g, '-').replace(/^\.+/, '').slice(0, 130) || 'file';
 // Dates are written in this computer's local time, like everything else Easel shows.
@@ -55,7 +53,7 @@ function syllabusExcerpts(syllabus, name, group, { rulesOnly = false } = {}) {
   return out;
 }
 
-// An attachment arrives as base64 in a packet of the current Easel's shape, or as bytes where it was never encoded.
+// An attachment arrives as base64 in the packet, or as bytes where it was never encoded.
 function bytesFromBase64(data) {
   const bin = atob(data);
   const out = new Uint8Array(bin.length);

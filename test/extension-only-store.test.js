@@ -31,7 +31,7 @@ test('the package: fit to upload, complete, and nothing in it that should not sh
   for (const name of ['manifest.json', 'background.js', 'worker.js', 'pages/dashboard.html', 'pages/settings.html', 'pages/privacy.html', 'pages/syllabus.html', 'pages/data.html', 'pages/ai.html', 'pages/moved.js', 'pages/todo.css', 'lib/api.js', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/LICENSE', 'icons/icon-128.png']) {
     assert.ok(listed.includes(name), name);
   }
-  // Notes for people, and anything of the current Easel, stay out.
+  // Notes for people, the tests and the helper stay out.
   assert.ok(!listed.some((name) => /README|\.test\.|^test\/|server\.js|^host\/|\.DS_Store/.test(name)), listed.join(' '));
 
   // The manifest as uploaded: the listing's name and summary, no key, and otherwise the folder's own.
@@ -42,7 +42,7 @@ test('the package: fit to upload, complete, and nothing in it that should not sh
   assert.equal(uploaded.key, undefined);
   const same = ({ name, description, action, ...rest }) => rest;
   assert.deepEqual(same(uploaded), same(folder));
-  assert.equal(folder.name, 'Easel (extension-only)', 'the folder itself keeps the name that tells it apart from Easel Sync');
+  assert.equal(folder.name, 'Easel (extension-only)', 'the folder itself keeps the name that tells it apart from the Easel in the store');
   // Every other file is the folder's, byte for byte.
   for (const name of ['worker.js', 'lib/classify.js', 'vendor/pdfjs/pdf.worker.min.mjs', 'icons/icon-128.png']) {
     assert.ok(execFileSync('/usr/bin/unzip', ['-p', made.zipFile, name], { maxBuffer: 16 * 1024 * 1024 }).equals(fs.readFileSync(path.join(EXT, name))), name);

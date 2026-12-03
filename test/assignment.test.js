@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { collectAssignment, assignmentText, assignmentLinks } = require('../extension/assignment');
-const { buildAssignmentPrompt, validatePacket } = require('../lib/assignment-prompt');
-const { zip } = require('../lib/zip');
+const { collectAssignment, assignmentText, assignmentLinks } = require('../extension-only/assignment');
+const { buildAssignmentPrompt, validatePacket } = require('../extension-only/lib/assignment-prompt');
+const { zip } = require('../extension-only/lib/zip');
 const base = 'https://utexas.instructure.com';
 const item = { id: 2, courseId: 1, name: 'Fill the worksheet', url: base + '/courses/1/assignments/2', points: 100 };
 const course = { code: 'TEST 101', name: 'Test course' };
@@ -72,7 +72,7 @@ test('collector follows nested pages, deduplicates files, preserves bytes, and r
   assert.deepEqual([result.facts.submission, result.facts.extensions, result.facts.attempts, result.facts.rubric], [['online_upload'], ['docx'], 2, 25]);
   assert.ok(result.hasInstructions && result.source.includes('Criterion 24') && !result.source.includes('Assignment source checked'));
   assert.equal(result.missingCount, 2);
-  assert.deepEqual(result.files.get(included.path), bytes);
+  assert.deepEqual(Buffer.from(result.files.get(included.path)), bytes);
   assert.ok(result.resources.every((r) => !('data' in r)), 'Do not send binary data in preview');
 });
 

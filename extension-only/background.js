@@ -1,7 +1,6 @@
-// Easel (extension-only): Easel with no local server (see docs/extension-only-plan.md).
-// A separate extension from Easel Sync in ../extension: it has no `key`, so Chrome gives
-// it an id of its own, and nothing in this folder knows the address of the dashboard on
-// localhost. The two can be installed side by side and do not see each other's data.
+// Easel: one Chrome extension, with no server (see docs/extension-only-plan.md for how it
+// came about). The manifest has no `key`, so a copy loaded from this folder gets an id of
+// its own and does not see the data of the Easel installed from the store.
 //
 // This file only says what the background script is made of. It is a module because
 // pdf.js is one, and a background script cannot load anything once it is running: the PDF

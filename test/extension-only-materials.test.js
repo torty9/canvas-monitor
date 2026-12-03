@@ -1,7 +1,6 @@
-// A class's modules, pages and files in the extension-only Easel: kept on the storage layer
+// A class's modules, pages and files: kept on the storage layer
 // (extension-only/lib/materials-store.js), read a stretch at a time, searched for what a class
-// says about its assignments, and laid out for Ask Easel. What must hold is what
-// test/materials.test.js asks of the current Easel's store in data/materials/.
+// says about its assignments, and laid out for Ask Easel.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { MaterialsLog, readMaterials, linkedFiles } = require('../extension-only/lib/materials-store');

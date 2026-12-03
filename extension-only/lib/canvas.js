@@ -1,11 +1,9 @@
 // The Canvas readers: what the student's classes hold right now (the snapshot), and one
 // class's syllabus. GET only, with the login the browser already has; no access token.
 //
-// The extension-only Easel's own copy of these three functions from extension/background.js
-// in the current Easel, which is left as it is. They use nothing but fetch: nothing of the
-// extension's own and no address of any dashboard, so the background script, a page and
-// the Node tests all run this same file. assignment.js and materials.js read one
-// assignment's and one class's materials the same way.
+// These functions use nothing but fetch and nothing of the extension's own, so the
+// background script, a page and the Node tests all run this same file. assignment.js and
+// materials.js read one assignment's and one class's materials the same way.
 
 // With `linkBase`, links are kept as "label (address)" so instructions can still point at a file or page.
 function htmlToText(html, linkBase) {
@@ -205,7 +203,7 @@ async function collectSnapshot(base) {
 // "syllabus" in the modules, and the files those link to (PDF, Word, ...).
 // `want.have` maps file id -> the version the dashboard already holds, so an
 // unchanged file is not downloaded again. A downloaded file comes back as base64 in
-// `data`, as the current Easel posts it to its server; with options.bytes it comes back as it is, in
+// `data`; with options.bytes it comes back as it is, in
 // `bytes`, for a reader in the same place.
 async function collectSyllabus(base, want, options = {}) {
   const getJson = async (path) => {

@@ -2,8 +2,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const zlib = require('node:zlib');
-const { docxText, unzipEntry, wordXmlToText } = require('../extension/lib/docx-text');
-const { zip } = require('../lib/zip');
+const { docxText, unzipEntry, wordXmlToText } = require('../extension-only/lib/docx-text');
+const { zip } = require('../extension-only/lib/zip');
 
 // A ZIP the way Word writes one: deflated entries. (lib/zip.js only stores.)
 function deflatedZip(files) {

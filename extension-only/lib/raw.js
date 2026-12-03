@@ -1,6 +1,5 @@
-// The last thing Canvas said, as Easel keeps it between syncs. In the server this is
-// data/last-sync.json (see ingest() and accept() in server.js); in an extension with no
-// server it is one value in chrome.storage.local. Plain JavaScript, like classify.js.
+// The last thing Canvas said, as Easel keeps it between syncs: one value in the
+// extension's storage. Plain JavaScript, like classify.js.
 
 // "utexas.instructure.com/courses/123" -> "https://utexas.instructure.com". Null for anything
 // that is not an https address: Chrome only lets the extension read Canvas over https.

@@ -1,6 +1,5 @@
-// The storage layer of the extension-only Easel (extension-only/lib/storage.js), and the
-// current Easel's state rules ported onto it (extension-only/lib/state.js). What must hold is what
-// test/server.test.js asks of the server; here there is no server and no file.
+// Easel's storage layer (extension-only/lib/storage.js), and what Easel knows and shows,
+// kept on it (extension-only/lib/state.js).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { memoryArea, chromeArea, indexedArea, easelStorage, memoryStorage, keptFiles } = require('../extension-only/lib/storage');
@@ -242,7 +241,7 @@ test('storage and state load in a page of the extension as plain scripts', async
   assert.deepEqual([...local.held.keys()].sort(), ['easel.canvas', 'easel.classes', 'easel.overrides', 'easel.status']);
 });
 
-// ----- the state rules: the same expectations as test/server.test.js -----
+// ----- the state rules -----
 
 const soon = new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString();
 const earlier = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
@@ -316,7 +315,7 @@ test('state: a sync turns into the dashboard view', async () => {
   for (const key of await storage.kept.keys()) keptBytes += JSON.stringify(await storage.kept.get(key)).length;
   assert.ok(keptBytes < 500, `${keptBytes} characters kept outside the cache`);
 
-  // What other stores know about a class or an announcement is added where the server adds it.
+  // What other stores know about a class or an announcement is added to the view.
   const raw = await storage.cache.get('raw');
   const full = plain(state.payload({
     syllabus: (id) => ({ chars: id * 100 }), materials: () => ({ files: 3 }), calculated: () => ({ state: 'none' }), chatReady: true,
@@ -396,7 +395,7 @@ test('state: everything survives the background script being stopped, and a page
   const again = await new EaselState(storage).load();
   assert.deepEqual(plain(again.payload({ now: 0 })), before);
   assert.equal(again.payload().needsSetup, false);
-  // Unlike the server, how the last check went is kept too: a background script is stopped after half a minute.
+  // How the last check went is kept too: a background script is stopped after half a minute.
   assert.deepEqual([again.payload().error, again.payload().warnings], ['Canvas answered 502', ['CHM 201: Canvas answered 500']]);
 
   // A page marks an item while the background script still holds what it loaded earlier;

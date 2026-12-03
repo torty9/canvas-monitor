@@ -1,8 +1,7 @@
 // What the To Do tab shows, worked out from the classified items: which list every
 // item belongs on right now, and the upcoming ones grouped by day.
 //
-// Plain JavaScript, like classify.js next to it. The same decisions are made inline in
-// public/index.html (bucket() and viewTodo()); this is the copy an extension page can load.
+// Plain JavaScript, like classify.js next to it, so an extension page can load it.
 
 // Where one item belongs. Returns { list }, { hidden: reason }, or null when it is not shown at all.
 // `marked` holds the ids the student marked done by hand.

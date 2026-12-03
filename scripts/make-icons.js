@@ -1,5 +1,5 @@
 // Draws the Easel mark and writes it as icons/easel.svg plus the PNG sizes Chrome
-// asks for, into both extensions. No dependencies: the shapes are a rounded square
+// asks for, into the extension. No dependencies: the shapes are a rounded square
 // and four round-capped lines, rasterised here and packed with Node's own zlib.
 // easel.svg in the repository is the file of the final logo package (2 December 2026);
 // the PNGs are this script's, the same logo without the package's margin. Run
@@ -11,7 +11,7 @@ const zlib = require('zlib');
 
 const OUTS = process.argv[2]
   ? [path.resolve(process.argv[2])]
-  : ['extension', 'extension-only'].map((dir) => path.join(__dirname, '..', dir, 'icons'));
+  : [path.join(__dirname, '..', 'extension-only', 'icons')];
 
 // Geometry on a 64-unit grid.
 // Graphite, not blue: a white A-shape on a blue tile reads as the App Store icon.

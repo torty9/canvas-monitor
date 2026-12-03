@@ -141,8 +141,8 @@ function memoryStorage(initial = {}) {
 }
 
 // Grades, Summaries and Usage read what they keep when they are made and write it back
-// whole, both without waiting: load(name, fallback) and save(name, value), as they do with
-// files in the server. This reads the named values from an area once and hands out that
+// whole, both without waiting: load(name, fallback) and save(name, value), as they would
+// with files. This reads the named values from an area once and hands out that
 // pair. save() answers at once and writes behind; written() resolves when all of it is through.
 async function keptFiles(area, names) {
   const held = new Map();

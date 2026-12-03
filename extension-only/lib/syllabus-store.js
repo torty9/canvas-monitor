@@ -8,7 +8,7 @@
 //   - there is no dated text file. text() builds the same page from the record, headed by
 //     the day the content last changed, so it is the same text until the syllabus changes.
 //
-// Records have the server's shape and the server's hash, so one written there reads here.
+// A record's hash is the SHA-1 of its content (hash.js).
 (function (root) {
 const { tidyText, syllabusJoined, syllabusLogged, syllabusWanted, syllabusSummary, syllabusEvents } = typeof module !== 'undefined' ? require('./syllabus-text') : root;
 const { fileText } = typeof module !== 'undefined' ? require('./file-text') : root;

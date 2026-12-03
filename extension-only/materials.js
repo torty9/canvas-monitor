@@ -124,7 +124,7 @@ async function collectMaterials(base, want) {
   return { courseId: cid, collectedAt: new Date().toISOString(), modules, pages, announcements, files, warnings };
 }
 
-// One course file's bytes, base64 in `data`, as the current Easel posts them to its server; with
+// One course file's bytes, base64 in `data`; with
 // options.bytes they come back as they are, in `bytes`, for a reader in the same place.
 // Only from Canvas itself or its file servers.
 async function fetchCourseFile(base, courseId, fileId, options = {}) {

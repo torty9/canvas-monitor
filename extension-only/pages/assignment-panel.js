@@ -1,6 +1,5 @@
-// The assignment sheet of the extension-only Easel: the current Easel's
-// public/assignment-panel.js with its requests answered from this browser's storage
-// (easelFetch) and the collecting of materials asked of the background script by message.
+// The assignment sheet: its requests are answered from this browser's storage (easelFetch),
+// and the collecting of materials is asked of the background script by message.
 async function collectAssignmentViaExtension(item) {
   const timeout = new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: 'Collecting took too long. Check that Chrome is signed in to Canvas, then press Refresh files.' }), 140000));
   const asked = chrome.runtime.sendMessage({ type: 'assignment-materials', courseId: item.courseId, assignmentId: item.id })

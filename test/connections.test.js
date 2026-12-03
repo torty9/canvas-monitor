@@ -1,18 +1,11 @@
-// What the rest of a class says about an assignment, brought together (lib/connections.js):
-// the passages that name it, the deadline they state, the links they point to. Then the same
-// through the real server: the To Do list's date, the assignment's sheet, the summary, the chat.
-const { test, after } = require('node:test');
+// What the rest of a class says about an assignment, brought together (connections.js): the
+// passages that name it, the deadline they state, the links they point to, and the prompt
+// and summary written from them.
+const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
-const net = require('node:net');
-const path = require('node:path');
-const { spawn } = require('node:child_process');
-const { courseSources, connect, passagesOf, datesIn, termOf, schemeAliases, allAnnouncements, withFoundDate, tells } = require('../lib/connections');
-const { buildAssignmentPrompt } = require('../lib/assignment-prompt');
-const { extensionId, extensionVersion } = require('../lib/extension');
+const { courseSources, connect, passagesOf, datesIn, termOf, schemeAliases, allAnnouncements, withFoundDate, tells } = require('../extension-only/lib/connections');
+const { buildAssignmentPrompt } = require('../extension-only/lib/assignment-prompt');
 
-const ROOT = path.join(__dirname, '..');
 const CANVAS = 'https://canvas.example.edu';
 const local = (y, m, d, h = 23, min = 59) => new Date(y, m - 1, d, h, min).toISOString();
 
@@ -193,99 +186,4 @@ test('the prompt and the summary are written from what was found, and say where 
   const dated = buildAssignmentPrompt({ ...input, raw: { ...input.raw, due_at: local(2026, 9, 20) }, found: find('Harmon') }, { attachments: false });
   assert.equal(dated.connections.due, null);
   assert.doesNotMatch(dated.source, /Deadline stated elsewhere/);
-});
-
-test('both versions of Easel carry the same file', () => {
-  assert.equal(fs.readFileSync(path.join(ROOT, 'lib/connections.js'), 'utf8'), fs.readFileSync(path.join(ROOT, 'extension-only/lib/connections.js'), 'utf8'));
-});
-
-// ----- through the real server, on a spare port with a data folder of its own -----
-
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'easel-connections-'));
-let child = null;
-after(async () => {
-  if (child && child.exitCode == null) await new Promise((resolve) => { child.on('exit', resolve); child.kill(); });
-  fs.rmSync(dir, { recursive: true, force: true });
-});
-
-test('the server: the To Do list, the sheet, the summary and the chat all get what was found', async () => {
-  const port = await new Promise((resolve) => {
-    const probe = net.createServer().listen(0, '127.0.0.1', () => { const free = probe.address().port; probe.close(() => resolve(free)); });
-  });
-  // Stands in for the Claude CLI: answers a summary with what it was shown.
-  const cli = path.join(dir, 'claude');
-  fs.writeFileSync(cli, `#!/usr/bin/env node
-let input = '';
-process.stdin.on('data', (d) => (input += d));
-process.stdin.on('end', () => {
-  const answer = { summary: input.includes('### From the announcement “Museum trip”') && input.includes('Deadline stated elsewhere') ? 'Saw what the class says elsewhere.' : 'Saw only the assignment.', steps: ['Go'], headsUp: '' };
-  console.log(JSON.stringify({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: JSON.stringify(answer) } } }));
-  console.log(JSON.stringify({ type: 'result', is_error: false, result: 'unused', total_cost_usd: 0, duration_ms: 1, num_turns: 1, usage: {}, modelUsage: {} }));
-});
-`, { mode: 0o755 });
-  await new Promise((resolve, reject) => {
-    child = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, PORT: String(port), DATA_DIR: path.join(dir, 'data'), CANVAS_BASE_URL: CANVAS, CLAUDE_BIN: cli } });
-    let out = '';
-    const seen = (chunk) => { out += chunk; if (out.includes('running at')) resolve(); };
-    child.stdout.on('data', seen);
-    child.stderr.on('data', seen);
-    child.on('exit', (code) => reject(new Error(`server exited with ${code}: ${out}`)));
-  });
-  const page = `http://localhost:${port}`;
-  const call = async (pathname, body, origin = page) => {
-    const res = await fetch(page + pathname, body === undefined ? { headers: { Origin: origin } }
-      : { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    return res.json();
-  };
-  const extension = `chrome-extension://${extensionId()}`;
-  const day = 24 * 3600 * 1000;
-  const inAWeek = new Date(Date.now() + 7 * day);
-  const said = inAWeek.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
-  await call('/api/ingest', {
-    extensionVersion: extensionVersion(),
-    snapshot: [{
-      c: { id: 10, name: 'Intro Biology', course_code: 'BIO 101' }, groups: [{ id: 1, name: 'Extra', group_weight: 0 }],
-      as: [
-        { id: 100, name: 'Arboretum (Extra credit)', points_possible: 15, submission_types: ['online_text_entry'], assignment_group_id: 1, description: '', submission: {} },
-        { id: 101, name: 'Herbarium (Extra credit)', points_possible: 15, submission_types: ['online_text_entry'], assignment_group_id: 1, description: '', submission: {} },
-        { id: 102, name: 'Lab report', due_at: inAWeek.toISOString(), points_possible: 50, submission_types: ['online_upload'], assignment_group_id: 1, description: 'Write up the enzyme lab.', submission: {} },
-      ],
-    }],
-    announcements: [], events: [],
-  }, extension);
-  await call('/api/syllabus', { courseId: 10, bodyText: 'Extra credit: walk the arboretum trail and write three sentences about one tree. Arboretum extra credit is worth 15 points.', pages: [], files: [] }, extension);
-  // Announcements from long before the three weeks a sync brings: they arrive with the class's materials.
-  await call('/api/materials', { courseId: 10, modules: [], pages: [], files: [], announcements: [
-    { id: 3, title: 'Museum trip', postedAt: new Date(Date.now() - 60 * day).toISOString(), url: `${CANVAS}/courses/10/discussion_topics/3`, text: `The arboretum extra credit is due ${said} at 5pm. Sign up: https://forms.example.org/trees` },
-    { id: 4, title: 'Herbarium bonus', postedAt: new Date(Date.now() - 90 * day).toISOString(), text: 'The herbarium extra credit was due September 1 at noon.' },
-  ] }, extension);
-
-  const { items } = await call('/api/data');
-  const [arboretum, herbarium, lab] = [100, 101, 102].map((id) => items.find((i) => i.id === id));
-  // Still ahead: the item takes the date and says where it is from.
-  const due = new Date(inAWeek.getFullYear(), inAWeek.getMonth(), inAWeek.getDate(), 17, 0).toISOString();
-  assert.deepEqual([arboretum.due, arboretum.allDay, arboretum.found.at], [due, false, due]);
-  assert.match(arboretum.found.where, /^the announcement “Museum trip”/);
-  // Already passed: no date is made up for the list; what was found rides along.
-  assert.equal(herbarium.due, null);
-  assert.match(herbarium.found.quote, /was due September 1 at noon/);
-  assert.equal(lab.found, undefined);
-
-  const sheet = await call('/api/assignments/100/prompt');
-  assert.deepEqual(sheet.connections.passages.map((p) => p.kind).sort(), ['announcement', 'syllabus']);
-  assert.deepEqual(sheet.connections.links.map((l) => l.url), ['https://forms.example.org/trees']);
-  assert.deepEqual([sheet.connections.used, sheet.connections.own, sheet.connections.due.at], [true, false, due]);
-  assert.match(sheet.prompt, /walk the arboretum trail/);
-  // Empty in Canvas, and still summarised: from what the class says elsewhere.
-  assert.equal((await call('/api/assignments/100/summary', {})).summary, 'Saw what the class says elsewhere.');
-  assert.equal((await call('/api/assignments/102/summary', {})).summary, 'Saw only the assignment.');
-
-  // The chat's export: a file for the empty assignment, and the found date on its line.
-  await fetch(page + '/api/chat', { method: 'POST', headers: { Origin: page, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'What is due?' }) }).then((r) => r.text());
-  const exported = path.join(dir, 'data', 'chat');
-  const file = fs.readdirSync(path.join(exported, 'instructions', 'BIO-101')).find((f) => f.startsWith('arboretum'));
-  const text = fs.readFileSync(path.join(exported, 'instructions', 'BIO-101', file), 'utf8');
-  assert.match(text, /\(Canvas has no instruction text for this assignment\.\)[\s\S]*## What the rest of the class says about this assignment[\s\S]*### From the announcement “Museum trip”/);
-  assert.match(fs.readFileSync(path.join(exported, 'overview.md'), 'utf8'), /Arboretum \(Extra credit\).*Canvas has no date on it; the announcement “Museum trip” \([A-Z][a-z]+ \d+\) states/);
 });

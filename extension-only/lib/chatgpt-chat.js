@@ -11,7 +11,7 @@
 // reaches Canvas, and none that touches the computer: a tool call is answered right here, from
 // the Map of files that was handed in.
 //
-// The instructions are the ones Claude gets (lib/chat.js of the current Easel), with the two
+// The instructions are the ones Claude gets (lib/chat.js, the helper's), with the two
 // sentences changed that say what is behind Ask Easel and how the export is reached. A test
 // holds the two together. The check for impossible dates is the same one, too.
 //

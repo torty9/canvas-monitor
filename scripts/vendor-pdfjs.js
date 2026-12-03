@@ -1,8 +1,8 @@
-// Fetches pdf.js into extension/vendor/pdfjs, or with --check only compares what is there
-// with the checksums in extension/vendor/pdfjs/version.json.
+// Fetches pdf.js into extension-only/vendor/pdfjs, or with --check only compares what is there
+// with the checksums in extension-only/vendor/pdfjs/version.json.
 //
 // Easel has no dependencies to install. pdf.js is the exception that is checked in as
-// files (see extension/vendor/pdfjs/README.md); this script is how those files can be
+// files (see extension-only/vendor/pdfjs/README.md); this script is how those files can be
 // shown to be exactly what Mozilla published.
 const fs = require('fs');
 const os = require('os');
@@ -10,7 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
-const DIR = path.join(__dirname, '..', 'extension', 'vendor', 'pdfjs');
+const DIR = path.join(__dirname, '..', 'extension-only', 'vendor', 'pdfjs');
 const recorded = JSON.parse(fs.readFileSync(path.join(DIR, 'version.json'), 'utf8'));
 const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 

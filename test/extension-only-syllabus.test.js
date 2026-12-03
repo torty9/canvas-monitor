@@ -1,11 +1,9 @@
-// Syllabus reading inside the extension-only Easel (see docs/extension-only-plan.md, step 4):
-// one reader for every kind of file (extension-only/lib/file-text.js), the log on the storage
-// layer (extension-only/lib/syllabus-store.js), and the daily re-check. No server, no file on disk,
-// and none of the macOS tools lib/syllabus.js shells out to.
+// Syllabus reading (see docs/extension-only-plan.md, step 4): one reader for every kind of
+// file (extension-only/lib/file-text.js), the log on the storage layer
+// (extension-only/lib/syllabus-store.js), and the daily re-check. No file on disk.
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const zlib = require('node:zlib');
@@ -15,7 +13,7 @@ const { syllabusEvents } = require('../extension-only/lib/syllabus-text');
 const { memoryStorage } = require('../extension-only/lib/storage');
 const { EaselState } = require('../extension-only/lib/state');
 const { Grades } = require('../extension-only/lib/grades');
-const { zip } = require('../lib/zip');
+const { zip } = require('../extension-only/lib/zip');
 
 const CANVAS = 'https://canvas.example.edu';
 const bytesOf = (text) => new Uint8Array(Buffer.from(text));
@@ -241,33 +239,6 @@ test('syllabus log: nothing in a file\'s name or id decides where anything is ke
   assert.deepEqual([log.records.get(11).pages.length, log.records.get(11).files.length], [3, 5]);
 });
 
-test('syllabus log: a record the server wrote reads here, and is the same syllabus', async (t) => {
-  const { SyllabusStore } = require('../lib/syllabus');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'easel-syllabus-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const text = 'Quiz 1 is due September 18.\nOffice hours: Tue 2–3 pm ✓';
-  const body = { bodyText: 'The final exam is on December 14 at 9 am.', pages: [{ title: 'Late policy', text: 'Late work loses 10% per day.' }] };
-  const file = { id: 7, name: 'schedule.txt', size: 30, updatedAt: '2026-08-01T00:00:00Z' };
-  // The server gets a file as base64 and reads it from disk; here it arrives as bytes.
-  const server = new SyllabusStore(dir);
-  await server.save(course, { ...body, files: [{ ...file, data: Buffer.from(text).toString('base64') }] });
-  const written = JSON.parse(fs.readFileSync(path.join(dir, '10.json'), 'utf8'));
-
-  // The one-time import: the record goes into storage as it is.
-  const storage = memoryStorage();
-  await storage.cache.set('syllabus.10', written);
-  const log = await new SyllabusLog(storage.cache).load();
-  assert.deepEqual(log.summary(10), server.summary(10));
-  assert.equal(log.version(10), written.hash);
-  // Read again from Canvas, it is recognised as the syllabus already on file: same hash, nothing to log.
-  assert.equal(await log.save(course, { ...body, files: [{ ...file, bytes: bytesOf(text) }] }), 'same');
-  assert.equal(log.version(10), written.hash);
-  assert.equal(log.records.get(10).firstReadAt, written.firstReadAt);
-  // The page of text is the server's, except for its date line: the content's date, not the last check's.
-  const lines = (s) => s.split('\n').filter((line) => !line.startsWith('Syllabus as logged'));
-  assert.deepEqual(lines(log.text(10)), lines(server.text(10)));
-});
-
 test('the daily re-check leaves an unchanged syllabus, and the grade worked out from it, alone', async () => {
   const storage = memoryStorage();
   const time = clock();
@@ -366,7 +337,7 @@ test('from Canvas to the log: new classes are read, the rest re-checked daily, a
     await state.load();
     assert.equal(state.activity.length, 3, 'nothing to tell the dashboard');
 
-    // The instructor edits the syllabus page: logged as changed, with what still cannot be read, as the server does.
+    // The instructor edits the syllabus page: logged as changed, with what still cannot be read.
     pageBody = pageBody.replace('December 14', 'December 15');
     time.forward(DAY);
     assert.deepEqual((await readSyllabi(CANVAS, courses(), log, deps)).map((e) => [e.type, e.message]), [
@@ -384,7 +355,7 @@ test('from Canvas to the log: new classes are read, the rest re-checked daily, a
   }
 });
 
-test('what is logged about a syllabus is worded as the current Easel words it', () => {
+test('what is logged about a syllabus, in words', () => {
   const info = (sources, problems = []) => ({ chars: 12345, sources, problems });
   const say = (outcome, i) => syllabusEvents(course, outcome, i).map((e) => `${e.type}: ${e.message}`);
   assert.deepEqual(say('new', info([])), ['syllabus-read: Looked for a syllabus for BIO 101: Canvas has none posted.']);

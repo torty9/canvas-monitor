@@ -5,7 +5,7 @@
 //   node store/package.js --check    checks only
 //
 // Nothing here changes extension-only/ itself: the folder you load unpacked stays "Easel
-// (extension-only)", so it can sit next to the current Easel while the store has "Easel".
+// (extension-only)", so it can be told apart from the Easel installed from the store.
 // The same goes for the pages: a tab title that says "(extension-only)" in the folder says
 // plain "Easel" in the package, and no page of the package may use a developer's word for
 // the product (see problems()).

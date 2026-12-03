@@ -1,5 +1,4 @@
-// What Easel knows and what the dashboard is shown, for an Easel with no server: the same
-// rules server.js applies to the files in data/, on the storage layer (storage.js) instead.
+// What Easel knows and what the dashboard is shown, kept on the storage layer (storage.js).
 //
 //   kept   canvas     the school's Canvas address
 //          classes    every class ever seen, so a newly added one can be recognised
@@ -103,7 +102,7 @@ function customAsItems(custom) {
   }));
 }
 
-// What the dashboard is shown: the object the server answers /api/data with.
+// What the dashboard is shown: the answer to GET /api/data (see api.js).
 //   state: { canvas, raw, data, status, classes, activity, custom, manualDone }
 //   parts: what other stores add, each optional:
 //     syllabus(courseId), materials(courseId), calculated(courseId) -> what the class card shows
@@ -117,7 +116,7 @@ function buildPayload(state, parts = {}) {
   const full = new Map(((raw && raw.announcements) || []).filter(Boolean).map((a) => [String(a.id), a]));
   return {
     baseUrl: state.canvas || '',
-    mode: 'standalone', // the server says 'extension': there the data arrives from one
+    mode: 'standalone',
     needsSetup: !data,
     signedOut: Boolean(status.signedOut),
     fetchedAt: raw ? raw.fetchedAt : null,
@@ -215,7 +214,7 @@ class EaselState {
     if (!list.length) return;
     const at = this.stamp();
     const before = (await this.kept.get('activity')) || [];
-    // Newest first, like the server's.
+    // Newest first.
     this.activity = [...list.map((e) => ({ at, type: e.type, courseId: e.courseId, message: e.message })).reverse(), ...before].slice(0, ACTIVITY_KEPT);
     await this.kept.set('activity', this.activity);
   }

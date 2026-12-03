@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { buildItems } = require('../lib/classify');
+const { buildItems } = require('../extension-only/lib/classify');
 
 const base = 'https://canvas.example.edu';
 const course = (extra = {}) => ({ id: 10, name: 'Intro Biology', course_code: 'BIO 101', ...extra });

@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { Grades, gradebook, cleanScheme, calculate, outlook, schemePrompt, canvasTotal, whatIf } = require('../lib/grades');
+const { Grades, gradebook, cleanScheme, calculate, outlook, schemePrompt, canvasTotal, whatIf } = require('../extension-only/lib/grades');
 
 const graded = (score) => ({ score, workflow_state: 'graded' });
 // A class whose Canvas weights were never set: everything sits at 0%.
@@ -188,8 +188,8 @@ test('a class answers "what if" from Canvas alone until its syllabus has been re
   const grades = new Grades({ file: 'x', load: () => null, save: () => {}, model: 'sonnet',
     ask: async () => ({ found: true, basis: 'percent', categories: [{ name: 'Homework', weight: 50, groups: ['Homework'] }, { name: 'Exams', weight: 50, groups: ['Exams'] }] }) });
   const syllabus = 'Homework is half of the grade and the two exams are the other half. '.repeat(10);
-  assert.deepEqual([grades.whatIf(2, entry2, syllabus, 5, 100, 88).canvas.then, grades.whatIf(2, entry2, syllabus, 5, 100, 88).calculated], [94, null]);
+  assert.deepEqual([grades.whatIf(2, entry2, syllabus, undefined, 5, 100, 88).canvas.then, grades.whatIf(2, entry2, syllabus, undefined, 5, 100, 88).calculated], [94, null]);
   await grades.read(2, 'HIS 101', entry2, syllabus);
-  assert.equal(grades.whatIf(2, entry2, syllabus, 5, 100, 88).calculated.then, 82.5);
-  assert.equal(grades.whatIf(2, null, syllabus, 5, 100, 88), null);
+  assert.equal(grades.whatIf(2, entry2, syllabus, undefined, 5, 100, 88).calculated.then, 82.5);
+  assert.equal(grades.whatIf(2, null, syllabus, undefined, 5, 100, 88), null);
 });

@@ -8,9 +8,8 @@
 //
 // This file holds the prompts, what is kept, and the batching, with nothing from Node.
 // Who answers is passed in as `ask`, the way grades.js takes it: in the extension that is
-// the helper for Claude Code. It is the extension-only Easel's own copy of the prompts and
-// the cache in lib/summaries.js of the current Easel, which is left as it is and runs the
-// CLI itself. The body is not indented inside its wrapper, so the lines read as they do there.
+// the helper for Claude Code, or ChatGPT. (lib/summaries.js outside this folder is the helper's:
+// it runs the CLI.) The body is not indented inside its wrapper.
 (function (root) {
 const { sha1Hex } = typeof module !== 'undefined' ? require('./hash') : root;
 

@@ -1,5 +1,12 @@
 # Easel as one Chrome extension, with no local server
 
+> **History.** This is the plan the extension in `extension-only/` was built from. The
+> version it migrates away from (`server.js`, `public/`, `extension/`, the launcher in
+> `host/host.js`, `npm run setup`, the `data/` folder) was removed from the repository on
+> 2026-12-03 and is in the git history; where this document calls it "the current Easel",
+> read "the earlier, server version". Of its files, only the helper for Claude Code remains
+> (`host/ai-host.js` and the three files of `lib/` it loads).
+
 Written 2026-12-01 on branch `claude/exciting-feistel-ddad13`, cut from commit `3ef27c4`.
 It also takes into account the work that was uncommitted in the main checkout that day
 (`extension/connect.html`, `lib/setup.js`, `lib/usage.js`, `npm run setup`), which this

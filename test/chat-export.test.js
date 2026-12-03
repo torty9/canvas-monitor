@@ -1,71 +1,18 @@
-// The syllabus log and the export the chat reads from.
+// The export Ask Easel answers from: built by the extension, written to disk by the helper.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { SyllabusStore } = require('../lib/syllabus');
-const { buildContext, writeContext } = require('../lib/chat-context');
-const { buildItems } = require('../lib/classify');
+const { buildContext } = require('../extension-only/lib/chat-context');
+const { writeContext } = require('../lib/chat-context');
+const { buildItems } = require('../extension-only/lib/classify');
 
 const tmp = (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'easel-test-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 };
-const course = { id: 10, code: 'BIO 101', name: 'Intro Biology' };
-const b64 = (s) => Buffer.from(s).toString('base64');
-
-test('syllabus log: new, same, changed, and what the dashboard shows of it', async (t) => {
-  const dir = tmp(t);
-  const store = new SyllabusStore(dir);
-  assert.deepEqual(store.wanted([10]), [{ courseId: 10, have: {} }]);
-  assert.equal(store.summary(10), null);
-  assert.equal(store.text(10), null);
-
-  const body = {
-    bodyText: 'Welcome to the class.\nThe final exam is on December 14 at 9 am.\nHomework is 40% of the grade.',
-    pages: [{ title: 'Late policy', text: 'Late work loses 10% per day.' }],
-    files: [
-      { id: 7, name: 'schedule.txt', size: 30, updatedAt: '2026-08-01T00:00:00Z', data: b64('Quiz 1 is due September 18.') },
-      { id: 8, name: 'slides.key', size: 30, updatedAt: '2026-08-01T00:00:00Z', data: b64('x') },
-      { id: 9, name: 'gone.pdf', error: 'Canvas would not open this file.' },
-    ],
-  };
-  assert.equal(await store.save(course, body), 'new');
-  assert.equal(await store.save(course, body), 'same');
-
-  const info = store.summary(10);
-  assert.deepEqual(info.sources, ['Canvas syllabus page', 'page “Late policy”', 'file “schedule.txt”']);
-  assert.deepEqual(info.problems, ['slides.key: Not a document type this can read.', 'gone.pdf: Canvas would not open this file.']);
-  for (const line of ['The final exam is on December 14 at 9 am.', 'Homework is 40% of the grade.', 'Late work loses 10% per day.', 'Quiz 1 is due September 18.']) {
-    assert.ok(info.highlights.includes(line), line);
-  }
-  assert.match(store.text(10), /===== File: schedule\.txt =====\nQuiz 1 is due September 18\./);
-  assert.ok(fs.existsSync(path.join(dir, 'files', '10-7.txt')), 'keeps the original file, named by ids only');
-
-  // Checked a moment ago, so not wanted again today.
-  assert.deepEqual(store.wanted([10, 11]), [{ courseId: 11, have: {} }]);
-
-  // An unchanged file is not sent again; the text already held is kept.
-  const unchanged = { ...body, files: [{ id: 7, name: 'schedule.txt', size: 30, updatedAt: '2026-08-01T00:00:00Z' }] };
-  assert.equal(await store.save(course, { ...unchanged, bodyText: body.bodyText + '\nRoom changed to 2.104.' }), 'changed');
-  assert.match(store.text(10), /Quiz 1 is due September 18\./);
-
-  // A fresh start reads the log back from disk.
-  const again = new SyllabusStore(dir);
-  assert.equal(again.summary(10).chars, store.summary(10).chars);
-  const stale = again.records.get(10);
-  stale.checkedAt = new Date(Date.now() - 25 * 3600 * 1000).toISOString();
-  assert.deepEqual(again.wanted([10]), [{ courseId: 10, have: { 7: '2026-08-01T00:00:00Z' } }]);
-});
-
-test('a file name cannot steer where a syllabus file is written', async (t) => {
-  const dir = tmp(t);
-  const store = new SyllabusStore(dir);
-  await store.save(course, { files: [{ id: '../../7', name: '../../../escape.txt', data: b64('hello') }] });
-  assert.deepEqual(fs.readdirSync(path.join(dir, 'files')), ['10-7.txt']);
-});
 
 test('chat export: every list in the overview, one file per class and per assignment', (t) => {
   const now = Date.parse('2026-12-01T18:00:00Z');

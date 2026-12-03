@@ -14,10 +14,9 @@
 //
 // Dates are written in this computer's local time so the assistant never has to convert.
 //
-// The extension-only Easel's own copy of buildContext from lib/chat-context.js in the
-// current Easel, which is left as it is. Plain JavaScript with nothing from Node, so a page
-// of the extension loads it. The body is not indented inside its wrapper, so the lines read
-// as they do there.
+// Plain JavaScript with nothing from Node, so a page of the extension loads it. The body
+// is not indented inside its wrapper. (lib/chat-context.js outside this folder is the
+// helper's: it only writes this export to disk for Claude Code.)
 (function (root) {
 const { materialSkipReason, materialNeed } = typeof module !== 'undefined' ? require('./material-rules') : root;
 const { withFoundDate, tells } = typeof module !== 'undefined' ? require('./connections') : root;

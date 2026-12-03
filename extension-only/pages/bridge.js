@@ -1,6 +1,6 @@
-// Where the dashboard's questions go. The current Easel's page asks its server with
-// fetch('/api/…'); here the same questions, under the same names, are answered in this
-// browser: from its own storage by lib/api.js, or, for the three things the AI writes,
+// Where the dashboard's questions go. The page asks by method and path ('/api/…'), as it
+// would ask a server, and is answered in this browser: from its own storage by lib/api.js,
+// or, for the three things the AI writes,
 // by the background script, which asks Claude Code through the helper, or ChatGPT.
 // Nothing in this file talks to the network.
 
@@ -52,7 +52,7 @@ async function easelFetch(path, options = {}) {
   };
 }
 
-// A question for Ask Easel. The events are the ones the current Easel streams: text, tool,
+// A question for Ask Easel. The answer comes as events: text, tool,
 // session, done, error. The background script hands the question to the helper for Claude
 // Code, or asks ChatGPT itself, and passes the events back over a port, which stays open for
 // as long as the answer takes.

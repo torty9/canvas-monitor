@@ -1,6 +1,6 @@
-// The extension-only Easel as an extension (extension-only/): a separate one from Easel Sync
-// in extension/, with an identity of its own, no address of the local dashboard, and no key
-// for any AI service. Its background script is loaded here the way Chrome loads it.
+// Easel as an extension (extension-only/): no key in its manifest, nothing that reaches a
+// server on this computer, and no key for any AI service. Its background script is loaded
+// here the way Chrome loads it.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -12,15 +12,12 @@ const read = (file) => fs.readFileSync(path.join(EXT, file), 'utf8');
 // Everything Easel ships in the folder except the checked-in pdf.js.
 const shipped = () => fs.readdirSync(EXT, { recursive: true }).map(String).filter((f) => !f.startsWith('vendor') && /\.(m?js|json|html|css)$/.test(f));
 
-test('a separate extension: its own name and id, and nothing that reaches the current Easel', () => {
+test('the manifest: what it asks for, and nothing that reaches a server on this computer', () => {
   const manifest = JSON.parse(read('manifest.json'));
-  const current = JSON.parse(fs.readFileSync(path.join(ROOT, 'extension', 'manifest.json'), 'utf8'));
-  // No key: Chrome gives it an id of its own, so it cannot stand in for Easel Sync or write over its data.
+  // No key: a copy loaded from this folder gets an id of its own, and cannot write over the data of the Easel from the store.
   assert.equal(manifest.key, undefined);
-  assert.ok(current.key, 'the current extension keeps its key and its id');
   assert.equal(manifest.name, 'Easel (extension-only)');
-  assert.notEqual(manifest.name, current.name);
-  // Nothing in it knows the dashboard on localhost, the launcher, or any page outside Canvas.
+  // Nothing in it knows a page on localhost or any page outside Canvas.
   const hosts = [...manifest.host_permissions, ...(manifest.optional_host_permissions || [])];
   assert.deepEqual(manifest.host_permissions, ['https://*.instructure.com/*', 'https://*.inscloudgate.net/*']);
   // The one address on this computer it may ever be allowed is where OpenAI's sign-in comes back to (lib/chatgpt.js):
@@ -49,10 +46,6 @@ test('a separate extension: its own name and id, and nothing that reaches the cu
   for (const file of [manifest.background.service_worker, ...Object.values(manifest.icons)]) assert.ok(fs.existsSync(path.join(EXT, file)), file);
   for (const page of shipped().filter((f) => f.endsWith('.html'))) {
     for (const m of read(page).matchAll(/(?:src|href)="([^"#:]+)"/g)) assert.ok(fs.existsSync(path.join(EXT, path.dirname(page), m[1])), `${page} names ${m[1]}`);
-  }
-  // pdf.js is the same checked copy the current extension carries.
-  for (const file of fs.readdirSync(path.join(ROOT, 'extension', 'vendor', 'pdfjs'))) {
-    assert.ok(fs.readFileSync(path.join(EXT, 'vendor', 'pdfjs', file)).equals(fs.readFileSync(path.join(ROOT, 'extension', 'vendor', 'pdfjs', file))), file);
   }
 });
 
@@ -830,7 +823,7 @@ test('the dashboard page: script files only, its questions answered in the brows
 
   for (const file of ['pages/dashboard.js', 'pages/assignment-panel.js', 'pages/syllabus-page.js']) {
     const source = read(file);
-    // No request leaves the page: what the current page asks its server is asked of the browser's storage,
+    // No request leaves the page: what it asks is asked of the browser's storage,
     // a sync is a message to the background script, and a link to Canvas opens in a tab.
     assert.doesNotMatch(source.replace(/easelFetch\(/g, ''), /\bfetch\(|XMLHttpRequest|EventSource|WebSocket|sendBeacon/, file);
     assert.doesNotMatch(source, /\/go\?u=|postMessage|dataset\.cm|innerHTML|document\.write|\beval\(/, file);

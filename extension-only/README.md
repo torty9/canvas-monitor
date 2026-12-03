@@ -1,29 +1,25 @@
 # Easel (extension-only)
 
-Easel as one Chrome extension with no local server, in progress. It is a separate
-extension from **Easel Sync** in `../extension` and from the dashboard on localhost, and
-is meant to be installed next to them, to compare the two.
+Easel is this folder: one Chrome extension, with no server. Loaded from here it is called
+"Easel (extension-only)", which tells it apart from the Easel installed from the Chrome Web
+Store; the package for the store is built from this folder under the listing's name.
 
-- It has no `key` in its manifest, so Chrome gives it an id of its own. It cannot stand in
-  for Easel Sync and cannot write to the current Easel's data.
-- Nothing in this folder knows the address of the dashboard on localhost or the launcher.
+- It has no `key` in its manifest, so Chrome gives a copy loaded from here an id of its
+  own. It cannot stand in for the Easel from the store and cannot write to its data.
 - What it reads is kept in this browser, under this extension: the small things in
-  `chrome.storage.local`, the last sync and the syllabi in IndexedDB. The `data/` folder
-  of the current Easel is not read and not written.
+  `chrome.storage.local`, the last sync and the syllabi in IndexedDB.
 
-## Load it next to the current one
+## Load it
 
 1. Open `chrome://extensions` and turn on "Developer mode" (top right).
 2. Click "Load unpacked" and choose this folder, `extension-only`. In the file picker,
    press ⌘⇧G to paste a path.
-3. A second card appears, "Easel (extension-only)", beside "Easel Sync", and its dashboard
-   opens once by itself. Pin it if you like; its toolbar button opens the dashboard again.
+3. A card appears, "Easel (extension-only)", and its dashboard opens once by itself. Pin it
+   if you like; its toolbar button opens the dashboard again.
 4. On the first page, paste the link to your Canvas. Stay signed in to Canvas in the same
    Chrome.
 
-Your current Easel keeps running as before: its toolbar button, its dashboard at
-`http://localhost:4747`, its data. The two dashboards can be open in two tabs at once.
-This one's tab is titled "Easel (extension-only)" and its address starts with
+Its tab is titled "Easel (extension-only)" and its address starts with
 `chrome-extension://`.
 
 To take it out again, click "Remove" on its card. Everything it kept goes with it.
@@ -94,8 +90,8 @@ this repository: with Node and Claude Code installed, run
 `node scripts/install-ai-helper.js --id <id>` in the Easel folder (the id is on the
 extension's card on `chrome://extensions`), then open Settings again.
 
-From then on the dashboard asks Claude Code, on your own Claude plan, for the same things
-the current Easel asks it for. The AI switch stops that at once. "Test it" is one small
+From then on the dashboard asks Claude Code, on your own Claude plan, for summaries, the
+grading scheme and Ask Easel's answers. The AI switch stops that at once. "Test it" is one small
 real run.
 
 On a computer where the helper and Claude Code are already there and signed in, there is
@@ -123,7 +119,7 @@ policy; its words are the ones published for the store listing.
 `node store/package.js` (from the repository's folder) checks this folder and writes the
 ZIP that is uploaded to the Chrome Web Store, under the listing's name instead of "Easel
 (extension-only)": in the manifest, and in the tab titles of the pages. It refuses a
-package in which a page shows "extension-only", "localhost" or "Easel Sync" to the
+package in which a page shows a developer's word ("extension-only", "localhost") to the
 student. It also writes the privacy policy as it is published, standing alone.
 `../store/listing.md` goes through the developer dashboard field by field.
 
@@ -131,13 +127,16 @@ student. It also writes the privacy policy as it is published, standing alone.
 
 - `background.js` lists what the background script is made of (it is a module, for
   pdf.js); `worker.js` is what it does.
-- `lib/` holds its own copies of the current Easel's rules, free of Node, plus the storage
-  layer (`storage.js`, `state.js`), the syllabus reader and log, and `api.js`, which
-  answers the dashboard page from storage under the names of the current server's routes.
-- `pages/dashboard.html`, `dashboard.js` and `assignment-panel.js` are the current page
-  and sheet with their requests pointed at `pages/bridge.js`.
+- `lib/` holds Easel's rules, free of Node, plus the storage layer (`storage.js`,
+  `state.js`), the syllabus reader and log, and `api.js`, which answers the dashboard page
+  from storage (the page asks by method and path, as it would ask a server).
+- `pages/dashboard.html`, `dashboard.js` and `assignment-panel.js` are the dashboard and
+  the assignment sheet; their requests go through `pages/bridge.js`.
+- `../host/` and `../lib/` are the helper for Claude Code, which `../helper/build.js`
+  packs for the setup command. `summaries.js` and `chat-context.js` exist in both places:
+  the ones here run in the browser, the ones there in Node on the student's computer.
 - `pages/settings.html` is drawn by `settings-page.js` (Canvas), `ai-page.js` (AI) and
   `data-page.js` (Your data). `pages/todo.css` is the stylesheet of every page but the
   dashboard, with the dashboard's colours and controls; `syllabus.html` shows one class's
   saved syllabus (`syllabus.html?id=<course id>`).
-- The tests are in `../test/extension-only-*.test.js` and run with `npm test`.
+- The tests are in `../test/` and run with `npm test`.
