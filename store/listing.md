@@ -182,6 +182,16 @@ files of `lib/`). `connect.sh` is the same but for the download's checksum, and 
 did not change. A helper installed before keeps working; running the setup command again
 replaces it.
 
+Published a third time that day, after the audit's fixes, built from main at `2847787`
+(`gh-pages` is at `68b41f2`): the policy with the Limited Use statement and the corrected
+sentences on when Canvas is read, what is kept, what a summary sends and what erasing does
+for Claude users; helper version 3 (its files private to the account, a forget command);
+and the first folder that never changes, `h/84137b330a14/`, which the setup command of
+every Easel from this commit on names. What GitHub Pages serves was compared with the
+build: the folder's `connect.sh` has the checksum `extension-only/lib/helper-setup.js`
+carries, and the policy is the built page byte for byte. Not uploaded to the store: the
+Easel that names the folder is `1.0.3` as built from this commit, and no upload was made.
+
 ## When the helper changes
 
 The helper for Claude and its setup script are not in the store package: a student's
