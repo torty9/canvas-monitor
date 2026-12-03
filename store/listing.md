@@ -31,8 +31,9 @@ assistant's included, read or click on Web Store pages. Everything below is read
   Dashboard" is the fallback, and the summary and description still say what it works with.
 - **The version.** The first upload was `1.0.0`, and the store only takes a later upload
   with a higher number: `1.0.1` is the second (the welcome and tour, Mark done on each row,
-  and a fix for a calculated grade lost on a fresh install). Change it in
-  `extension-only/manifest.json` before each new upload.
+  and a fix for a calculated grade lost on a fresh install), and `1.0.2` the third (ChatGPT
+  next to Claude for the optional AI, what a score would do to a grade, the reworked pages,
+  and the final logo). Change it in `extension-only/manifest.json` before each new upload.
 - **Contact.** The privacy policy names the repository's issue page. The dashboard also
   requires a support email on your account, which is shown publicly on the listing. Use
   one you are content to publish.
