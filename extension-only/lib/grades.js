@@ -91,7 +91,7 @@ Reply with one JSON object:
 - "groups" and "items" say where the scores are. Use "groups" to take every column of a Canvas group, "items" to take single columns. Copy the names exactly as they appear below. Leave both empty when the gradebook has nothing for that part yet, for example an exam that is not posted.
 - Count every piece of work once. A column may belong to one category only. If the gradebook holds both the single pieces of work and a column that totals them, use whichever the syllabus's numbers match and leave the other out. Never use a column that totals the whole course.
 - "dropLowest": how many of the lowest scores in the category the syllabus says are dropped. 0 if it does not say, or if the gradebook column is already a running total.
-- "cap": the most gradebook points that can count for the category when the syllabus sets a limit, otherwise null.
+- "cap": only when the syllabus says that points past a limit do not count for the part: that limit in gradebook points, the unit of the columns below, never the part's weight or percentage. Otherwise null.
 - "extra": true for extra credit or bonus work. Its "weight" is the most it can add, in the same unit as the others, or 0 if the syllabus does not say.
 - "scale": the letter-grade cutoffs as percentages of the course, highest first. Empty if the syllabus gives none.
 - "note": a few words on a rule of the syllabus about this category that the other fields cannot express. Usually empty.
@@ -181,9 +181,12 @@ function calculate(scheme, book) {
     const dropped = c.extra ? 0 : Math.min(c.dropLowest, Math.max(0, pointed.length - 1));
     const kept = [...(dropped ? keepByRatio(pointed, bonus, pointed.length - dropped, true) : pointed), ...bonus];
     // Extra credit is measured against all of its columns: one bonus quiz of three is a third of the bonus.
-    const possible = (c.extra ? mine.filter((item) => !item.excused) : kept).reduce((sum, item) => sum + item.points, 0);
+    const offered = (c.extra ? mine.filter((item) => !item.excused) : kept).reduce((sum, item) => sum + item.points, 0);
     let earned = kept.reduce((sum, item) => sum + item.score, 0);
     if (c.cap != null) earned = Math.min(earned, c.cap);
+    // The limit holds for what is on offer as well. With more points in the gradebook than can count, the
+    // category is full at the limit: measured against all of them, every further score would lower it.
+    const possible = c.cap != null && !c.extra ? Math.min(offered, c.cap) : offered;
     const out = { name: c.name, weight: c.weight, extra: c.extra, count: mine.length, graded: scored.length, dropped, earned: round(earned), possible: round(possible),
       percent: null, adds: null, note: c.note, state: !mine.length ? 'missing' : !kept.length ? 'waiting' : 'graded',
       // Every column it has is excused: nothing is waiting to be graded, and nothing will come.

@@ -196,3 +196,27 @@ test('the syllabus and the gradebook\'s names cannot close their block in the pr
     assert.equal(calculate(read, book).percent, 80);
   }
 });
+
+test('a limit on the points that count never makes full marks on the rest lower the grade', () => {
+  // The syllabus: at most 30 quiz points count, and the quizzes are the whole grade. Canvas has
+  // ten quizzes of 10 points; three are graded, 9 + 9 + 9 = 27 of 30, so 90% so far.
+  const book = gradebook({ c: {}, groups: [group(1, 'Quizzes')], as: Array.from({ length: 10 }, (_, n) => column(n + 1, `Quiz ${n + 1}`, 1, 10, n < 3 ? 9 : null)) });
+  const capped = scheme([category('Quizzes', 100, { groups: ['Quizzes'], cap: 30 })]);
+  assert.equal(calculate(capped, book).percent, 90);
+  const ahead = outlook(capped, book);
+  // Zeros on the seven left: 27 of the 30 that can count stay earned. Full marks: the 30 are reached.
+  // (Measured against all 100 points on offer the 30 would be 30%, and an A- would look out of reach.)
+  assert.deepEqual([ahead.curve[0], ahead.curve[100]], [90, 100]);
+  assert.ok(ahead.curve.every((v, n) => n === 0 || v >= ahead.curve[n - 1]), 'a better score never lowers the grade');
+  // With every quiz graded the category shows the same: 30 of 30, not 30 of 100.
+  const done = gradebook({ c: {}, groups: [group(1, 'Quizzes')], as: Array.from({ length: 10 }, (_, n) => column(n + 1, `Quiz ${n + 1}`, 1, 10, 9)) });
+  assert.deepEqual(calculate(capped, done).categories.map((c) => [c.earned, c.possible, c.percent]), [[30, 30, 100]]);
+  // Below the limit nothing changes: 12 of 20 graded points is 60%.
+  const few = gradebook({ c: {}, groups: [group(1, 'Quizzes')], as: [column(1, 'Quiz 1', 1, 10, 4), column(2, 'Quiz 2', 1, 10, 8)] });
+  assert.equal(calculate(capped, few).percent, 60);
+});
+
+test('the reader is told that a limit is in gradebook points, not the weight of the part', () => {
+  const book = gradebook({ c: {}, groups: [group(1, 'Quizzes')], as: [column(1, 'Quiz 1', 1, 10, 9)] });
+  assert.match(schemePrompt('MUS 302L', 'Quizzes are 20% of the grade.', book), /"cap": .*in gradebook points.*never the part's weight/);
+});
