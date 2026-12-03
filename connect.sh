@@ -1,8 +1,8 @@
 #!/bin/bash
 # Easel: connect Claude.
 #
-# The one line Easel's AI settings page shows runs this. It sets up, for one student on one
-# computer, what the Easel extension needs to use Claude Code:
+# The setup command shown under AI in Easel's Settings runs this. It sets up, for one student
+# on one computer, what the Easel extension needs to use Claude Code:
 #
 #   1. Easel's helper, in ~/.easel/helper (a few small script files);
 #   2. something to run it with: the Node this computer already has, or a private copy of
@@ -15,13 +15,15 @@
 #
 #   curl -fsSL https://torty9.github.io/canvas-monitor/connect.sh | bash -s -- <Easel's id>
 #   ... | bash -s -- --remove      takes the helper and the browser's note away again
+#   ... | bash -s -- --verbose <Easel's id>   also says where each browser's note was written
 #
 # Mac and Linux. Built by helper/build.js, which fills in the helper's checksum.
 set -euo pipefail
 
 BASE="${EASEL_HELPER_BASE:-https://torty9.github.io/canvas-monitor}"
-HELPER_SHA="${EASEL_HELPER_SHA:-53a68c2dae36f683af44911031668e00120215ed0a58b6d92dd1b5b23783d3be}"
+HELPER_SHA="${EASEL_HELPER_SHA:-fb1359c6a0250850faa771f560215fad9bb6ce22cab1b19ca1432927b87fd1b5}"
 NAME="com.easel.ai"
+VERBOSE=""
 ROOT="$HOME/.easel/helper"
 NODE_VERSION="v26.13.1"
 NODE_DIST="${EASEL_NODE_DIST:-https://nodejs.org/dist}"
@@ -67,6 +69,21 @@ browser_dirs() {
   fi
 }
 
+# What the student calls the browser whose folder this is.
+browser_name() {
+  case "$1" in
+    *"Chrome Beta" | *google-chrome-beta) say "Chrome Beta" ;;
+    *"Chrome for Testing") say "Chrome for Testing" ;;
+    *Google/Chrome | *google-chrome) say "Chrome" ;;
+    *Chromium | *chromium) say "Chromium" ;;
+    *"Microsoft Edge" | *microsoft-edge) say "Microsoft Edge" ;;
+    *Brave-Browser) say "Brave" ;;
+    *"Arc/User Data") say "Arc" ;;
+    *Vivaldi | *vivaldi) say "Vivaldi" ;;
+    *) say "$(basename "$1")" ;;
+  esac
+}
+
 find_claude() {
   local candidate
   for candidate in "$(command -v claude 2>/dev/null || true)" "$HOME/.local/bin/claude" "$HOME/.claude/local/claude" /opt/homebrew/bin/claude /usr/local/bin/claude; do
@@ -88,7 +105,7 @@ main() {
   case "$(uname -s)" in
     Darwin) OS=darwin ;;
     Linux) OS=linux ;;
-    *) fail "this line is for a Mac or a Linux computer." ;;
+    *) fail "the setup command is for a Mac or a Linux computer." ;;
   esac
   case "$(uname -m)" in
     arm64 | aarch64) ARCH=arm64 ;;
@@ -99,12 +116,13 @@ main() {
   local ids="" arg
   for arg in "$@"; do
     if [ "$arg" = "--remove" ]; then remove; return 0; fi
+    if [ "$arg" = "--verbose" ]; then VERBOSE=1; continue; fi
     if ! printf '%s' "$arg" | grep -Eq '^[a-p]{32}$'; then
-      fail "\"$arg\" is not Easel's id. Copy the whole line from Easel's AI settings page again; it ends with 32 letters."
+      fail "\"$arg\" is not Easel's id. Copy the setup command from Easel's Settings again; it ends with 32 letters."
     fi
     ids="$ids $arg"
   done
-  [ -n "$ids" ] || fail "the line is missing Easel's id at the end. Copy the whole line from Easel's AI settings page again."
+  [ -n "$ids" ] || fail "the setup command is missing Easel's id at the end. Copy it from Easel's Settings again."
 
   say "Connecting Easel to Claude on this computer."
   local tmp
@@ -115,8 +133,8 @@ main() {
 
   # 1. The helper.
   step "Easel's helper"
-  curl -fsSL "$BASE/easel-helper.tar.gz" -o "$tmp/helper.tar.gz" || fail "the helper could not be downloaded. Check the internet connection and run the line again."
-  [ "$(sha256 "$tmp/helper.tar.gz")" = "$HELPER_SHA" ] || fail "the helper that was downloaded is not the one this line expects. Nothing was installed. Try again in a few minutes."
+  curl -fsSL "$BASE/easel-helper.tar.gz" -o "$tmp/helper.tar.gz" || fail "the helper could not be downloaded. Check the internet connection and run the setup command again."
+  [ "$(sha256 "$tmp/helper.tar.gz")" = "$HELPER_SHA" ] || fail "the helper that was downloaded is not the one the setup command expects. Nothing was installed. Try again in a few minutes."
   mkdir "$tmp/app"
   tar -xzf "$tmp/helper.tar.gz" -C "$tmp/app"
   [ -f "$tmp/app/host/ai-host.js" ] || fail "the helper that was downloaded is incomplete. Nothing was installed."
@@ -144,7 +162,7 @@ main() {
     local platform="$OS-$ARCH" file
     file="node-$NODE_VERSION-$platform.tar.gz"
     say "  downloading a private copy from nodejs.org (about 60 MB, used only by Easel's helper)"
-    curl -fSL --progress-bar "$NODE_DIST/$NODE_VERSION/$file" -o "$tmp/$file" || fail "Node could not be downloaded. Check the internet connection and run the line again."
+    curl -fSL --progress-bar "$NODE_DIST/$NODE_VERSION/$file" -o "$tmp/$file" || fail "Node could not be downloaded. Check the internet connection and run the setup command again."
     [ "$(sha256 "$tmp/$file")" = "$(node_sha "$platform")" ] || fail "the copy of Node that was downloaded does not match what nodejs.org published. Nothing was installed."
     mkdir "$tmp/node"
     tar -xzf "$tmp/$file" -C "$tmp/node" --strip-components 1
@@ -161,8 +179,8 @@ main() {
     say "  already on this computer"
   else
     say "  not here yet: running Anthropic's installer"
-    curl -fsSL "$CLAUDE_INSTALL" | bash || fail "Claude Code's installer did not finish. See https://claude.com/claude-code, install it, then run this line again."
-    claude="$(find_claude)" || fail "Claude Code's installer finished, but Claude Code was not found afterwards. Open a new Terminal window and run this line again."
+    curl -fsSL "$CLAUDE_INSTALL" | bash || fail "Claude Code's installer did not finish. See https://claude.com/claude-code, install it, then run the setup command again."
+    claude="$(find_claude)" || fail "Claude Code's installer finished, but Claude Code was not found afterwards. Open a new Terminal window and run the setup command again."
   fi
 
   # 4. The note for the browser: which program the helper is, and that only Easel may start it.
@@ -196,14 +214,16 @@ EOF
   "allowed_origins": [$origins]
 }
 EOF
-    say "  $manifest"
+    say "  Connected to $(browser_name "$dir")."
+    if [ -n "$VERBOSE" ]; then say "    $manifest"; fi
   done <<EOF
 $(browser_dirs)
 EOF
 
   # 5. Claude Code's own sign-in, if it is signed out.
   step "Your Claude account"
-  local status
+  # Only a setup with nothing left to do ends with "Done."
+  local status last="Done. Go back to Easel."
   status="$("$claude" auth status --json 2>/dev/null </dev/null || true)"
   if printf '%s' "$status" | grep -Eq '"loggedIn": *true'; then
     say "  Claude Code is signed in"
@@ -214,15 +234,17 @@ EOF
     if (exec </dev/tty) 2>/dev/null; then "$claude" auth login </dev/tty || true; else "$claude" auth login </dev/null || true; fi
     status="$("$claude" auth status --json 2>/dev/null </dev/null || true)"
     if ! printf '%s' "$status" | grep -Eq '"loggedIn": *true'; then
-      say "  The sign-in was not finished. That is fine: Easel's AI settings page has a"
+      say "  The sign-in was not finished. That is fine: Easel's Settings has a"
       say "  \"Sign in with Claude\" button that does the same thing."
+      last="Almost done. Finish signing in under AI in Easel's Settings."
     fi
   else
     say "  This Claude Code cannot say whether it is signed in. If Easel says it is not,"
     say "  run \"claude\" here once and sign in."
+    last="Almost done. Go back to Easel to see if anything is left to do."
   fi
 
-  printf '\nDone. Go back to Easel: its AI settings page has already noticed.\n'
+  printf '\n%s\n' "$last"
 }
 
 main "$@"
