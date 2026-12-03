@@ -66,8 +66,8 @@ class ChatGPTError extends Error {
 const SAID = {
   subscription_sharing_user_not_eligible: 'ChatGPT says this account cannot use its plan in other apps. On a school or work account that is the organization’s setting; a personal ChatGPT account may work.',
   subscription_sharing_usage_limit_exceeded: `You have reached a ChatGPT usage limit: your plan’s, or the one set for Easel. See ${USAGE_PAGE}`,
-  subscription_sharing_usage_unavailable: 'ChatGPT could not check your usage just now. Try again in a minute.',
-  subscription_sharing_user_unavailable: 'ChatGPT could not look up your account just now. Try again in a minute.',
+  subscription_sharing_usage_unavailable: 'ChatGPT couldn’t check your usage just now. Try again in a minute.',
+  subscription_sharing_user_unavailable: 'ChatGPT couldn’t look up your account just now. Try again in a minute.',
   subscription_sharing_invalid_user: 'ChatGPT did not accept the sign-in. Open Settings and sign in again.',
 };
 
@@ -237,7 +237,7 @@ class ChatGPT {
       await this.kept.remove('models'); // another account may be offered other models
       return { ok: true };
     } catch (err) {
-      return { ok: false, error: short(err && err.message, 400) || 'The sign-in could not be finished.' };
+      return { ok: false, error: short(err && err.message, 400) || 'The sign-in couldn’t be finished.' };
     }
   }
 
@@ -263,7 +263,7 @@ class ChatGPT {
       res = await this.fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
         body: new URLSearchParams(fields).toString(), signal: AbortSignal.timeout(30000) });
     } catch {
-      throw new ChatGPTError('Could not reach ChatGPT’s sign-in. Check the internet connection and try again.');
+      throw new ChatGPTError('Couldn’t reach ChatGPT’s sign-in. Check the internet connection and try again.');
     }
     const body = await res.json().catch(() => null);
     if (res.ok && body) return body;
@@ -273,7 +273,7 @@ class ChatGPT {
 
   // Who signed in, from the ID token, once it is shown to be OpenAI's and meant for this sign-in.
   async identity(idToken, clientId, nonce) {
-    const bad = () => new ChatGPTError('The sign-in could not be verified as coming from ChatGPT. Nothing was connected.');
+    const bad = () => new ChatGPTError('The sign-in couldn’t be verified as coming from ChatGPT. Nothing was connected.');
     const parts = String(idToken || '').split('.');
     if (parts.length !== 3) throw bad();
     let header, claims;
@@ -399,7 +399,7 @@ class ChatGPT {
       } catch (err) {
         if (err && err.name === 'AbortError') throw err;
         if (err && err.name === 'TimeoutError') throw new ChatGPTError('That took too long, so Easel stopped. Try again.');
-        throw new ChatGPTError('Could not reach ChatGPT. Check the internet connection and try again.');
+        throw new ChatGPTError('Couldn’t reach ChatGPT. Check the internet connection and try again.');
       }
     };
     let res = await send(await this.token());
@@ -501,7 +501,7 @@ class ChatGPT {
       reasoning: { effort: think ? 'medium' : 'low' },
     });
     const json = readJson(out.text);
-    if (!json) throw new ChatGPTError('The answer came back in a form that could not be read.');
+    if (!json) throw new ChatGPTError('The answer came back in a form that couldn’t be read.');
     return json;
   }
 }

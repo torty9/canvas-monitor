@@ -10,7 +10,9 @@
     "128": "icons/icon-128.png"
   },
   "permissions": [
-    "storage",
+    "storage"
+  ],
+  "optional_permissions": [
     "nativeMessaging"
   ],
   "host_permissions": [
@@ -33,6 +35,6 @@
     "default_title": "Open Easel (extension-only)"
   },
   "content_security_policy": {
-    "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+    "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
   }
 }

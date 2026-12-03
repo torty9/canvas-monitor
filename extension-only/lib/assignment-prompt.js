@@ -118,7 +118,7 @@ function buildAssignmentPrompt({ item, course, raw = {}, packet, syllabus = '', 
   if (!list(a.rubric).length) warnings.push('No rubric was returned by Canvas. Check the instructions and linked documents for grading criteria.');
   if (a.locked_for_user) warnings.push(`Canvas reports this assignment is locked. ${text(a.lock_explanation)}`);
   if (!syllabus) warnings.push('No syllabus text is available; confirm course policies and any additional requirements.');
-  for (const p of syllabusInfo?.problems || []) warnings.push(`Syllabus source could not be read: ${p}`);
+  for (const p of syllabusInfo?.problems || []) warnings.push(`Syllabus source couldn’t be read: ${p}`);
   if (syncError) warnings.push(`The latest Canvas sync failed: ${syncError}`);
   const sourceDate = packet?.collectedAt || fetchedAt;
   if (!sourceDate || Date.now() - Date.parse(sourceDate) > 24 * 3600e3) warnings.push('Assignment data is more than a day old or undated. Refresh before relying on it.');

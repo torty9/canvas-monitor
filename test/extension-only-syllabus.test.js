@@ -117,7 +117,7 @@ test('one reader: what cannot be read says why, and nothing is thrown', async ()
   assert.deepEqual(await fileText('scan.pdf', makePdf([[]])), { text: null, error: 'No readable text in the file (it may be a scan).' });
   assert.deepEqual(await fileText('empty.txt', bytesOf('  \n\n ')), { text: null, error: 'No readable text in the file (it may be a scan).' });
   // The name says one thing and the bytes another: refused by the reader the name picked, not guessed at.
-  const broken = { text: null, error: 'Could not read the text out of this file.' };
+  const broken = { text: null, error: 'Couldn’t read the text out of this file.' };
   assert.deepEqual(await fileText('renamed.pdf', wordFile('Not a PDF.')), broken);
   assert.deepEqual(await fileText('renamed.docx', makePdf([['Not a Word file.']])), broken);
   assert.deepEqual(await fileText('workbook.docx', deflatedZip([['xl/workbook.xml', '<workbook/>']])), broken);
@@ -305,7 +305,7 @@ test('from Canvas to the log: new classes are read, the rest re-checked daily, a
     const first = await readSyllabi(CANVAS, courses(), log, deps);
     assert.deepEqual(first.map((e) => [e.type, e.courseId, e.message]), [
       ['syllabus-read', 10, 'Read the syllabus for C 10: 261 characters from Canvas syllabus page, file “schedule.pdf”.'],
-      ['syllabus-problem', 10, 'C 10: could not read “Syllabus 2019.doc: An old Word file (.doc), which Easel cannot read. Open it in Canvas.”'],
+      ['syllabus-problem', 10, 'C 10: couldn’t read “Syllabus 2019.doc: An old Word file (.doc), which Easel cannot read. Open it in Canvas.”'],
       ['syllabus-read', 20, 'Looked for a syllabus for C 20: Canvas has none posted.'],
     ]);
     // The files came from Canvas and its file servers and were read here, in memory.
@@ -342,7 +342,7 @@ test('from Canvas to the log: new classes are read, the rest re-checked daily, a
     time.forward(DAY);
     assert.deepEqual((await readSyllabi(CANVAS, courses(), log, deps)).map((e) => [e.type, e.message]), [
       ['syllabus-changed', 'The syllabus for C 10 changed in Canvas. Logged the new version (Canvas syllabus page, file “schedule.pdf”).'],
-      ['syllabus-problem', 'C 10: could not read “Syllabus 2019.doc: An old Word file (.doc), which Easel cannot read. Open it in Canvas.”']]);
+      ['syllabus-problem', 'C 10: couldn’t read “Syllabus 2019.doc: An old Word file (.doc), which Easel cannot read. Open it in Canvas.”']]);
     await state.load();
     assert.deepEqual(state.activity.slice(0, 2).map((a) => a.type), ['syllabus-problem', 'syllabus-changed']);
     // Changed once: the day after, it is the same syllabus again.
@@ -361,7 +361,7 @@ test('what is logged about a syllabus, in words', () => {
   assert.deepEqual(say('new', info([])), ['syllabus-read: Looked for a syllabus for BIO 101: Canvas has none posted.']);
   assert.deepEqual(say('new', info(['Canvas syllabus page'], ['gone.pdf: Canvas would not open this file.'])), [
     'syllabus-read: Read the syllabus for BIO 101: 12,345 characters from Canvas syllabus page.',
-    'syllabus-problem: BIO 101: could not read “gone.pdf: Canvas would not open this file.”']);
+    'syllabus-problem: BIO 101: couldn’t read “gone.pdf: Canvas would not open this file.”']);
   assert.deepEqual(say('changed', info([])), ['syllabus-changed: The syllabus for BIO 101 changed in Canvas. Logged the new version (now empty).']);
   assert.deepEqual(say('same', info(['Canvas syllabus page'], ['still unreadable'])), []);
   assert.deepEqual(syllabusEvents(course, 'new', info([]))[0].courseId, 10);

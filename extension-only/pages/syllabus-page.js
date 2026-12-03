@@ -6,7 +6,12 @@
 
   function h(tag, attrs, ...kids) {
     const el = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs || {})) if (v != null && v !== false) el.setAttribute(k, v);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      // The pages' policy refuses a style attribute; a style set from script is allowed.
+      if (k === 'style') el.style.cssText = v;
+      else el.setAttribute(k, v);
+    }
     for (const kid of kids.flat()) {
       if (kid == null || kid === false) continue;
       el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));

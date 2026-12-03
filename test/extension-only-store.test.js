@@ -94,7 +94,7 @@ test('the listing: within the store\'s limits, and saying what the extension doe
   assert.match(hook, /^Your due dates are in Canvas\. Somewhere\./);
   assert.match(what, /^Easel pulls it together: what's due, what's overdue.*Ask Easel, the AI chat/);
   assert.equal(free, 'Free, and set up in one step.');
-  assert.match(description, /paste your school's Canvas address/);
+  assert.match(description, /paste your school's Canvas link/);
   // What it says Easel reads is what the code reads: modules as pages and documents, not as recordings,
   // the announcements of the term on an assignment and three weeks of them under Updates.
   assert.match(description, /the pages and files in your modules/);
@@ -123,8 +123,8 @@ test('the listing: within the store\'s limits, and saying what the extension doe
     assert.ok(guide.includes(`\`${permission}\``), `${permission} has no justification in store/listing.md`);
   }
   assert.ok(guide.includes(`${summary.length} characters`), 'the guide states the summary\'s real length');
-  // What the reviewer is told is what is so: both install-time permissions, a helper for Claude only, and no button that is not there.
-  assert.match(guide, /`storage` and `nativeMessaging` as the\s+install-time permissions/);
+  // What the reviewer is told is what is so: one install-time permission and one asked for later, a helper for Claude only, and no button that is not there.
+  assert.match(guide, /`storage` as the install-time\s+permission and `nativeMessaging` as the one asked for later/);
   assert.match(guide.replace(/\n> /g, ' '), /with ChatGPT, after a sign-in on OpenAI's own page and with nothing installed; with Claude, through a separate helper program/);
   assert.doesNotMatch(guide, /Look for Claude Code|AI settings page|`storage` as the only/);
   // The screenshots the guide names exist and are the size the store takes.
@@ -167,7 +167,7 @@ test('your data: everything kept is listed, exported as readable files, and eras
   // The file's name carries the student's own date, not the UTC one.
   const when = Date.parse('2026-12-01T12:00:00Z'), day = new Date(when), two = (n) => String(n).padStart(2, '0');
   const empty = await exportData(storage, when);
-  assert.deepEqual([empty.filename, empty.count], [`easel-data-${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}.zip`, 0]);
+  assert.deepEqual([empty.filename, empty.count], [`easel-data-${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}.zip`, 1]);
 
   const state = await new EaselState(storage).load();
   await state.setCanvas('https://canvas.example.edu');
@@ -186,7 +186,7 @@ test('your data: everything kept is listed, exported as readable files, and eras
   assert.ok(list[0].bytes >= list.at(-1).bytes, 'largest first');
 
   const { bytes, count } = await exportData(storage);
-  assert.equal(count, 10);
+  assert.equal(count, 11, 'every file in the ZIP, README.txt included');
   const entries = unzip(bytes);
   const names = [...entries.keys()];
   assert.equal(names.length, 11);
@@ -231,7 +231,7 @@ test('your data: what the dashboard page keeps for itself is listed, exported an
 
   // The export: each as a readable file of its own, under a name Easel made.
   const { bytes, count } = await exportData(storage, Date.parse('2026-12-02T12:00:00Z'), page);
-  assert.equal(count, 4);
+  assert.equal(count, 5, 'every file in the ZIP, README.txt included');
   const entries = unzip(bytes);
   assert.deepEqual([...entries.keys()].sort(), ['README.txt', 'kept/canvas.json', 'page/ask-easel-conversation.json', 'page/dashboard-view.json', 'page/grade-targets.json']);
   const read = async (name) => new TextDecoder().decode(await entries.get(name)());

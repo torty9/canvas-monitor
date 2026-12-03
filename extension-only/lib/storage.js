@@ -84,7 +84,7 @@ function indexedArea(name = 'easel', factory = root.indexedDB) {
           db.onclose = () => { opening = null; };
           resolve(db);
         };
-        request.onerror = () => reject(request.error || new Error('Could not open the browser\'s storage.'));
+        request.onerror = () => reject(request.error || new Error('Couldn’t open the browser’s storage.'));
         request.onblocked = () => reject(new Error('The browser\'s storage is in use by an older copy of Easel. Close its other tabs.'));
       }).catch((err) => {
         opening = null;

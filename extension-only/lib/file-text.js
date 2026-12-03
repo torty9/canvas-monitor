@@ -83,7 +83,7 @@ async function fileText(name, bytes, type) {
     else return { text: null, error: 'Not a document type this can read.' };
   } catch (err) {
     if (/password/i.test((err && err.message) || '')) return { text: null, error: 'The PDF is protected by a password, so Easel cannot read it. Open it in Canvas.' };
-    return { text: null, error: 'Could not read the text out of this file.' };
+    return { text: null, error: 'Couldn’t read the text out of this file.' };
   }
   text = tidyText(String(text || '').slice(0, TEXT_IN_MAX));
   return text ? { text, error: null } : { text: null, error: 'No readable text in the file (it may be a scan).' };

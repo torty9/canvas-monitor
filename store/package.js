@@ -120,8 +120,9 @@ function problems() {
   if (!manifest.name || manifest.name.length > 75) out.push('The name is missing or longer than 75 characters.');
   if (!manifest.description || manifest.description.length > 132) out.push(`The summary is ${manifest.description.length} characters; the store allows 132.`);
   if (/canvas/i.test(manifest.name.split(/[:(]/)[0])) out.push('The name must not use "Canvas" as if it were the brand.');
-  // "nativeMessaging" is asked at install on purpose: asked later it costs the student a second prompt and a restart (see store/listing.md).
-  if (JSON.stringify(manifest.permissions) !== '["storage","nativeMessaging"]') out.push(`Permissions asked at install should be "storage" and "nativeMessaging" and nothing else, not ${JSON.stringify(manifest.permissions)}.`);
+  // Talking to the helper for Claude ("nativeMessaging") is asked of the student who sets up Claude, never at install (see store/listing.md).
+  if (JSON.stringify(manifest.permissions) !== '["storage"]') out.push(`The only permission asked at install should be "storage", not ${JSON.stringify(manifest.permissions)}.`);
+  if (JSON.stringify(manifest.optional_permissions) !== '["nativeMessaging"]') out.push(`The only permission asked for later should be "nativeMessaging", not ${JSON.stringify(manifest.optional_permissions)}.`);
   const hosts = [...(manifest.host_permissions || []), ...(manifest.optional_host_permissions || [])];
   // One address on this computer may be named, and only as something the student allows when they
   // connect ChatGPT: it is where OpenAI sends the browser back after its sign-in, and OpenAI takes

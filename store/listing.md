@@ -76,7 +76,7 @@ assistant's included, read or click on Web Store pages. Everything below is read
 | Host permission `https://*.inscloudgate.net/*` | Canvas serves file downloads (a syllabus PDF, an assignment's template, lecture slides in a module) from this domain. |
 | Optional host permission `https://*/*` | Some schools run Canvas on their own domain, for example canvas.school.edu. The student types that address once and the extension asks for access to that one site. A student who chooses to run the optional AI features on their own ChatGPT plan presses "Continue with ChatGPT", and the extension asks for access to OpenAI's sign-in and API (auth.openai.com and api.openai.com), where it sends the course text to be summarized under the student's own account. It never requests access to all sites. |
 | Optional host permission `http://127.0.0.1/*` | Asked for together with the two OpenAI sites, and only when the student presses "Continue with ChatGPT". OpenAI's sign-in for open-source apps finishes by sending the browser to an address on the student's own computer, and accepts no other kind. The extension needs this permission to see that the sign-in tab has arrived there and read the answer from its address. The sign-in tab itself loads that address at the end of the sign-in; the extension fetches nothing from it, and nothing listens there. |
-| `nativeMessaging` | Lets a student who uses Claude Code have it write summaries and answer questions on their own computer, through a small helper program the student installs themselves with one setup command shown under AI in Settings. The extension only ever talks to that one helper (`com.easel.ai`), which accepts this extension alone. Without the helper the permission does nothing, and the extension works fully without it. It is a required permission, not an optional one, so that connecting takes the student one step: asked for later, Chrome needs a second prompt and a restart of the extension before it takes effect. |
+| Optional permission `nativeMessaging` | Not asked for at install. Chrome asks for it when a student presses "Set up Claude" under AI in Settings, or presses "Allow" where Easel says that Chrome no longer lets it reach Claude (under AI in Settings and in Ask Easel); never by itself. It lets a student who uses Claude Code have it write summaries and answer questions on their own computer, through a small helper program the student installs themselves with one setup command shown there. The extension only ever talks to that one helper (`com.easel.ai`), which accepts this extension alone. Without the helper the permission does nothing, and the extension works fully without either. The extension gives the permission back when the student switches to ChatGPT or erases everything. |
 
 The dashboard has one box for all host permissions (1,000 characters). Paste this (979):
 
@@ -123,9 +123,9 @@ Free. All regions, unless you want to limit it. Visibility as decided above.
 
 ## Notes for the reviewer (the "test instructions" box)
 
-The box (Test instructions, "Additional instructions") takes 500 characters. Paste this (498):
+The box (Test instructions, "Additional instructions") takes 500 characters. Paste this (499):
 
-> Easel needs a Canvas login. A free account at canvas.instructure.com ("Free for Teacher") works: create a course, enrol a student account, open Easel from the toolbar and enter https://canvas.instructure.com. On its first page Easel checks, without a click, up to three open instructure.com tabs for Canvas. It only sends GET requests, to Canvas and *.inscloudgate.net (files). AI is optional, off by default: ChatGPT uses OpenAI's sign-in; Claude uses a helper the user installs (nativeMessaging).
+> Easel needs a Canvas login. A free account at canvas.instructure.com ("Free for Teacher") works: create a course, enrol a student account, open Easel from the toolbar and enter https://canvas.instructure.com. On its first page Easel checks, without a click, up to three open instructure.com tabs for Canvas. It only sends GET requests, to Canvas and *.inscloudgate.net (files). AI is optional and off: ChatGPT uses OpenAI's sign-in; Claude uses a helper the user installs (optional nativeMessaging).
 
 The longer version below explains the same in full, for a reviewer who asks.
 
@@ -140,7 +140,9 @@ The longer version below explains the same in full, for a reviewer who asks.
 > default and are not needed to review the extension. They run on the user's own account:
 > with ChatGPT, after a sign-in on OpenAI's own page and with nothing installed; with
 > Claude, through a separate helper program that the user installs on their own computer
-> (the reason for the nativeMessaging permission).
+> (the reason for the nativeMessaging permission, which is optional: Chrome asks for it
+> when the user presses "Set up Claude", or "Allow" if Chrome has to ask again; never at
+> install).
 
 ## After approval
 
@@ -180,19 +182,72 @@ files of `lib/`). `connect.sh` is the same but for the download's checksum, and 
 did not change. A helper installed before keeps working; running the setup command again
 replaces it.
 
+## When the helper changes
+
+The helper for Claude and its setup script are not in the store package: a student's
+computer downloads them from the `gh-pages` branch when the student runs the setup command.
+The store checks what it hands out; GitHub Pages checks nothing. So the command Easel shows
+(every version that has `extension-only/lib/helper-setup.js`) downloads the script to a file, compares its SHA-256 with
+the one that version of Easel carries, and runs it only if they are the same; the script
+then checks the helper it downloads in the same way. Whoever could change the branch can
+no longer change what a student runs.
+
+For that, each build of the helper is published in a folder of its own that never changes.
+`node helper/build.js` writes into `store/build/pages/`:
+
+- `connect.sh` and `easel-helper.tar.gz`, at the top. These two are replaced on every
+  publish. The versions of Easel from before the checked command fetch this `connect.sh`
+  and pipe it into bash as it comes, so the address has to keep working for as long as
+  those versions are in use.
+- `h/<build>/connect.sh` and `h/<build>/easel-helper.tar.gz`, where `<build>` is the
+  first 12 characters of the SHA-256 of the `connect.sh` at the top. That script has the
+  helper archive's checksum written into it, so a change to the script or to the helper
+  gives a folder of another name. The folder's `connect.sh` downloads the archive from
+  its own folder. The build gives the same bytes every time from the same source, so the
+  folder's name and the script's checksum follow from the source alone.
+
+**Never delete or change anything under `h/` on the branch.** Every Easel that was ever
+published names one of these folders and the checksum of its script. If a folder is gone,
+or its script differs by one byte, the setup command of every copy of that Easel stops with
+"the setup script that was downloaded is not the one Easel expects", and those students
+cannot set up Claude until they have a newer Easel. A new build adds a folder; it never
+replaces one, because any change gives the folder another name. The build also refuses,
+before it writes anything, to write into a folder under `h/` that is there already with
+other bytes. The folders are a few kilobytes each.
+
+When `host/`, `lib/` or `helper/connect.sh` has changed:
+
+1. Run `npm test`. `test/fix-setup-command.test.js` fails and prints the two values to
+   put into `extension-only/lib/helper-setup.js`: `HELPER_BUILD` (the folder's name) and
+   `HELPER_SCRIPT_SHA256` (the checksum of that folder's `connect.sh`). Both are new
+   every time, whichever of the files changed. Put them in, and the tests pass again.
+   `node helper/build.js` prints the same two values.
+2. Run `node helper/build.js`. On the `gh-pages` branch, put the two files from the top
+   of `store/build/pages/` over the old ones, and add the one new folder
+   `h/<HELPER_BUILD>/` next to the folders that are there. Do not copy `h/` as a whole
+   over the branch's `h/`, and touch none of the folders already there: `git status` on
+   the branch should show two changed files at the top and one new folder. Commit and push.
+3. Check what is served: `curl -fsSL https://torty9.github.io/canvas-monitor/h/<build>/connect.sh | shasum -a 256`
+   prints `HELPER_SCRIPT_SHA256`.
+4. Only then upload the Easel that carries the new values. Uploaded first, its setup
+   command would name a folder that is not there yet.
+
+A change to the extension alone needs none of this: the two values stay as they are.
+
 ## What has and has not been checked
 
 Checked in Chromium 153 with the folder loaded as it is: the store-shaped manifest (its
-content security policy, the minimum version, `storage` and `nativeMessaging` as the
-install-time permissions), every page, a full run against a stand-in Canvas, and the
-package built by this script loaded as an unpacked folder.
+content security policy, the minimum version, and the install-time permissions as they
+were then, `storage` and `nativeMessaging`), every page, a full run against a stand-in
+Canvas, and the package built by this script loaded as an unpacked folder. Since then
+`nativeMessaging` has become optional: the manifest now has `storage` as the install-time
+permission and `nativeMessaging` as the one asked for later (see the end of this section).
 
 Not checked, and worth one try in your own Chrome before you submit: Chrome's own
 permission prompts cannot be clicked in an automated run. That is the prompt for a
-school's own domain (on the first page, and behind "Change" under Canvas in Settings)
-and the prompt behind "Continue with ChatGPT". Claude has no prompt of its own:
-`nativeMessaging` is granted at install. Also not checked: a real Canvas login, Windows
-and Linux, a real run of Claude Code, the setup command run from the published address,
+school's own domain (on the first page, and behind "Change" under Canvas in Settings),
+the prompt behind "Continue with ChatGPT", and the prompt behind "Set up Claude". Also
+not checked: a real Canvas login, Windows and Linux, a real run of Claude Code, the setup command run from the published address,
 and a real sign-in with ChatGPT (it needs a ChatGPT account to press the button with).
 
 Changed on 2026-12-02, after that run: Settings (one page for Canvas, AI, Your data and
@@ -219,3 +274,43 @@ texts; a second Refresh read no module again; no error in the console. Not part 
 look: a real Canvas, a class with hundreds of files (how long the first read takes there,
 and how much it downloads), `.docx` and `.pptx` files in a module (their readers are the
 ones the syllabus log uses), and a real answer from either AI about a file's contents.
+
+Changed later on 2026-12-03: `nativeMessaging` is an optional permission, asked for when
+the student presses "Set up Claude", and the setup command checks the script it downloads
+(see "When the helper changes"). Looked at in Chrome for Testing 153, headless, with a
+small extension made for the question (not Easel, and with no helper installed):
+
+- Without the permission, the two calls that reach a helper (`chrome.runtime.sendNativeMessage`
+  and `connectNative`) do not exist, neither in the background script nor on a page.
+- An extension that had the permission at install, loaded again in the same profile with
+  the permission moved to `optional_permissions`, still has it: `chrome.permissions.contains`
+  says yes and the calls work. So a student who updates from an Easel where Claude worked
+  should notice nothing. That was an unpacked folder loaded again, not an update from the
+  store, which could not be tried here. If Chrome does not carry the permission over,
+  Easel says so under AI in Settings and in Ask Easel, each with an "Allow" button.
+- After `chrome.permissions.remove`, the calls are refused. Asking again brought Chrome's
+  prompt there, where the permission had come with the install; Chrome's documentation
+  says that one the student gave at the prompt is given again without asking, which is
+  the case for a student who goes from Claude to ChatGPT and back.
+
+Not checked, because the prompt cannot be clicked in an automated run: whether a
+background script that is already running gets the two calls at the moment the student
+says yes. Other extensions restart themselves at that point, which suggests it does not.
+Easel copes with both: if the calls are not there after the yes, AI in Settings says that
+Easel has to start again once and offers "Restart Easel". That press leaves a note and
+restarts the extension, which closes its pages; the background script opens Settings
+again the next time it starts, if that is within five minutes. Whether Chrome starts it
+right after the restart, or only at the next click on the toolbar icon, could not be
+tried either (in the automated browser an unpacked copy does not come back from a restart
+at all), so the page says what to do if Settings does not come back by itself. The
+restart is offered once: if the calls are still missing afterwards, the page says to quit
+Chrome completely and open it again. Worth one try in your own Chrome before
+you submit, with a fresh profile: press "Set up Claude", choose Allow, and see whether
+the steps for Terminal appear at once or the sentence about starting again does; if it
+does, press "Restart Easel" and see whether Settings comes back.
+
+The setup command itself was run for real in made-up home folders, in bash and in zsh,
+against a stand-in for the web pages (`test/extension-only-connect.test.js`): with the
+right script it sets everything up, and with one byte of the script changed it stops
+before anything is run. Not checked: the command against the published address, which
+needs the new build to be published first.

@@ -26,7 +26,7 @@ const WHAT = {
   raw: 'The last thing Canvas said: your classes, assignments, scores, announcements, calendar',
 };
 const describe = (key) => WHAT[key] || (/^syllabus\.\d+$/.test(key) ? 'One class’s syllabus, as saved' : /^packet\./.test(key) ? 'One assignment’s collected instructions and files'
-  : /^materials\.\d+$/.test(key) ? 'One class’s modules, pages and announcements, and the list of its files' : /^material-text\./.test(key) ? 'The text read out of one course file' : 'Kept by Easel');
+  : /^materials\.\d+$/.test(key) ? 'One class’s modules, pages and announcements, and the list of its files' : /^material-text\./.test(key) ? 'The text read out of one class file' : 'Kept by Easel');
 // The class a key belongs to, where Easel knows it: "syllabus.12", "materials.12", "packet.12-34", "material-text.12.56".
 const classOf = (key, classes) => {
   const id = (/^(?:syllabus|materials|packet|material-text)\.(\d+)/.exec(key) || [])[1];
@@ -87,7 +87,7 @@ async function dataInventory(storage, page = null) {
 }
 
 // Everything, as files in a ZIP: one JSON file per thing kept, and a note saying what each is.
-// Resolves { bytes, filename, count }.
+// Resolves { bytes, filename, count }: count is every file in the ZIP, README.txt included.
 async function exportData(storage, now = Date.now(), page = null) {
   const files = new Map();
   const list = await dataInventory(storage, page);
@@ -106,7 +106,7 @@ async function exportData(storage, now = Date.now(), page = null) {
   // Named by the day on this computer's own calendar.
   const day = new Date(now);
   const two = (n) => String(n).padStart(2, '0');
-  return { bytes: zip(files), filename: `easel-data-${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}.zip`, count: list.length };
+  return { bytes: zip(files), filename: `easel-data-${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}.zip`, count: files.size };
 }
 
 // Everything Easel keeps is removed: back to the first page, with the tour not yet seen. What

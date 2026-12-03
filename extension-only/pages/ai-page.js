@@ -6,15 +6,17 @@
 // back and carries on. Nothing is installed. (How that works is in lib/chatgpt.js.)
 //
 // Claude is Claude Code on this computer, reached through the helper. Setting it up is one
-// button, "Set up Claude": it copies the setup command and shows the two steps in Terminal.
+// button, "Set up Claude": it copies the setup command, has Chrome ask the student whether
+// Easel may talk to a program on this computer, and shows the two steps in Terminal.
 // The student pastes the command there (it installs the helper, and Claude Code if it is
 // missing, and opens Claude's sign-in if needed); the page watches for the rest itself, and
 // AI turns on when all of it is there, not before.
 // If Claude Code is signed out, the student signs in from here: the helper has Claude Code
 // open Claude's own sign-in page. Without it Easel works as it does when AI is off; nothing
 // here asks for a key or a password.
-// On a computer where all of it is already there (the helper, Claude Code, signed in) there is
-// nothing to set up, and the card is one switch: AI on or off. Off until the student moves it.
+// On a computer where all of it is already there (the helper, Claude Code, signed in, and
+// Chrome's yes from before) there is nothing to set up, and the card is one switch: AI on or
+// off. Off until the student moves it.
 (() => {
   const app = document.getElementById('ai-app');
   let status = null;
@@ -29,6 +31,8 @@
       if (v == null || v === false) continue;
       if (k === 'class') el.className = v;
       else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      // The pages' policy refuses a style attribute; a style set from script is allowed.
+      else if (k === 'style') el.style.cssText = v;
       else el.setAttribute(k, v === true ? '' : v);
     }
     for (const kid of kids.flat(Infinity)) {
@@ -59,7 +63,7 @@
     line.textContent = '';
     setTimeout(() => { line.textContent = text; }, 60);
   }
-  const SAID = ['cc-state', 'gpt-state', 'tried', 'sign-in-why', 'gpt-why', 'ai-why'];
+  const SAID = ['cc-state', 'cc-old', 'gpt-state', 'tried', 'sign-in-why', 'cc-why', 'gpt-why', 'ai-why'];
   let spoken = '';
 
   async function ask(message, button) {
@@ -92,7 +96,8 @@
   let watchUntil = 0;
   const waiting = () => {
     const cc = status && status.provider !== 'chatgpt' && status.claudeCode;
-    if (!cc) return false;
+    // While Chrome keeps Easel from the helper, the next step is a button on this page.
+    if (!cc || cc.allowed === false || cc.restart) return false;
     // Before "Set up Claude" has been pressed there is nothing to wait for.
     return Boolean(status.signingIn) || (Boolean(status.settingUp) && HAS_COMMAND && !cc.installed) || (cc.installed && (!cc.claude || cc.signedIn === false));
   };
@@ -171,11 +176,11 @@
         h('span', {}, label, h('span', { class: 'sr' }, ok ? ': yes' : ok === null ? ': not checked' : ': not yet'), note ? h('span', { class: 'sub' }, ` (${note})`) : null))));
   }
 
-  // The setup command (helper/connect.sh in Easel's repository, served from the project's web
-  // pages). It ends with this extension's id, so the helper answers Easel only. A browser lets
-  // no extension install or start a program, so this one step is the student's.
-  const CONNECT = 'https://torty9.github.io/canvas-monitor/connect.sh';
-  const COMMAND = `curl -fsSL ${CONNECT} | bash -s -- ${chrome.runtime.id}`;
+  // The setup command (lib/helper-setup.js): it downloads Easel's setup script, checks that it
+  // is the one this version of Easel carries the checksum of, and runs it. It ends with this
+  // extension's id, so the helper answers Easel only. A browser lets no extension install or
+  // start a program, so this one step is the student's.
+  const COMMAND = setupCommand(chrome.runtime.id);
   const SYSTEM = /CrOS/.test(navigator.userAgent) ? 'chromebook' : /Win/i.test(navigator.platform) ? 'windows' : /Mac/i.test(navigator.platform) ? 'mac' : 'linux';
   const HAS_COMMAND = SYSTEM === 'mac' || SYSTEM === 'linux';
   let copied = null; // true just after the command was copied, false when the browser would not copy it
@@ -195,7 +200,7 @@
       h('code', { id: 'setup-command' }, COMMAND),
       h('button', { class: 'btn', type: 'button', id: 'copy', onclick: copy }, copied ? 'Copied' : 'Copy')),
     copied === false && h('p', { class: 'fine', id: 'copy-why' }, refused()),
-    more('does', 'What does this do?', h('p', {}, 'It installs a small Easel helper and, if missing, Claude Code. No computer password is asked for.'))];
+    more('does', 'What does this do?', h('p', {}, 'It downloads Easel’s setup script, checks that it is the one this version of Easel expects, and runs it. The script installs a small Easel helper and, if missing, Claude Code. No computer password is asked for.'))];
   // What is left to do, in Terminal.
   const inTerminal = () => h('ol', { class: 'steps' },
     h('li', {}, SYSTEM === 'mac' ? 'Open Terminal: press ⌘ and Space, type Terminal, press Return.' : 'Open a terminal.'),
@@ -212,24 +217,67 @@
       : 'Claude setup is for Mac and Linux so far. ChatGPT works on Windows.'),
     h('div', { class: 'actions' }, useChatGPT())];
 
+  // Chrome's own question: may Easel talk to a program on this computer? Only a page can ask
+  // it, and Chrome shows it only in answer to a click. Asked again after a yes, it is not shown.
+  let chromeSaidNo = false;
+  async function allowHelper() {
+    try {
+      chromeSaidNo = !(await chrome.permissions.request({ permissions: ['nativeMessaging'] }));
+    } catch {
+      chromeSaidNo = true;
+    }
+    return !chromeSaidNo;
+  }
+  const notAllowed = () => chromeSaidNo && h('p', { class: 'why', id: 'cc-why' }, 'Chrome was not allowed to let Easel reach Claude Code, so nothing was set up. Press the button again and choose Allow.');
+  const notNow = () => h('button', { class: 'btn', type: 'button', id: 'not-now', disabled: Boolean(busy), onclick: () => { chromeSaidNo = false; ask({ type: 'ai-setup', start: false }, 'not-now'); } }, 'Not now');
+
   function claudeCard() {
     const cc = status.claudeCode || { installed: false, claude: false };
     // Nothing left to set up: the card is the switch.
     const ready = cc.installed && cc.claude && !status.signingIn && cc.signedIn !== false;
+    // Claude was set up here, or is being set up, and Chrome does not let Easel talk to its helper
+    // (after an update of Easel it may ask again). Nothing is known about this computer until it does.
+    const shut = cc.allowed === false && Boolean(status.on || status.settingUp);
     // (On a computer the setup command is not for, there are no steps to show, whatever was pressed elsewhere.)
-    const started = cc.installed || (Boolean(status.settingUp) && HAS_COMMAND);
+    const started = !shut && !cc.restart && (cc.installed || (Boolean(status.settingUp) && HAS_COMMAND));
     const kids = [h('h3', {}, ready || !started ? 'Claude' : 'Setting up Claude')];
-    if (!started) {
-      // The start: one button. It copies the setup command and shows the steps.
+    // (After "Not now" the card is the start again, as it is for a permission Chrome does not give.)
+    const stale = Boolean(cc.restart) && Boolean(status.on || status.settingUp);
+    if (stale && cc.restarted) {
+      // Easel has been started again once and still cannot reach the helper: the button is not offered a second time.
+      kids.push(
+        h('p', { id: 'cc-state' }, 'Chrome has allowed it, but starting Easel again was not enough. Quit Chrome completely and open it again, then come back to this page.'),
+        h('div', { class: 'actions' }, notNow()));
+    } else if (stale) {
+      // Chrome said yes while Easel's background part was already running, and gives the yes only to one started after it.
+      kids.push(
+        h('p', { id: 'cc-state' }, 'Chrome has allowed it. Easel has to start again once before it can reach Claude Code.'),
+        h('div', { class: 'actions' },
+          h('button', { class: 'btn primary', type: 'button', id: 'restart', disabled: Boolean(busy), onclick: () => ask({ type: 'ai-restart' }, 'restart') }, 'Restart Easel'), notNow()),
+        h('p', { class: 'fine' }, 'This page closes and comes back by itself. If it does not, click Easel’s icon in the toolbar.'));
+    } else if (shut) {
+      kids.push(
+        h('p', { id: 'cc-state' }, 'Chrome is not letting Easel reach Claude Code on this computer, so AI can’t run on Claude until you allow it.'),
+        h('div', { class: 'actions' },
+          h('button', { class: 'btn primary', type: 'button', id: 'allow', disabled: Boolean(busy), onclick: async () => {
+            if (await allowHelper()) ask({ type: 'ai-status' }, 'allow');
+            else render();
+          } }, 'Allow'),
+          notNow()),
+        notAllowed());
+    } else if (!started) {
+      // The start: one button. It copies the setup command, has Chrome ask its question, and shows the steps.
       if (HAS_COMMAND) {
         kids.push(
           h('p', {}, 'Uses Claude Code on this computer, with your own Claude account.'),
           h('div', { class: 'actions' },
-            h('button', { class: 'btn primary big', type: 'button', id: 'connect', disabled: Boolean(busy), onclick: () => {
+            h('button', { class: 'btn primary big', type: 'button', id: 'connect', disabled: Boolean(busy), onclick: async () => {
               copy(); // in answer to the click, which is when a browser allows copying
+              if (!(await allowHelper())) return render();
               // Setup has begun, and that is all: AI turns on when the helper, Claude Code and the sign-in are all there.
               ask({ type: 'ai-setup', start: true }, 'connect');
-            } }, 'Set up Claude')));
+            } }, 'Set up Claude')),
+          notAllowed());
       } else {
         kids.push(otherSystem());
       }
@@ -241,7 +289,7 @@
         h('p', { class: 'fine' }, 'This page carries on by itself. If Claude Code is not signed in, Claude’s sign-in page opens in your browser on the way.'),
         h('div', { class: 'actions' },
           timedOut ? again() : null,
-          h('button', { class: 'btn', type: 'button', id: 'not-now', disabled: Boolean(busy), onclick: () => ask({ type: 'ai-setup', start: false }, 'not-now') }, 'Not now')));
+          notNow()));
     } else if (!cc.claude) {
       kids.push(
         checks(cc),
@@ -275,6 +323,8 @@
           h('p', {}, 'With AI on, Easel asks Claude Code for summaries, for how a syllabus builds the grade, and for answers in Ask Easel. Each of these counts against your Claude plan, like anything else you ask Claude Code. With AI off, Easel asks it for nothing.'),
           h('p', {}, 'It is started with no tools for summaries, and for questions it may only read the copy of your Canvas data that Easel hands it. It cannot change Canvas or anything on this computer.')));
     }
+    // An older helper goes on working; the same command brings the current one. Said here and nowhere else.
+    if (cc.installed && cc.old && HAS_COMMAND) kids.push(h('p', { id: 'cc-old' }, 'The helper on this computer is an older one. Running the setup command again updates it.'), cc.claude ? commandBox() : null);
     kids.push(failed());
     return h('div', { class: 'card', id: 'provider-card' }, kids);
   }
@@ -317,7 +367,7 @@
       const tab = await chrome.tabs.create({ url: begun.url });
       flow = { tabId: tab.id, redirect: begun.redirect };
     } catch {
-      gptNote = 'The sign-in page could not be opened. Press the button to try again.';
+      gptNote = 'The sign-in page couldn’t be opened. Press the button to try again.';
       await tell({ type: 'chatgpt-cancel' });
     }
     render();
@@ -355,7 +405,7 @@
   async function signOutChatGPT() {
     await ask({ type: 'chatgpt-sign-out' }, 'gpt-sign-out');
     const out = status && status.chatgptSignedOut;
-    gptNote = out && out.revoked === false ? 'Signed out here. ChatGPT could not be told just now: to be sure, remove Easel under Settings, then Security and login, in ChatGPT.' : '';
+    gptNote = out && out.revoked === false ? 'Signed out here. ChatGPT couldn’t be told just now: to be sure, remove Easel under Settings, then Security and login, in ChatGPT.' : '';
     render();
   }
 
@@ -478,6 +528,15 @@
 
   // "Erase everything", further down the page, also signs out of ChatGPT and forgets the choice made here.
   window.addEventListener('easel-erased', () => ask({ type: 'ai-status' }));
+  // Back from Terminal, where the setup command was run again: an older helper may be the current one now.
+  window.addEventListener('focus', async () => {
+    if (busy || !status || !status.claudeCode || !status.claudeCode.old) return;
+    const now = await tell({ type: 'ai-status' });
+    if (now && now.claudeCode && !busy) {
+      status = now;
+      render();
+    }
+  });
 
   render();
   ask({ type: 'ai-status' });

@@ -42,6 +42,16 @@ const SUBMISSION_LABELS = {
 async function openAssignment(item, course) {
   let packet = null, busy = false, summaryShown = false;
   const titleId = 'assignment-title-' + item.id;
+  // Said once by a screen reader, from the sheet's one status line: the parts below are drawn
+  // again whole, so they are not live regions themselves. The same words are not said twice in a row.
+  const said = h('div', { class: 'sr', role: 'status' });
+  let lastSaid = '';
+  const say = (text) => {
+    if (!text || text === lastSaid) return;
+    lastSaid = text;
+    said.textContent = '';
+    setTimeout(() => { said.textContent = text; }, 60);
+  };
 
   // ----- At a glance -----
   const facts = h('div', { class: 'facts' });
@@ -54,7 +64,8 @@ async function openAssignment(item, course) {
   function showFacts() {
     const f = packet?.facts || {};
     const now = Date.now();
-    const due = item.due ? new Date(item.due) : null;
+    // A date for a whole day (one the class states without an hour) runs to the end of that day, as on the To Do tab.
+    const due = item.due ? new Date(item.allDay ? todoDayEnd(Date.parse(item.due)) : item.due) : null;
     const points = f.points ?? item.points;
     const manual = isManual(item);
     const status = manual ? 'Marked done' : { submitted: 'Submitted', graded: 'Graded', excused: 'Excused' }[item.status]
@@ -120,7 +131,7 @@ async function openAssignment(item, course) {
       ['Calculated by Easel', base.calculated, (r) => [r.letterNow, r.letterThen]],
     ].filter(([, g]) => g && (g.now != null || g.low != null));
 
-    const out = h('div', { class: 'wi-out', 'aria-live': 'polite' });
+    const out = h('div', { class: 'wi-out' });
     // "42", "42.5", "85%", "17/20" or "1,000", always turned into this column's own points.
     // "9." is read as 9 while "9.5" is still being typed; a lone comma is a decimal point ("9,5").
     const read = (text) => {
@@ -149,11 +160,13 @@ async function openAssignment(item, course) {
         estimate()].filter(Boolean));
     }
     function showResult(score, then, typed) {
+      const spoken = [];
       const rows = grades.map(([label, , letters]) => {
         const g = label === 'Calculated by Easel' ? then.calculated : then.canvas;
         const [was, will] = letters ? letters(g) : [];
         const d = g.now != null && g.then != null ? Math.round((g.then - g.now) * 100) / 100 : null;
         const change = d == null ? '' : !d ? 'no change' : `${d > 0 ? '+' : '−'}${amount(Math.abs(d))}`;
+        spoken.push(`${label}: ${g.then != null ? `${percent(g.then)}${will ? ` (${will})` : ''}` : 'no grade'}${change ? `, ${change}` : ''}.`);
         return h('li', {},
           h('span', { class: 'k' }, label),
           h('span', { class: 'v' }, g.now != null ? `${percent(g.now)}${was ? ` (${was})` : ''}` : 'No grade yet', ' → ', h('b', {}, g.then != null ? `${percent(g.then)}${will ? ` (${will})` : ''}` : '–')),
@@ -165,18 +178,19 @@ async function openAssignment(item, course) {
           base.graded ? ` It is graded at ${amount(base.score)} now; this is your grade with your number in its place.` : ''),
         typed.bare && full > 0 && score > full * 1.5 ? note(`That is more than the ${amount(full)} ${full === 1 ? 'point' : 'points'} this is worth. For a percentage, type it with the sign, like ${amount(Math.min(score, 100))}%.`) : null,
         estimate()].filter(Boolean));
+      say(spoken.join(' '));
     }
     let turn = 0;
     async function update() {
       const mine = turn += 1;
       const typed = read(input.value);
       if (typed.empty) return showRange();
-      if (typed.error) return out.replaceChildren(note(typed.error));
+      if (typed.error) { say(typed.error); return out.replaceChildren(note(typed.error)); }
       try {
         const then = await askWhatIf(typed.score);
         if (mine === turn && then && dialog.open) showResult(typed.score, then, typed);
       } catch (e) {
-        if (mine === turn) out.replaceChildren(note(`Couldn’t work that out: ${e.message}`));
+        if (mine === turn) { const why = `Couldn’t work that out: ${e.message}`; say(why); out.replaceChildren(note(why)); }
       }
     }
     let timer;
@@ -193,7 +207,7 @@ async function openAssignment(item, course) {
 
   // ----- What you need to do -----
   // An added item has one line here, so it does not keep the room a summary is waited for in.
-  const todo = h('div', { class: 'todo', 'aria-live': 'polite', style: item.custom ? 'min-height:0' : null });
+  const todo = h('div', { class: 'todo', style: item.custom ? 'min-height:0' : null });
   const waiting = (label) => todo.replaceChildren(
     h('div', { class: 'sr' }, label), h('div', { class: 'sk-line', style: 'width:92%' }), h('div', { class: 'sk-line', style: 'width:78%' }),
     h('div', { class: 'sk-line', style: 'width:60%;margin-top:18px' }), h('div', { class: 'sk-line', style: 'width:70%' }), h('div', { class: 'sk-line', style: 'width:52%' }));
@@ -252,6 +266,7 @@ async function openAssignment(item, course) {
     if (!dialog.open) return;
     if (s.summary) {
       summaryShown = true;
+      say('The summary is ready, under “What you need to do”.');
       todo.replaceChildren(...[
         h('p', { class: 'todo-summary' }, s.summary),
         s.steps?.length ? h('ol', { class: 'steps' }, s.steps.map((step) => h('li', {}, step))) : null,
@@ -265,7 +280,11 @@ async function openAssignment(item, course) {
       // Keep the summary that is already up rather than replacing it with an error.
     } else if (s.empty) showPlain();
     else if (s.unavailable) showPlain(aiLink('Turn on AI for a short summary'));
-    else showPlain(`Couldn’t write a summary: ${s.error || 'no answer.'}`, true);
+    else {
+      const why = `Couldn’t write a summary: ${s.error || 'no answer.'}`;
+      say(why);
+      showPlain(why, true);
+    }
   }
 
   // ----- Prompt for your own AI (opened on request): the assignment handed to an AI tool of the student's choice -----
@@ -333,7 +352,9 @@ async function openAssignment(item, course) {
   const title = h('h2', { id: titleId, tabindex: '-1' }, item.name);
   const dialog = h('dialog', { class: 'sheet', 'aria-labelledby': titleId },
     h('div', { class: 'sheet-head' },
-      h('div', { class: 'spacer' }, h('div', { class: 'meta' }, meta), title),
+      // The status line sits in the head: anywhere in the body, its 1-pixel box at the end of a long
+      // body would make the sheet itself scroll.
+      h('div', { class: 'spacer' }, h('div', { class: 'meta' }, meta), title, said),
       // The way to Canvas is at the top, in view the moment the sheet opens. An added item is
       // not in Canvas: its link is only to the class, and says so.
       item.url ? h('a', { class: item.custom ? 'btn open' : 'btn primary open', href: item.url, target: '_blank', rel: 'noopener' }, item.custom ? 'Class in Canvas' : 'Open in Canvas', icon('out')) : null,
@@ -414,7 +435,7 @@ async function openAssignment(item, course) {
       if (!dialog.open) return;
       if (!result.ok) throw new Error(result.error || 'no answer.');
       await loadPacket();
-      status.textContent = `Files collected ${fmtShortTime.format(new Date(packet.collectedAt))}.${packet.missingCount ? ' Some could not be attached: see below.' : ''}`;
+      status.textContent = `Files collected ${fmtShortTime.format(new Date(packet.collectedAt))}.${packet.missingCount ? ' Some couldn’t be attached: see below.' : ''}`;
       // The full instructions may say more than the snapshot did; this answers from the file when they do not.
       loadSummary();
     } catch (e) {
@@ -439,6 +460,7 @@ async function openAssignment(item, course) {
     else status.textContent = `Files collected ${fmtShortTime.format(new Date(collected))}. Press Refresh files to collect them again.`;
   } catch (e) {
     status.textContent = e.message;
+    say(e.message);
     showPlain(e.message);
   }
 }

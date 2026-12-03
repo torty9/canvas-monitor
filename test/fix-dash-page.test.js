@@ -151,7 +151,8 @@ test('the page file: no referrer, the To Do rules loaded once, nothing left that
   assert.match(html, /<meta name="referrer" content="no-referrer">/);
   assert.equal(html.match(/<script src="\.\.\/lib\/todo\.js"><\/script>/g).length, 1);
   // Gone with what they belonged to.
-  for (const dead of ['.welcome', '.set-row', '.long-text', '.card .top', '.card .grade']) assert.ok(!html.includes(dead + ' ') && !html.includes(dead + '{'), dead);
+  const styles = html + read('pages/dashboard.css');
+  for (const dead of ['.welcome', '.set-row', '.long-text', '.card .top', '.card .grade']) assert.ok(!styles.includes(dead + ' ') && !styles.includes(dead + '{'), dead);
   for (const dead of [/function welcome\(/, /function openSheet\(/, /extensionHere/, /icon\('(chat|easel)'/, /^\s*(chat|easel): \[/m]) assert.doesNotMatch(script, dead);
   // The browser's own question box is not used: removing has an Undo instead.
   assert.doesNotMatch(script, /\bconfirm\(/);

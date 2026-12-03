@@ -116,7 +116,7 @@ async function collectSnapshot(base, options = {}) {
   const failure = (code, message) => Object.assign(new Error(message), { code });
   // A redirect to the login provider is blocked for us and surfaces as a failed fetch; a sign-in
   // page or a portal answered in place of data comes as a page that is not JSON.
-  const unreachable = () => failure('unreachable', 'Could not reach Canvas, or Chrome is signed out of it.');
+  const unreachable = () => failure('unreachable', 'Couldn’t reach Canvas, or Chrome is signed out of it.');
   const signedOut = () => failure('signed_out', 'Chrome is signed out of Canvas.');
   // `first`: the list of classes. Canvas answers 401 both to a browser that is signed out and to a
   // student who may not open one part of one class, so only there, or when Canvas says so, is a
@@ -328,6 +328,7 @@ async function collectSnapshot(base, options = {}) {
           title: e.title,
           start_at: e.start_at,
           all_day: e.all_day,
+          all_day_date: e.all_day_date,
           html_url: e.html_url,
         });
       }
@@ -470,7 +471,7 @@ async function collectSyllabus(base, want, options = {}) {
           entry.data = btoa(bin);
         }
       } catch (err) {
-        entry.error = err && err.tooLarge ? 'File is larger than 15 MB.' : 'Could not download the file.';
+        entry.error = err && err.tooLarge ? 'File is larger than 15 MB.' : 'Couldn’t download the file.';
       }
     }
     files.push(entry);

@@ -13,11 +13,16 @@
 #
 # Nothing needs an administrator password, and nothing is sent anywhere by this script.
 #
-#   curl -fsSL https://torty9.github.io/canvas-monitor/connect.sh | bash -s -- <Easel's id>
-#   ... | bash -s -- --remove      takes the helper, its copy of the class data and the browser's note away again
-#   ... | bash -s -- --verbose <Easel's id>   also says where each browser's note was written
+#   bash connect.sh <Easel's id>
+#   bash connect.sh --remove                 takes the helper, its copy of the class data and the browser's note away again
+#   bash connect.sh --verbose <Easel's id>   also says where each browser's note was written
 #
-# Mac and Linux. Built by helper/build.js, which fills in the helper's checksum.
+# Mac and Linux. Built by helper/build.js, which fills in the helper's checksum and makes two
+# copies. The one Easel's setup command uses is in a folder named after the build (h/<build>/),
+# next to its helper, and is never changed afterwards: Easel carries its checksum, and the
+# command checks the download against it before running it. The other is at the top of the
+# site, where earlier versions of Easel fetch it and pipe it into bash unchecked
+# (curl -fsSL .../connect.sh | bash -s -- <Easel's id>); it always holds the newest build.
 set -euo pipefail
 
 BASE="https://torty9.github.io/canvas-monitor"

@@ -275,7 +275,7 @@ function dashboardPage({ now = Date.now(), hash = '', toured = true, narrow = fa
   };
   const storageListeners = [];
   const granted = new Set();
-  const page = { dom, doc, localStorage, sent: [], opened: [], ports: [], removed: [], worker: async () => null, storageListeners, winListeners, intervals: [] };
+  const page = { dom, doc, localStorage, sent: [], opened: [], ports: [], removed: [], asked: [], allow: true, worker: async () => null, storageListeners, winListeners, intervals: [] };
   const chrome = {
     runtime: {
       id: 'x'.repeat(32),
@@ -295,10 +295,17 @@ function dashboardPage({ now = Date.now(), hash = '', toured = true, narrow = fa
     tabs: { create: async (tab) => { page.opened.push(tab.url); return { id: 1 }; }, query: async () => [] },
     // Chrome's own answers about site access: what the manifest grants is always there, anything else once it was
     // asked for (the student says yes). What Easel gives back is noted in page.removed.
+    // Talking to the helper for Claude ('nativeMessaging') is asked for by name: what was asked is noted in
+    // page.asked, and the student's answer is page.allow (yes, unless a test says no).
     permissions: {
-      contains: async ({ origins }) => origins.every((o) => granted.has(o) || /^https:\/\/[^/]*\.instructure\.com\//.test(o)),
-      request: async ({ origins }) => { for (const o of origins) granted.add(o); return true; },
-      remove: async ({ origins }) => { for (const o of origins) { granted.delete(o); page.removed.push(o); } return true; },
+      contains: async ({ origins, permissions }) => (permissions || origins).every((o) => granted.has(o) || /^https:\/\/[^/]*\.instructure\.com\//.test(o)),
+      request: async ({ origins, permissions }) => {
+        if (permissions) page.asked.push(...permissions);
+        if (permissions && page.allow === false) return false;
+        for (const o of permissions || origins) granted.add(o);
+        return true;
+      },
+      remove: async ({ origins, permissions }) => { for (const o of permissions || origins) { granted.delete(o); page.removed.push(o); } return true; },
     },
   };
   const context = vm.createContext({

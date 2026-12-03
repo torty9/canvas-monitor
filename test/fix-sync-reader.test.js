@@ -115,7 +115,7 @@ test('reader: a Canvas that never answers ends within the time limit (more in fi
 test('reader: a page in place of data is "could not reach", never a parser\'s message', async () => {
   const login = '<!DOCTYPE html><html><body>Sign in to your school</body></html>';
   let { err } = await read([[CLASSES, () => ({ body: login })]]);
-  assert.deepEqual([err.code, err.message], ['unreachable', 'Could not reach Canvas, or Chrome is signed out of it.']);
+  assert.deepEqual([err.code, err.message], ['unreachable', 'Couldn’t reach Canvas, or Chrome is signed out of it.']);
   // The same page sent as if it were JSON.
   ({ err } = await read([[CLASSES, () => new Response(login, { headers: { 'Content-Type': 'application/json' } })]]));
   assert.equal(err.code, 'unreachable');

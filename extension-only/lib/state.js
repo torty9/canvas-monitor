@@ -52,7 +52,7 @@ function trackClasses(classes, courses, now, failed = []) {
     if (!Number.isFinite(id)) continue;
     failing.add(String(id));
     if (firstRun && f && typeof f === 'object' && !out[id]) {
-      out[id] = { code: String(f.code || f.name || 'Course'), name: String(f.name || ''), firstSeen: now, baseline: true };
+      out[id] = { code: String(f.code || f.name || 'Class'), name: String(f.name || ''), firstSeen: now, baseline: true };
     }
   }
   for (const c of courses) {

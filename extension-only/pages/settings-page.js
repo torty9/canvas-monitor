@@ -18,6 +18,8 @@
       if (v == null || v === false) continue;
       if (k === 'class') el.className = v;
       else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      // The pages' policy refuses a style attribute; a style set from script is allowed.
+      else if (k === 'style') el.style.cssText = v;
       else el.setAttribute(k, v === true ? '' : v);
     }
     for (const kid of kids.flat()) {

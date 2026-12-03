@@ -141,7 +141,7 @@ function buildItems(snapshot, baseUrl, extras = {}) {
     const courseUrl = origin ? `${origin}/courses/${c.id}` : null;
     courses.push({
       id: c.id,
-      code: String(c.course_code || c.name || 'Course'),
+      code: String(c.course_code || c.name || 'Class'),
       name: String(c.name || ''),
       term: (c.term && c.term.name) || null,
       url: courseUrl,
@@ -237,6 +237,8 @@ function buildItems(snapshot, baseUrl, extras = {}) {
         title,
         start: e.start_at,
         allDay: Boolean(e.all_day),
+        // The day it is on, as the school counts it ("2026-12-10"); null for events kept before Easel read it.
+        allDayDate: e.all_day && /^\d{4}-\d{2}-\d{2}$/.test(e.all_day_date || '') ? e.all_day_date : null,
         url: safe(e.html_url, `${origin}/calendar`),
         key: KEY_EVENT.test(title),
       };

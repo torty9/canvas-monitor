@@ -11,6 +11,7 @@ const { memoryStorage } = require('../extension-only/lib/storage');
 const { EaselState } = require('../extension-only/lib/state');
 const { canvasFromInput } = require('../extension-only/lib/raw');
 const yourData = require('../extension-only/lib/your-data');
+const helperSetup = require('../extension-only/lib/helper-setup');
 
 const EXT = path.join(__dirname, '..', 'extension-only');
 const read = (file) => fs.readFileSync(path.join(EXT, file), 'utf8');
@@ -139,9 +140,11 @@ function fakePage({ hash = '', userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS
     answer: () => null, // the background script, as a test wants it to answer
     runtime: { id: 'abcdefghijklmnopabcdefghijklmnop', sendMessage: async (message) => { sent.push(JSON.parse(JSON.stringify(message))); return chrome.answer(message); },
       getManifest: () => JSON.parse(read('manifest.json')) },
-    permissions: { asked: [], removed: [], allow: true, granted: new Set(), contains: async (what) => what.origins.every((o) => chrome.permissions.granted.has(o)),
-      request: async (what) => { chrome.permissions.asked.push(what.origins); if (chrome.permissions.allow) for (const o of what.origins) chrome.permissions.granted.add(o); return chrome.permissions.allow; },
-      remove: async (what) => { chrome.permissions.removed.push(what.origins); for (const o of what.origins) chrome.permissions.granted.delete(o); return true; } },
+    // What Chrome was asked for and what it gave: a site (origins), or talking to the helper for Claude
+    // (permissions: 'nativeMessaging'). `allow` is the student's answer to Chrome's question.
+    permissions: { asked: [], removed: [], allow: true, granted: new Set(), contains: async (what) => (what.origins || what.permissions).every((o) => chrome.permissions.granted.has(o)),
+      request: async (what) => { const names = what.origins || what.permissions; chrome.permissions.asked.push(names); if (chrome.permissions.allow) for (const o of names) chrome.permissions.granted.add(o); return chrome.permissions.allow; },
+      remove: async (what) => { const names = what.origins || what.permissions; chrome.permissions.removed.push(names); for (const o of names) chrome.permissions.granted.delete(o); return true; } },
     storage: { local: { held: local, get: async (keys) => (keys == null ? Object.fromEntries(local) : {}), remove: async (keys) => { for (const k of [].concat(keys)) local.delete(k); } } },
     tabs: { onUpdated: { addListener() {} }, onRemoved: { addListener() {} }, create: async () => ({ id: 1 }), remove: async () => {}, getCurrent: async () => null, update: async () => {} },
   };
@@ -149,7 +152,7 @@ function fakePage({ hash = '', userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS
   const location = { hash, href: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/pages/settings.html' + hash };
   const context = vm.createContext({ document: doc, window, chrome, location, navigator: { userAgent, platform, clipboard: { writeText: async (text) => { copied.push(text); } } },
     Event: class { constructor(type) { this.type = type; } }, Date: FakeDate, setTimeout, clearTimeout, getSelection: () => ({ selectAllChildren() {} }), confirm: () => context.confirmAnswer !== false,
-    URL, Blob, TextEncoder, TextDecoder, console, easelStorage: () => storage, EaselState, canvasFromInput, looksLikeCanvas: async (address) => context.isCanvas(address), isCanvas: () => true, somethingAt: async (address) => context.isThere(address), isThere: () => true, ...yourData });
+    URL, Blob, TextEncoder, TextDecoder, console, easelStorage: () => storage, EaselState, canvasFromInput, looksLikeCanvas: async (address) => context.isCanvas(address), isCanvas: () => true, somethingAt: async (address) => context.isThere(address), isThere: () => true, ...yourData, ...helperSetup });
   const run = (file) => vm.runInContext(read(`pages/${file}`), context, { filename: file });
   const $ = (id) => doc.getElementById(id);
   const textOf = (id) => ($(id) ? $(id).textContent.replace(/\s+/g, ' ').trim() : null);
@@ -375,8 +378,14 @@ test('Settings, AI: "Set up Claude" says where the setup stands, and never that 
   await page.settle();
   page.$('connect').click();
   await page.settle();
-  // The command is copied in answer to the click. It names the same address as before, and ends with this extension's id.
-  assert.deepEqual(page.copied, ['curl -fsSL https://torty9.github.io/canvas-monitor/connect.sh | bash -s -- abcdefghijklmnopabcdefghijklmnop']);
+  // The command is copied in answer to the click. It downloads the setup script to a file, checks it against the
+  // checksum this Easel carries, and only then runs it, with this extension's id. Nothing is piped into a shell.
+  assert.deepEqual(page.copied, [helperSetup.setupCommand('abcdefghijklmnopabcdefghijklmnop')]);
+  // (Its exact words are held in test/fix-setup-command.test.js.)
+  assert.match(page.copied[0], new RegExp(`^\\(f=\\$\\(mktemp\\) && curl --proto '=https' --tlsv1\\.2 -fsSL https://torty9\\.github\\.io/canvas-monitor/h/${helperSetup.HELPER_BUILD}/connect\\.sh -o "\\$f" && case .* in "${helperSetup.HELPER_SCRIPT_SHA256} "\\*\\) bash "\\$f" abcdefghijklmnopabcdefghijklmnop;; .* Nothing was run\\.";; esac; rm -f "\\$f"\\)$`));
+  assert.doesNotMatch(page.copied[0], /\|\s*(ba)?sh\b|\n/);
+  // Chrome was asked, in answer to the same click, whether Easel may talk to its helper; only then was the setup begun.
+  assert.deepEqual(plain(page.chrome.permissions.asked), [['nativeMessaging']]);
   assert.deepEqual(page.sent.at(-1), { type: 'ai-setup', start: true }, 'the setup has begun, and nothing is switched on');
   assert.ok(!page.sent.some((m) => m.type === 'ai-set'));
   const card = () => page.$('provider-card');
@@ -388,7 +397,7 @@ test('Settings, AI: "Set up Claude" says where the setup stands, and never that 
   assert.equal(page.textOf('setup-command'), page.copied[0]);
   assert.equal(page.textOf('copy'), 'Copied');
   assert.equal(page.doc.activeElement.id, 'copy', 'the keyboard goes on to the command');
-  assert.deepEqual([page.$('more-does').open, page.$('more-does').kids.map((k) => k.textContent)], [false, ['What does this do?', 'It installs a small Easel helper and, if missing, Claude Code. No computer password is asked for.']]);
+  assert.deepEqual([page.$('more-does').open, page.$('more-does').kids.map((k) => k.textContent)], [false, ['What does this do?', 'It downloads Easel’s setup script, checks that it is the one this version of Easel expects, and runs it. The script installs a small Easel helper and, if missing, Claude Code. No computer password is asked for.']]);
   // Said once, from the page's status line; the card itself is not a live region.
   assert.deepEqual([page.textOf('cc-state'), page.$('cc-state').getAttribute('role')], ['Waiting for Terminal…', null]);
   await page.pass(100);
@@ -731,11 +740,11 @@ test('Settings, Your data: erase goes through the background script, and says wh
   const first = await setUp();
   const text = first.$('data-app').textContent;
   assert.doesNotMatch(text, /Removing the extension in Chrome does the same|nothing is uploaded/);
-  assert.match(text, /Erasing asks the helper to delete that copy, and tells you if it could not; removing the extension does not, so then delete the folder yourself\./);
+  assert.match(text, /Erasing asks the helper to delete that copy, and tells you if it couldn’t; removing the extension does not, so then delete the folder yourself\./);
   // The dialog promises only what Easel can do: ask the helper, and say if it could not.
   first.$('erase').click();
   await first.settle();
-  assert.match(first.textOf('erase-ask-text'), /If you use Claude, Easel also asks its helper to delete Claude’s copy of your class data, and tells you if it could not\./);
+  assert.match(first.textOf('erase-ask-text'), /If you use Claude, Easel also asks its helper to delete Claude’s copy of your class data, and tells you if it couldn’t\./);
   assert.doesNotMatch(first.textOf('erase-ask-text'), /is deleted too/);
   first.$('erase-no').click();
   await first.settle();
@@ -753,10 +762,24 @@ test('Settings, Your data: erase goes through the background script, and says wh
   assert.equal(first.sent.filter((m) => m.type === 'erase').length, 1);
   await release();
   await first.settle();
-  assert.equal(first.textOf('note'), 'Everything is erased. Easel starts from its first page again. Signed out of ChatGPT here. ChatGPT could not be told just now: to be sure, remove Easel under Settings, then Security and login, in ChatGPT. Claude still has a copy of your class data in the .easel folder in your home folder, because Easel’s helper didn’t answer. Delete that folder to remove it.');
+  assert.equal(first.textOf('note'), 'Everything is erased. Easel starts from its first page again. Signed out of ChatGPT here. ChatGPT couldn’t be told just now: to be sure, remove Easel under Settings, then Security and login, in ChatGPT. Claude still has a copy of your class data in the .easel folder in your home folder, because Easel couldn’t reach its helper. Delete that folder to remove it.');
   assert.deepEqual([...first.window.localStorage.held.keys()], ['other.key'], 'the page removes its own cm.* keys');
   assert.ok(first.windowEvents.includes('easel-erased'));
   assert.equal(first.doc.activeElement.id, 'export', 'the keyboard stays in the section');
+
+  // Why the helper's copy is still there is said as what it was: it would not delete it, it is too old to, or it was not reached.
+  const COPY = 'Claude still has a copy of your class data in the .easel folder in your home folder, ';
+  for (const [helper, claude, said] of [
+    ['refused', true, `${COPY}because Easel’s helper would not delete it. Delete that folder to remove it.`],
+    ['old', true, `${COPY}because the helper on this computer is an older one that cannot delete it. Delete that folder to remove it.`],
+    ['forgotten', true, ''],
+    ['not-reached', false, ''], // Claude was never used here: there is no copy to speak of
+  ]) {
+    const page = await setUp();
+    page.chrome.answer = async (message) => { if (message.type !== 'erase') return statusOf(); await yourData.eraseData(page.storage); return { ok: true, chatgpt: null, claude, helper }; };
+    await erase(page);
+    assert.equal(page.textOf('note'), `Everything is erased. Easel starts from its first page again.${said ? ` ${said}` : ''}`, helper);
+  }
 
   // No answer from the background script: the page erases what it can reach, the ChatGPT sign-in included, and says what that means.
   const second = await setUp();
@@ -791,4 +814,150 @@ test('the pages after the audit: no section is a live region', () => {
   for (const part of ['canvas', 'ai', 'data']) assert.match(read('pages/settings.html'), new RegExp(`<div id="${part}-app"></div>`));
   assert.match(read('pages/syllabus.html'), /<main id="syllabus">/);
   assert.doesNotMatch(read('pages/settings.html') + read('pages/syllabus.html'), /aria-live/);
+});
+
+// ----- Settings, AI: Chrome's permission to talk to the helper, and an older helper -----
+
+test('Settings, AI: "Set up Claude" has Chrome ask first; a no sets nothing up and says so, and a yes carries on', async () => {
+  const page = fakePage();
+  let now = statusOf({ claudeCode: { installed: false, claude: false, allowed: false } });
+  page.chrome.answer = (message) => {
+    if (message.type === 'ai-setup') now = statusOf(message.start ? { settingUp: true } : {});
+    return now;
+  };
+  page.run('ai-page.js');
+  await page.settle();
+  // Before the student has pressed anything, the card is the start: nothing about Chrome, and nobody is asked.
+  assert.deepEqual([page.$('provider-card').kids[0].textContent, page.textOf('cc-state'), page.$('allow'), page.$('cc-why'), plain(page.chrome.permissions.asked)], ['Claude', 'Not connected.', null, null, []]);
+  assert.equal(page.clock.timers.size, 0, 'nothing to wait for');
+
+  page.chrome.permissions.allow = false;
+  page.$('connect').click();
+  await page.settle();
+  assert.deepEqual(plain(page.chrome.permissions.asked), [['nativeMessaging']]);
+  assert.ok(!page.sent.some((m) => m.type === 'ai-setup'), 'nothing was begun');
+  assert.equal(page.textOf('cc-why'), 'Chrome was not allowed to let Easel reach Claude Code, so nothing was set up. Press the button again and choose Allow.');
+  assert.equal(page.textOf('connect'), 'Set up Claude');
+  await page.pass(100);
+  assert.match(page.textOf('say'), /Chrome was not allowed to let Easel reach Claude Code/);
+
+  page.chrome.permissions.allow = true;
+  page.$('connect').click();
+  await page.settle();
+  assert.deepEqual([page.sent.at(-1), page.$('cc-why'), page.$('provider-card').kids[0].textContent], [{ type: 'ai-setup', start: true }, null, 'Setting up Claude']);
+});
+
+test('Settings, AI: when Chrome no longer lets Easel reach the helper, one sentence and a button that asks again', async () => {
+  const page = fakePage();
+  // Claude was working (AI is on), then an update of Easel: Chrome does not count the permission.
+  let now = statusOf({ on: true, claudeCode: { installed: false, claude: false, allowed: false } });
+  page.chrome.answer = (message) => {
+    if (message.type === 'ai-setup' && !message.start) now = statusOf({ claudeCode: { installed: false, claude: false, allowed: false } });
+    return now;
+  };
+  page.run('ai-page.js');
+  await page.settle();
+  const card = () => page.$('provider-card');
+  assert.equal(card().kids[0].textContent, 'Claude');
+  assert.equal(page.textOf('cc-state'), 'Chrome is not letting Easel reach Claude Code on this computer, so AI can’t run on Claude until you allow it.');
+  assert.deepEqual([page.textOf('allow'), page.textOf('not-now')], ['Allow', 'Not now']);
+  // Not said as something missing on this computer, and no steps in Terminal.
+  assert.doesNotMatch(card().textContent, /not installed|not on this computer|setup command|Terminal|Not connected|Set up Claude/);
+  assert.deepEqual([page.$('connect'), page.$('setup-command'), page.$('checks')], [null, null, null]);
+  assert.equal(page.clock.timers.size, 0, 'the page waits for the button, not for Terminal');
+  await page.pass(100);
+
+  // Chrome says no: the sentence stays, with what to do.
+  page.chrome.permissions.allow = false;
+  page.$('allow').click();
+  await page.settle();
+  assert.deepEqual([plain(page.chrome.permissions.asked), page.sent.filter((m) => m.type !== 'ai-status')], [[['nativeMessaging']], []]);
+  assert.match(page.textOf('cc-why'), /Press the button again and choose Allow\./);
+
+  // Chrome says yes: the background script is asked again, and Claude is back as it was.
+  page.chrome.permissions.allow = true;
+  now = statusOf({ on: true, connected: true, claudeCode: READY });
+  page.$('allow').click();
+  await page.settle();
+  assert.deepEqual([page.$('allow'), page.$('switch').checked, page.textOf('ai-note')], [null, true, 'Claude Code · Pro plan']);
+
+  // "Not now" instead: AI is off, and the card is the start again.
+  const other = fakePage();
+  let state = statusOf({ settingUp: true, claudeCode: { installed: false, claude: false, allowed: false } });
+  other.chrome.answer = (message) => { if (message.type === 'ai-setup') state = statusOf({ claudeCode: { installed: false, claude: false, allowed: false } }); return state; };
+  other.run('ai-page.js');
+  await other.settle();
+  assert.equal(other.textOf('allow'), 'Allow');
+  other.$('not-now').click();
+  await other.settle();
+  assert.deepEqual([other.sent.at(-1), other.textOf('connect'), other.$('allow')], [{ type: 'ai-setup', start: false }, 'Set up Claude', null]);
+});
+
+test('Settings, AI: when Chrome said yes but Easel has to start again, the page says so and offers the restart', async () => {
+  const page = fakePage();
+  page.chrome.answer = () => statusOf({ settingUp: true, claudeCode: { installed: false, claude: false, restart: true } });
+  page.run('ai-page.js');
+  await page.settle();
+  assert.equal(page.textOf('cc-state'), 'Chrome has allowed it. Easel has to start again once before it can reach Claude Code.');
+  assert.equal(page.textOf('restart'), 'Restart Easel');
+  // What the press does is said before it is pressed, with what to do if Settings does not come back.
+  assert.match(page.$('provider-card').textContent, /This page closes and comes back by itself\. If it does not, click Easel’s icon in the toolbar\.$/);
+  assert.deepEqual([page.$('connect'), page.$('setup-command'), page.clock.timers.size], [null, null, 0]);
+  page.$('restart').click();
+  await page.settle();
+  assert.deepEqual(page.sent.at(-1), { type: 'ai-restart' });
+
+  // Easel has started again and still cannot reach the helper: the button is not offered again. Chrome has to be quit.
+  const again = fakePage();
+  let now = statusOf({ settingUp: true, claudeCode: { installed: false, claude: false, restart: true, restarted: true } });
+  again.chrome.answer = (message) => {
+    if (message.type === 'ai-setup' && !message.start) now = statusOf({ claudeCode: now.claudeCode });
+    return now;
+  };
+  again.run('ai-page.js');
+  await again.settle();
+  assert.equal(again.textOf('cc-state'), 'Chrome has allowed it, but starting Easel again was not enough. Quit Chrome completely and open it again, then come back to this page.');
+  assert.deepEqual([again.$('restart'), again.$('connect'), again.$('setup-command'), again.clock.timers.size], [null, null, null, 0]);
+  assert.doesNotMatch(again.$('provider-card').textContent, /Restart Easel|comes back by itself/);
+  // "Not now" is the way out of either: the card is the start again, though nothing about Chrome has changed.
+  again.$('not-now').click();
+  await again.settle();
+  assert.deepEqual([again.sent.at(-1), again.textOf('connect'), again.textOf('cc-state'), again.$('restart')], [{ type: 'ai-setup', start: false }, 'Set up Claude', 'Not connected.', null]);
+});
+
+test('Settings, AI: an older helper is said in one sentence, with the command that updates it, and nowhere else', async () => {
+  const page = fakePage();
+  let now = statusOf({ on: true, connected: true, claudeCode: { ...READY, old: true } });
+  page.chrome.answer = () => now;
+  page.run('ai-page.js');
+  await page.settle();
+  // Claude goes on working: the switch is there as always.
+  assert.deepEqual([page.$('switch').checked, page.textOf('ai-note')], [true, 'Claude Code · Pro plan']);
+  assert.equal(page.textOf('cc-old'), 'The helper on this computer is an older one. Running the setup command again updates it.');
+  assert.equal(page.textOf('setup-command'), helperSetup.setupCommand('abcdefghijklmnopabcdefghijklmnop'));
+  assert.equal(page.clock.timers.size, 0, 'the page does not keep asking');
+  // Back from Terminal with the command run: the page looks once, and the sentence is gone.
+  now = statusOf({ on: true, connected: true, claudeCode: READY });
+  page.window.dispatchEvent({ type: 'focus' });
+  await page.settle();
+  assert.deepEqual([page.$('cc-old'), page.$('setup-command'), page.$('switch').checked], [null, null, true]);
+  // With a current helper, coming back to the page asks nothing.
+  const asked = page.sent.length;
+  page.window.dispatchEvent({ type: 'focus' });
+  await page.settle();
+  assert.equal(page.sent.length, asked);
+
+  // Where the command is on the card already (Claude Code is missing), it is not shown twice.
+  const missing = fakePage();
+  missing.chrome.answer = () => statusOf({ settingUp: true, claudeCode: { installed: true, claude: false, old: true } });
+  missing.run('ai-page.js');
+  await missing.settle();
+  assert.equal(missing.textOf('cc-old'), 'The helper on this computer is an older one. Running the setup command again updates it.');
+  assert.equal(missing.$('ai-app').all().filter((n) => n.id === 'setup-command').length, 1);
+  // On a computer the command is not for, there is nothing to run again, so nothing is said.
+  const windows = fakePage({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/153', platform: 'Win32' });
+  windows.chrome.answer = () => statusOf({ on: true, connected: true, claudeCode: { ...READY, old: true } });
+  windows.run('ai-page.js');
+  await windows.settle();
+  assert.equal(windows.$('cc-old'), null);
 });

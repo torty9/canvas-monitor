@@ -153,8 +153,40 @@ test('fix-helper: "forget" deletes everything the helper wrote, is safe when the
   const refused = await wrong.ask({ id: 'f', cmd: 'forget' });
   assert.equal(refused.ok, false);
   assert.match(refused.error, /will not delete/);
+  // Said as a refusal, so Easel can tell it from a helper too old to know the command (which answers "not understood").
+  assert.equal(refused.refused, true);
+  assert.deepEqual(await wrong.ask({ id: 'x', cmd: 'no-such-command' }), { id: 'x', ok: false, error: 'not understood' });
   assert.ok(fs.existsSync(path.join(home, 'essay.docx')));
   await wrong.close();
+});
+
+test('fix-helper: asking how things stand makes no folder, so what "forget" deleted stays gone', async () => {
+  fs.rmSync(path.join(dir, '.easel'), { recursive: true, force: true });
+  // A Claude Code that notes where it was asked about its sign-in, and what was there.
+  const noted = path.join(dir, 'auth-noted.json');
+  const cli = path.join(dir, 'claude-notes-auth');
+  fs.writeFileSync(cli, `#!/usr/bin/env node
+const fs = require('fs');
+if (process.argv[2] !== 'auth') process.exit(1);
+fs.writeFileSync(${JSON.stringify(noted)}, JSON.stringify({ cwd: process.cwd(), there: fs.readdirSync('.') }));
+console.log(JSON.stringify({ loggedIn: true, subscriptionType: 'pro' }));
+`, { mode: 0o755 });
+  const tmp = path.join(dir, 'tmp-status');
+  fs.mkdirSync(tmp);
+  const writer = helper();
+  await writer.chat({ id: 'c', message: 'hi', overview: 'o', files });
+  assert.ok(fs.existsSync(path.join(AI, 'chat', 'overview.md')));
+  assert.deepEqual(await writer.ask({ id: 'f', cmd: 'forget' }), { id: 'f', ok: true, forgotten: true });
+  await writer.close();
+  // The status check Easel makes right after an erase, and every later look at Settings.
+  const h = helper({ CLAUDE_BIN: cli, TMPDIR: tmp });
+  for (const id of ['s1', 's2']) assert.deepEqual(await h.ask({ id, cmd: 'status' }), { id, ok: true, helper: 3, claude: true, signedIn: true, plan: 'pro' });
+  await h.close();
+  assert.deepEqual(fs.readdirSync(path.join(dir, '.easel')), [], 'no "ai" folder, and no empty one inside it');
+  // Claude Code was asked in a folder with nothing in it, which is gone again.
+  const where = JSON.parse(fs.readFileSync(noted, 'utf8'));
+  assert.deepEqual([where.there, fs.existsSync(where.cwd), fs.readdirSync(tmp)], [[], false, []]);
+  assert.equal(path.dirname(where.cwd), fs.realpathSync(tmp), 'made where temporary files go');
 });
 
 test('fix-helper: "forget" decides on real paths: a home reached through a link, or an AI folder that is a link, is refused', async () => {

@@ -57,7 +57,7 @@ test('PowerPoint: an archive whose entries share one packed block is refused at 
   const bomb = deflated(Array.from({ length: 60 }, (_, i) => [`ppt/slides/slide${i + 1}.xml`, slide]), { shared: true });
   assert.ok(bomb.length < 40000);
   const { out, ms } = await timed(() => fileText('deck.pptx', bomb));
-  assert.deepEqual(out, { text: null, error: 'Could not read the text out of this file.' });
+  assert.deepEqual(out, { text: null, error: 'Couldn’t read the text out of this file.' });
   assert.ok(ms < 2000, `${ms} ms`);
   assert.throws(() => unzip(bomb), /overlap/);
 });
@@ -119,7 +119,7 @@ test('Word: a table is read in time that grows with its size, not with its squar
 
 test('Word: the body may not unpack to more than a real document needs', async () => {
   const huge = deflated([['word/document.xml', para('x'.repeat(25 * 1048576))]]);
-  assert.deepEqual(await fileText('a.docx', huge), { text: null, error: 'Could not read the text out of this file.' });
+  assert.deepEqual(await fileText('a.docx', huge), { text: null, error: 'Couldn’t read the text out of this file.' });
 });
 
 // ----- what a file is, when its name does not say -----

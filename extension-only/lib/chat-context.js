@@ -30,6 +30,8 @@ const fmtFull = new Intl.DateTimeFormat('en-US', {
 const fmtDate = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 const when = (iso) => (iso ? fmtFull.format(new Date(iso)) : 'no date');
 const day = (iso) => fmtDate.format(new Date(iso));
+// An all-day event is on the day Canvas names, not the day its midnight stamp falls on here.
+const onDay = (e) => (e.allDay && e.allDayDate ? `${e.allDayDate}T12:00` : e.start);
 const num = (n) => String(Math.round(n * 100) / 100);
 const oneLine = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
@@ -61,7 +63,8 @@ function standing(i, now, manualDone) {
   const due = i.due ? Date.parse(i.due) : null;
   if (i.status !== 'todo') return { done: true, label: i.status };
   if (manualDone[i.id]) return { done: true, marked: true, label: 'marked done by the student (Canvas still shows it as not submitted)' };
-  if (due != null && due >= now) return { list: 'upcoming', label: 'not submitted yet' };
+  // Something for a whole day is not over before the day is, as on the To Do tab.
+  if (due != null && (i.allDay ? new Date(due).setHours(24, 0, 0, 0) - 1 : due) >= now) return { list: 'upcoming', label: 'not submitted yet' };
   if (due != null) {
     return i.inPerson || i.locked
       ? { label: 'past its date, not submitted, and closed or nothing to submit online' }
@@ -411,7 +414,7 @@ function buildContext(input, now = Date.now()) {
     const events = data.events.filter((e) => e.courseId === c.id).sort((a, b) => a.start.localeCompare(b.start));
     if (events.length) {
       out.push('', '## Course calendar events', '');
-      for (const e of events) out.push(`- ${e.title} | ${e.allDay ? `${day(e.start)}, all day` : when(e.start)} (${away(e.start, now)}) | ${e.url}`);
+      for (const e of events) out.push(`- ${e.title} | ${e.allDay ? `${day(onDay(e))}, all day` : when(e.start)} (${away(onDay(e), now)}) | ${e.url}`);
     }
 
     const anns = input.rawAnnouncements
@@ -470,7 +473,7 @@ function buildContext(input, now = Date.now()) {
   ov.push(...section('Upcoming, still to do (graded or extra credit), soonest first', lists.upcoming));
   ov.push('', `## Exam-like calendar events coming up (${keyEvents.length})`, '');
   ov.push(...(keyEvents.length
-    ? keyEvents.map((e) => `- [${code(e.courseId)}] ${e.title} | ${e.allDay ? `${day(e.start)}, all day` : when(e.start)} (${away(e.start, now)}) | ${e.url}`)
+    ? keyEvents.map((e) => `- [${code(e.courseId)}] ${e.title} | ${e.allDay ? `${day(onDay(e))}, all day` : when(e.start)} (${away(onDay(e), now)}) | ${e.url}`)
     : ['None.']));
   ov.push(...section('Not submitted and no due date in Canvas', lists.nodate));
   ov.push(...section('Marked done by the student, though Canvas still shows not submitted', lists.marked));

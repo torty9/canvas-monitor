@@ -25,9 +25,8 @@ test('the manifest: what it asks for, and nothing that reaches a server on this 
   assert.deepEqual(manifest.optional_host_permissions, ['https://*/*', 'http://127.0.0.1/*']);
   assert.ok(!hosts.some((h) => /localhost|anthropic|claude|openai/i.test(h)), hosts.join(' '));
   assert.equal(manifest.content_scripts, undefined);
-  // At install it asks for storage and nothing else. Talking to the helper is asked for when the student wants AI.
-  // Talking to Easel's helper is allowed from the start, so that connecting Claude takes the student one step.
-  assert.deepEqual([manifest.permissions, manifest.optional_permissions], [['storage', 'nativeMessaging'], undefined]);
+  // At install it asks for storage and nothing else. Talking to Easel's helper is asked for when the student sets up Claude.
+  assert.deepEqual([manifest.permissions, manifest.optional_permissions], [['storage'], ['nativeMessaging']]);
   assert.equal(manifest.minimum_chrome_version, '120');
   // Scripts only from the extension itself, nothing to embed or be embedded in; connections only over https
   // (a school's Canvas can be on any domain, which the host permissions decide, not this line).
@@ -128,7 +127,7 @@ const backgroundFiles = () => [...read('background.js').matchAll(/^import '\.\/(
 
 let pdfReader = null;
 // hold(url): a promise a request to Canvas waits for, to catch a read while it is under way.
-async function background(routes, { allowed = () => true, openai = null, hold = null } = {}) {
+async function background(routes, { allowed = () => true, openai = null, hold = null, helper = 'granted', kept = {} } = {}) {
   if (!pdfReader) {
     // On loading in Node, pdf.js notes that it cannot draw here. Easel only reads text.
     const { log, warn } = console;
@@ -137,6 +136,7 @@ async function background(routes, { allowed = () => true, openai = null, hold = 
   }
   const calls = [];
   const local = fakeChromeStorage();
+  await local.set(kept); // what was in the browser's storage before this background script started
   const session = fakeChromeStorage(); // gone when the browser closes
   const indexedDB = fakeIndexedDB();
   const onMessage = [];
@@ -155,20 +155,37 @@ async function background(routes, { allowed = () => true, openai = null, hold = 
     port.onDisconnect = { addListener: (fn) => port.disconnectListeners.push(fn) };
     return port;
   };
+  const needsHelperPermission = (call) => { if (!chrome.granted.includes('nativeMessaging')) throw new Error(`'runtime.${call}' is not available in this context.`); };
   const chrome = {
     runtime: { id: 'easel-only', getURL: (p) => `chrome-extension://easel-only/${p}`, onMessage: { addListener: (fn) => onMessage.push(fn) },
       getManifest: () => JSON.parse(read('manifest.json')),
       onConnect: { addListener: (fn) => onConnect.push(fn) },
       onInstalled: { addListener: (fn) => onInstalled.push(fn) },
-      connectNative: (name) => { const port = makePort({ name }); nativePorts.push(port); return port; },
-      sendNativeMessage: async (name, message) => { native.push([name, message]); if (!chrome.helper) throw new Error('Specified native messaging host not found.'); return chrome.helper(message); } },
+      // The two calls that reach a helper are there only for a background script that has them (chrome.bound),
+      // and they work only while Chrome counts the permission as given (chrome.granted).
+      get connectNative() { return chrome.bound ? (name) => { needsHelperPermission('connectNative'); const port = makePort({ name }); nativePorts.push(port); return port; } : undefined; },
+      get sendNativeMessage() {
+        return chrome.bound ? async (name, message) => { needsHelperPermission('sendNativeMessage'); native.push([name, message]); if (!chrome.helper) throw new Error('Specified native messaging host not found.'); return chrome.helper(message); } : undefined;
+      },
+      reload: () => { chrome.reloaded = (chrome.reloaded || 0) + 1; } },
     action: { onClicked: { addListener: (fn) => onClicked.push(fn) } },
-    // A site Chrome may read, or the permission to talk to a helper program (given, unless a test takes it away).
+    // A site Chrome may read, or the permission to talk to a helper program.
     permissions: { contains: async (what) => (what.permissions ? what.permissions.every((p) => chrome.granted.includes(p)) : allowed(what.origins[0])),
       // The sites Chrome has allowed, and those given back.
       getAll: async () => ({ permissions: [...chrome.granted], origins: [...chrome.origins] }),
-      remove: async (what) => { chrome.removed.push(...what.origins); chrome.origins = chrome.origins.filter((o) => !what.origins.includes(o)); return true; } },
-    granted: ['nativeMessaging'],
+      remove: async (what) => {
+        chrome.removed.push(...(what.origins || []));
+        chrome.origins = chrome.origins.filter((o) => !(what.origins || []).includes(o));
+        chrome.takenBack.push(...(what.permissions || []));
+        chrome.granted = chrome.granted.filter((p) => !(what.permissions || []).includes(p));
+        return true;
+      } },
+    // Talking to the helper, as Chrome sees it. granted: the student said yes (true here unless a test says
+    // otherwise: 'never' for a student who has not been asked, 'withdrawn' for one Chrome no longer counts,
+    // 'late' for a yes given while this background script was already running, which then lacks the two calls).
+    granted: helper === 'granted' || helper === 'late' ? ['nativeMessaging'] : [],
+    bound: helper === 'granted' || helper === 'withdrawn',
+    takenBack: [],
     origins: ['https://*.instructure.com/*', 'https://*.inscloudgate.net/*'],
     removed: [],
     storage: { local, session },
@@ -381,7 +398,7 @@ test('a class\'s modules, pages and files: read when the dashboard asks, kept in
   assert.deepEqual(ext.calls, []);
 
   // Ask Easel gets the modules as an outline, and the text of the page and the file.
-  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 1, claude: true } : { ok: false });
+  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 3, claude: true } : { ok: false });
   await ext.send({ type: 'ai-set', on: true });
   const port = ext.connect('chat');
   port.messageListeners.forEach((fn) => fn({ message: 'What does the lab report need?' }));
@@ -421,7 +438,7 @@ test('only this extension\'s own pages may ask the background script for anythin
   assert.deepEqual((await ext.send({ type: 'ai-try' }, settings)).tried, { ok: false, error: 'The helper did not answer. Run the setup command again, then reload this page.' });
 
   // The helper set up, and Claude Code found: one made-up announcement, when asked.
-  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 1, claude: true } : { ok: true, json: { 1: 'Exam 3 is Friday at 2 pm in SCI 2.224.' } });
+  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 3, claude: true } : { ok: true, json: { 1: 'Exam 3 is Friday at 2 pm in SCI 2.224.' } });
   ext.native.length = 0;
   const answer = await ext.send({ type: 'ai-try' }, settings);
   assert.deepEqual([answer.claudeCode, answer.tried], [{ installed: true, claude: true }, { ok: true, text: 'Exam 3 is Friday at 2 pm in SCI 2.224.' }]);
@@ -444,7 +461,7 @@ test('signing in to Claude: the helper starts Claude Code\'s own sign-in, and Ea
   await ext.send({ type: 'sync' });
   const settings = { id: 'easel-only', url: 'chrome-extension://easel-only/pages/settings.html' };
   let account = { signedIn: false, plan: null };
-  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 2, claude: true, ...account, email: 'student@example.edu' } : { ok: false });
+  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 3, claude: true, ...account, email: 'student@example.edu' } : { ok: false });
 
   // Claude Code is there, signed out: said, and AI stays unavailable even when switched on.
   assert.deepEqual((await ext.send({ type: 'ai-status' }, settings)).claudeCode, { installed: true, claude: true, signedIn: false });
@@ -508,7 +525,7 @@ test('AI is off until the student turns it on; then Claude Code is asked through
   // The helper is set up and finds Claude Code. That alone is not a yes.
   const asked = [];
   ext.chrome.helper = (message) => {
-    if (message.cmd === 'status') return { ok: true, helper: 1, claude: true };
+    if (message.cmd === 'status') return { ok: true, helper: 3, claude: true };
     asked.push(message);
     if (message.kind === 'grades') return { ok: true, json: { found: true, basis: 'percent', categories: [{ name: 'Labs', weight: 100, groups: ['Labs'] }], scale: [] } };
     return { ok: true, json: { summary: 'Write up the lab.', steps: ['Write it', 'Upload it'], headsUp: '' } };
@@ -539,7 +556,7 @@ test('AI is off until the student turns it on; then Claude Code is asked through
   assert.deepEqual([view.chatReady, view.courses[0].calculated.state], [true, 'ready']);
 
   // A run that fails is said on the one item.
-  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 1, claude: true } : { ok: false, error: 'The Claude CLI is not signed in. Open Terminal, run “claude”, sign in, then ask again.' });
+  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 3, claude: true } : { ok: false, error: 'The Claude CLI is not signed in. Open Terminal, run “claude”, sign in, then ask again.' });
   assert.match((await ext.send({ type: 'api', path: '/api/assignments/101/summary', body: {} })).body.empty ? 'empty' : '', /empty/);
   // Only the three questions Claude Code answers go this way, and only from this extension's pages.
   for (const path of ['/api/data', '/api/mark', '/api/custom', '/api/canvas', '/api/assignments/100/prompt', '/api/grades/../data', 7]) assert.equal(await ext.send({ type: 'api', path, body: {} }), undefined, String(path));
@@ -557,7 +574,7 @@ test('Ask Easel: the question and Easel\'s export go to the helper, and its even
   await ext.api().request('/api/canvas', { method: 'POST', body: { canvas: CANVAS } });
   await ext.send({ type: 'sync' });
   await ext.send({ type: 'read-syllabi' });
-  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 1, claude: true } : { ok: false });
+  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 3, claude: true } : { ok: false });
 
   // Off: said on the page, and the helper is not started.
   let port = ext.connect('chat');
@@ -626,7 +643,7 @@ test('AI on ChatGPT instead: chosen and signed in on the settings page, and then
   const settings = { id: 'easel-only', url: 'chrome-extension://easel-only/pages/settings.html' };
   const stranger = { id: 'easel-only', url: 'https://school.instructure.com/' };
   // A helper that would answer, to show it is left alone from the moment ChatGPT is the choice.
-  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 2, claude: true, signedIn: true } : { ok: true, json: { summary: 'From Claude.', steps: [], headsUp: '' } });
+  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 3, claude: true, signedIn: true } : { ok: true, json: { summary: 'From Claude.', steps: [], headsUp: '' } });
   await ext.send({ type: 'ai-set', on: true }, settings);
   ext.native.length = 0;
 
@@ -715,9 +732,17 @@ test('AI on ChatGPT instead: chosen and signed in on the settings page, and then
   const zip = Buffer.from((await exportData(ext.storage)).bytes).toString('latin1');
   assert.doesNotMatch(zip, /chatgpt\.|access-\d|refresh-\d|student@example\.edu/);
 
-  // Back to Claude and to ChatGPT again: each stays connected, and AI stays on across the change.
+  // Back to Claude: talking to its helper was given back to Chrome when Claude was left, so Claude waits for
+  // "Set up Claude", which has Chrome ask again. ChatGPT stays connected meanwhile.
+  assert.deepEqual([ext.chrome.takenBack, ext.chrome.granted], [['nativeMessaging'], []]);
   status = await ext.send({ type: 'ai-provider', provider: 'claude' }, settings);
-  assert.deepEqual([status.provider, status.on, status.connected, status.chatgpt.planUse, JSON.parse(ext.local.held.get('easel.ai'))], ['claude', true, true, true, { on: true, claudeUsed: true }]);
+  assert.deepEqual([status.provider, status.on, status.connected, status.claudeCode, status.chatgpt.planUse, JSON.parse(ext.local.held.get('easel.ai'))],
+    ['claude', false, false, { installed: false, claude: false, allowed: false }, true, { on: false, claudeUsed: true }]);
+  assert.equal(status.settingUp, undefined, 'nothing says to run the setup command: Easel cannot know what is on this computer');
+  ext.chrome.granted.push('nativeMessaging'); // the settings page asked Chrome, in answer to the click
+  status = await ext.send({ type: 'ai-setup', start: true }, settings);
+  assert.deepEqual([status.on, status.connected, JSON.parse(ext.local.held.get('easel.ai'))], [true, true, { on: true, claudeUsed: true }]);
+  // And to ChatGPT again: it is still connected, so AI stays on across the change.
   status = await ext.send({ type: 'ai-provider', provider: 'anything else' }, settings);
   assert.equal(status.provider, 'claude');
   status = await ext.send({ type: 'ai-provider', provider: 'chatgpt' }, settings);
@@ -780,7 +805,7 @@ test('"Set up Claude" turns nothing on by itself: AI comes on when the helper, C
   assert.deepEqual([status.on, status.settingUp], [false, true]);
   // The helper is there but Claude Code is signed out: not yet.
   let account = { signedIn: false, plan: null };
-  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 2, claude: true, ...account } : { ok: false });
+  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 3, claude: true, ...account } : { ok: false });
   status = await ext.send({ type: 'ai-status' }, settings);
   assert.deepEqual([status.on, status.connected, status.settingUp, status.claudeCode.signedIn], [false, false, true, false]);
   assert.deepEqual((await ext.send({ type: 'api', path: '/api/assignments/100/summary', body: {} })).body, { unavailable: true });
@@ -800,7 +825,7 @@ test('"Set up Claude" turns nothing on by itself: AI comes on when the helper, C
   await other.send({ type: 'ai-setup', start: true }, settings);
   status = await other.send({ type: 'ai-setup', start: false }, settings);
   assert.deepEqual([status.on, status.settingUp, JSON.parse(other.local.held.get('easel.ai'))], [false, undefined, { on: false }]);
-  other.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 2, claude: true, signedIn: true, plan: 'pro' } : { ok: false });
+  other.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 3, claude: true, signedIn: true, plan: 'pro' } : { ok: false });
   status = await other.send({ type: 'ai-status' }, settings);
   assert.deepEqual([status.on, status.connected], [false, true]);
   // Choosing ChatGPT in the middle of it drops the setup as well.
@@ -870,7 +895,7 @@ test('the dashboard page: script files only, its questions answered in the brows
 const keptNow = async (ext) => [...[...ext.local.held.keys()].filter((k) => k.startsWith('easel')), ...[...ext.session.held.keys()].filter((k) => k.startsWith('easel')),
   ...(await ext.storage.cache.keys()).map((k) => `cache/${k}`)].sort();
 const claudeHelper = (extra = {}) => (message) => {
-  if (message.cmd === 'status') return { ok: true, helper: 1, claude: true, signedIn: true };
+  if (message.cmd === 'status') return { ok: true, helper: 3, claude: true, signedIn: true };
   if (message.cmd === 'forget') return extra.forget ? extra.forget() : { ok: true, forgotten: true };
   if (message.kind === 'grades') return { ok: true, json: { found: true, basis: 'percent', categories: [{ name: 'Labs', weight: 100, groups: ['Labs'] }], scale: [] } };
   return { ok: true, json: { summary: `Summary ${message.prompt.length}`, steps: ['Do it'], headsUp: '' } };
@@ -952,7 +977,8 @@ test('erase: a sync or a syllabus read still under way writes nothing back', asy
   assert.ok(release, 'the sync is under way');
   assert.equal((await ext.send({ type: 'erase' })).ok, true);
   release();
-  await syncing;
+  // The page that asked for the sync is told why nothing came of it.
+  assert.deepEqual(await syncing, { ok: false, error: 'Everything Easel kept was just erased, so what was being read from Canvas was not kept.' });
   await ext.settle();
   assert.deepEqual(await keptNow(ext), []);
   // And a new start is not held up by the old run.
@@ -975,10 +1001,11 @@ test('erase: the ChatGPT sign-in goes whether or not OpenAI could be told, and a
   assert.deepEqual(await ext.send({ type: 'erase' }), { ok: true, chatgpt: { revoked: false }, claude: false, helper: 'not-reached' });
   assert.deepEqual(await keptNow(ext), []);
 
-  // An older helper that does not know the command, and one that does not answer at all, are "not reached".
+  // An older helper does not know the command and says so; one that does not answer at all is "not reached".
   const old = await background({});
-  old.chrome.helper = claudeHelper({ forget: () => ({ ok: false, error: 'Unknown command.' }) });
-  assert.equal((await old.send({ type: 'erase' })).helper, 'not-reached');
+  old.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 2, claude: true, signedIn: true } : { ok: false, error: 'not understood' });
+  assert.deepEqual(await old.send({ type: 'erase' }), { ok: true, chatgpt: null, claude: true, helper: 'old' });
+  old.chrome.granted.push('nativeMessaging'); // given back by that erase; the student sets up Claude again
   old.chrome.helper = claudeHelper({ forget: () => new Promise(() => {}) });
   const started = Date.now();
   // The helper is there, so it may hold a copy: the page is told so.
@@ -1116,4 +1143,207 @@ test('leaving Claude for ChatGPT tells the helper to forget, and an erase later 
   assert.deepEqual(await keptNow(ext), [], 'the note that Claude was used goes last, with the rest');
   // Erased once, it is not said again.
   assert.equal((await ext.send({ type: 'erase' })).claude, false);
+});
+
+// ----- talking to the helper is Chrome's to allow, and asked of the student who sets up Claude -----
+
+const chatSays = async (ext) => {
+  const port = ext.connect('chat');
+  port.messageListeners.forEach((fn) => fn({ message: 'What is due?' }));
+  await ext.settle();
+  return port.posted.map((e) => e.message).join(' ');
+};
+
+test('before Chrome has been asked, the helper is never reached and nothing is said about what is installed', async () => {
+  const ext = await background(canvasRoutes(), { helper: 'never' });
+  ext.chrome.helper = claudeHelper();
+  await ext.api().request('/api/canvas', { method: 'POST', body: { canvas: CANVAS } });
+  await ext.send({ type: 'sync' });
+  let status = await ext.send({ type: 'ai-status' });
+  assert.deepEqual([status.provider, status.on, status.connected, status.claudeCode, status.settingUp], ['claude', false, false, { installed: false, claude: false, allowed: false }, undefined]);
+  assert.deepEqual([ext.native, ext.nativePorts], [[], []]);
+  // A sign-in or a trial run asked for all the same reaches nothing either, and fails in words.
+  await ext.send({ type: 'ai-sign-in' });
+  assert.match((await ext.send({ type: 'ai-try' })).tried.error, /helper did not answer/);
+  assert.deepEqual([ext.native, ext.nativePorts], [[], []]);
+
+  // "Set up Claude": the page has Chrome ask, in answer to the click, and then tells the background script.
+  // Here Chrome hands a running background script the two calls at once.
+  ext.chrome.granted.push('nativeMessaging');
+  ext.chrome.bound = true;
+  status = await ext.send({ type: 'ai-setup', start: true });
+  assert.deepEqual([status.on, status.connected, status.claudeCode], [true, true, { installed: true, claude: true, signedIn: true }]);
+  assert.equal(await chatSays(ext), '');
+  assert.equal(ext.nativePorts.length, 1, 'the question went to the helper');
+});
+
+test('a yes given while the background script was running: it says Easel has to start again, restarts when asked, and comes back to Settings', async () => {
+  const ext = await background(canvasRoutes(), { helper: 'late' });
+  ext.chrome.helper = claudeHelper();
+  await ext.api().request('/api/canvas', { method: 'POST', body: { canvas: CANVAS } });
+  await ext.send({ type: 'sync' });
+  const status = await ext.send({ type: 'ai-setup', start: true });
+  assert.deepEqual([status.on, status.connected, status.claudeCode, status.settingUp], [false, false, { installed: false, claude: false, restart: true }, true]);
+  // With AI left on from before, Ask Easel says the same, not that something is missing on this computer.
+  await ext.local.set({ 'easel.ai': { on: true, claudeUsed: true } });
+  assert.equal(await chatSays(ext), 'Easel has to start again before it can reach Claude Code. Open Settings and press Restart Easel under AI.');
+  assert.deepEqual([ext.native, ext.nativePorts], [[], []]);
+
+  // Asked for where there is nothing to restart for (the helper is in reach, or Chrome has not said yes), nothing restarts.
+  for (const helper of ['granted', 'never']) {
+    const other = await background({}, { helper });
+    assert.equal((await other.send({ type: 'ai-restart' })).provider, 'claude');
+    assert.deepEqual([other.chrome.reloaded, other.local.held.has('easel-resume')], [undefined, false]);
+  }
+
+  // "Restart Easel": a note is left with the time, and Chrome starts Easel again.
+  await ext.send({ type: 'ai-restart' });
+  const note = JSON.parse(ext.local.held.get('easel-resume'));
+  assert.deepEqual([ext.chrome.reloaded, Object.keys(note), Math.abs(Date.now() - note.at) < 5000], [1, ['at'], true]);
+  const SETTINGS = 'chrome-extension://easel-only/pages/settings.html#ai';
+  const keptBy = (from) => Object.fromEntries([...from.local.held].map(([k, v]) => [k, JSON.parse(v)]));
+
+  // The background script that starts next has the two calls. It opens Settings where the student was, once.
+  const next = await background(canvasRoutes(), { kept: keptBy(ext) });
+  next.chrome.helper = claudeHelper();
+  await next.settle();
+  assert.deepEqual(next.tabs.created, [SETTINGS]);
+  // If it was the toolbar button that woke it, that click opens no second page.
+  await next.onClicked[0]();
+  assert.equal(next.tabs.created.length, 1);
+  // The helper is reached: the note has done its work and is gone.
+  assert.deepEqual((await next.send({ type: 'ai-status' })).claudeCode, { installed: true, claude: true, signedIn: true });
+  await next.settle();
+  assert.equal(next.local.held.has('easel-resume'), false);
+
+  // The restart did not help: the calls are still missing in the script that starts next.
+  const same = await background(canvasRoutes(), { helper: 'late', kept: keptBy(ext) });
+  await same.settle();
+  assert.deepEqual(same.tabs.created, [SETTINGS]);
+  // It says so, and that Chrome itself has to be started again. The restart is not offered or done a second time.
+  assert.deepEqual((await same.send({ type: 'ai-status' })).claudeCode, { installed: false, claude: false, restart: true, restarted: true });
+  assert.equal(await chatSays(same), 'Chrome has to be quit and opened again before Easel can reach Claude Code. AI in Settings says the same.');
+  await same.send({ type: 'ai-restart' });
+  assert.equal(same.chrome.reloaded, undefined, 'no second restart');
+  // Started once more in the same state (the script had gone to sleep): Settings does not open again, and it still knows.
+  const asleep = await background({}, { helper: 'late', kept: keptBy(same) });
+  await asleep.settle();
+  assert.deepEqual([asleep.tabs.created, (await asleep.send({ type: 'ai-status' })).claudeCode.restarted], [[], true]);
+  // After Chrome was quit and opened again the calls are there: nothing opens, Claude is reached, the note goes.
+  const reopened = await background({}, { kept: keptBy(same) });
+  reopened.chrome.helper = claudeHelper();
+  await reopened.settle();
+  assert.deepEqual([reopened.tabs.created, (await reopened.send({ type: 'ai-status' })).claudeCode], [[], { installed: true, claude: true, signedIn: true }]);
+  await reopened.settle();
+  assert.equal(reopened.local.held.has('easel-resume'), false);
+
+  // Chrome never brought the script back, and it starts much later for some other reason: no page opens by itself.
+  const late = await background({}, { kept: { 'easel.ai': { on: true }, 'easel-resume': { at: Date.now() - 6 * 60 * 1000 } } });
+  late.chrome.helper = claudeHelper();
+  await late.settle();
+  assert.deepEqual(late.tabs.created, []);
+  // The toolbar button does what it always does.
+  await late.onClicked[0]();
+  assert.deepEqual(late.tabs.created, ['chrome-extension://easel-only/pages/dashboard.html']);
+  // A note from within the last minutes still brings Settings back.
+  const soon = await background({}, { kept: { 'easel-resume': { at: Date.now() - 4 * 60 * 1000 } } });
+  await soon.settle();
+  assert.deepEqual(soon.tabs.created, [SETTINGS]);
+
+  // "Erase everything" takes the note with the rest.
+  assert.equal((await asleep.send({ type: 'erase' })).ok, true);
+  assert.deepEqual(await keptNow(asleep), []);
+  // With no note, a start opens nothing.
+  const plainStart = await background({}, { kept: { 'easel.ai': { on: true } } });
+  await plainStart.settle();
+  assert.deepEqual(plainStart.tabs.created, []);
+});
+
+test('leaving Claude stops an answer Claude is still writing, before the helper is told to forget', async () => {
+  const ext = await background(canvasRoutes());
+  await ext.api().request('/api/canvas', { method: 'POST', body: { canvas: CANVAS } });
+  await ext.send({ type: 'sync' });
+  const order = [];
+  ext.chrome.helper = claudeHelper({ forget: () => { order.push(`forget, the answer's connection closed: ${ext.nativePorts.every((p) => p.disconnected)}`); return { ok: true, forgotten: true }; } });
+  await ext.send({ type: 'ai-set', on: true });
+  const port = ext.connect('chat');
+  port.messageListeners.forEach((fn) => fn({ message: 'A long one' }));
+  await ext.settle();
+  assert.deepEqual([ext.nativePorts.length, ext.nativePorts[0].disconnected, port.posted], [1, false, []], 'Claude is answering');
+
+  await ext.send({ type: 'ai-provider', provider: 'chatgpt' });
+  await ext.settle();
+  // The page is told why its answer stopped, and the helper's run was closed first.
+  assert.deepEqual(port.posted, [{ type: 'error', message: 'You switched to ChatGPT, so this answer from Claude was stopped.' }]);
+  assert.deepEqual([ext.nativePorts[0].disconnected, order], [true, ['forget, the answer\'s connection closed: true']]);
+  // Nothing wrote after the forget, so the note that Claude may hold a copy is rightly gone.
+  assert.deepEqual(JSON.parse(ext.local.held.get('easel.ai')), { on: false, provider: 'chatgpt' });
+});
+
+test('Claude was working and Chrome no longer counts the permission: said as that, with AI left on, and never as something missing on this computer', async () => {
+  const ext = await background(canvasRoutes(), { helper: 'withdrawn', kept: { 'easel.ai': { on: true, claudeUsed: true } } });
+  ext.chrome.helper = claudeHelper();
+  await ext.api().request('/api/canvas', { method: 'POST', body: { canvas: CANVAS } });
+  await ext.send({ type: 'sync' });
+  let status = await ext.send({ type: 'ai-status' });
+  assert.deepEqual([status.on, status.connected, status.claudeCode, status.settingUp], [true, false, { installed: false, claude: false, allowed: false }, undefined]);
+  const said = await chatSays(ext);
+  assert.equal(said, 'Chrome is not letting Easel reach Claude Code on this computer. Open Settings and press Allow under AI.');
+  assert.doesNotMatch(said, /not set up|not found|setup command|signed out/);
+  // Nothing was asked of the AI meanwhile, and the helper was not reached.
+  assert.deepEqual((await ext.send({ type: 'api', path: '/api/assignments/100/summary', body: {} })).body, { unavailable: true });
+  assert.deepEqual([ext.native, ext.nativePorts], [[], []]);
+  // "Allow" on the settings page, and Chrome says yes: Claude answers again without anything else being done.
+  ext.chrome.granted.push('nativeMessaging');
+  status = await ext.send({ type: 'ai-status' });
+  assert.deepEqual([status.on, status.connected, status.claudeCode], [true, true, { installed: true, claude: true, signedIn: true }]);
+  assert.equal(await chatSays(ext), '');
+});
+
+test('the helper says which version it is: one from before version 3 is marked as older, and only that', async () => {
+  const ext = await background({});
+  const helperOf = (version) => (message) => (message.cmd === 'status' ? { ok: true, ...(version ? { helper: version } : {}), claude: true, signedIn: true } : { ok: false, error: 'not understood' });
+  for (const [version, old] of [[3, undefined], [4, undefined], [2, true], [1, true], [null, true], ['new', true]]) {
+    ext.chrome.helper = helperOf(version);
+    const status = await ext.send({ type: 'ai-status' });
+    assert.deepEqual(status.claudeCode, { installed: true, claude: true, signedIn: true, ...(old ? { old } : {}) }, String(version));
+    // An older helper still answers questions: Claude counts as connected.
+    assert.equal(status.connected, true);
+  }
+  // No helper at all is not an older one.
+  ext.chrome.helper = null;
+  assert.deepEqual((await ext.send({ type: 'ai-status' })).claudeCode, { installed: false, claude: false });
+});
+
+test('erase: a helper that will not delete its copy is told apart from one that did not answer, and the permission goes back after it was asked', async () => {
+  const ext = await background({});
+  const order = [];
+  ext.chrome.helper = claudeHelper({ forget: () => { order.push(`forget, allowed: ${ext.chrome.granted.includes('nativeMessaging')}`); return { ok: false, refused: true, error: 'The helper will not delete /somewhere: it is not a folder of its own.' }; } });
+  await ext.send({ type: 'ai-set', on: true });
+  assert.deepEqual(await ext.send({ type: 'erase' }), { ok: true, chatgpt: null, claude: true, helper: 'refused' });
+  assert.deepEqual([order, ext.chrome.takenBack, ext.chrome.granted], [['forget, allowed: true'], ['nativeMessaging'], []]);
+  // Afterwards Easel is where a student who never set up Claude is.
+  assert.deepEqual((await ext.send({ type: 'ai-status' })).claudeCode, { installed: false, claude: false, allowed: false });
+  assert.deepEqual(await keptNow(ext), []);
+});
+
+test('leaving Claude: once the helper has forgotten, the permission goes back and a later erase has no copy to warn about', async () => {
+  const ext = await background({});
+  ext.chrome.helper = claudeHelper();
+  await ext.send({ type: 'ai-set', on: true });
+  await ext.send({ type: 'ai-provider', provider: 'chatgpt' });
+  await ext.settle();
+  assert.deepEqual([ext.native.map(([, m]) => m.cmd).filter((cmd) => cmd === 'forget'), ext.chrome.takenBack, JSON.parse(ext.local.held.get('easel.ai'))], [['forget'], ['nativeMessaging'], { on: false, provider: 'chatgpt' }]);
+  assert.deepEqual(await ext.send({ type: 'erase' }), { ok: true, chatgpt: null, claude: false, helper: 'not-reached' });
+
+  // Back at Claude before the helper has answered: the permission stays, and so does the note that Claude was used.
+  const back = await background({});
+  let answer = null;
+  back.chrome.helper = claudeHelper({ forget: () => new Promise((resolve) => { answer = resolve; }) });
+  await back.send({ type: 'ai-set', on: true });
+  await back.send({ type: 'ai-provider', provider: 'chatgpt' });
+  await back.send({ type: 'ai-provider', provider: 'claude' });
+  answer({ ok: true, forgotten: true });
+  await back.settle();
+  assert.deepEqual([back.chrome.takenBack, back.chrome.granted, JSON.parse(back.local.held.get('easel.ai'))], [[], ['nativeMessaging'], { on: false, claudeUsed: true }]);
 });

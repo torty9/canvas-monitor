@@ -86,7 +86,7 @@ class Summaries {
   async turn(prompt, { system = SYSTEM_PROMPT, model = this.options.model, think = false, kind = 'summary' } = {}) {
     if (!this.options.ask) throw new Error('AI is not set up on this computer.');
     const json = await this.options.ask(prompt, { system, model, think, kind });
-    if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Error('The answer came back in a form that could not be read.');
+    if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Error('The answer came back in a form that couldn’t be read.');
     return json;
   }
 

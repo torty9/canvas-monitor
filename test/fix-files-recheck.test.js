@@ -158,7 +158,7 @@ test('storage that refuses the text: said on the entry and in the reading log, t
   assert.equal(downloads, 3); // three tries, then it waits for the file to change or the next look at the class
   const entry = (await cache.get('materials.10')).files[0];
   assert.match(entry.error, /storage refused/);
-  assert.match(notes.at(-1).message, /^BIO 101: 1 could not be read, because the browser’s storage refused/);
+  assert.match(notes.at(-1).message, /^BIO 101: 1 couldn’t be read, because the browser’s storage refused/);
   // The run itself ends with the reason, so the dashboard does not ask again at once.
   now += 13 * 3600e3;
   await assert.rejects(readMaterials(CANVAS, [{ ...course, id: 11 }], log, deps), /storage refused/);

@@ -9,3 +9,5 @@ host/easel-ai-host.bat
 *.tmp
 *.pem
 *.key
+output/
+tmp/

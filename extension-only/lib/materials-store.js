@@ -21,7 +21,7 @@ const RECHECK_MS = 12 * 3600 * 1000;
 // this, then after twice as long each time it falls short again, up to the usual half day.
 const RETRY_MS = 10 * 60 * 1000;
 const retryAfter = (failures) => Math.min(RETRY_MS * 2 ** Math.min(Math.max((failures || 1) - 1, 0), 12), RECHECK_MS);
-const STORE_FAILED = 'Easel could not keep the text: the browser’s storage refused it. It tries again later.';
+const STORE_FAILED = 'Easel couldn’t keep the text: the browser’s storage refused it. It tries again later.';
 // What is kept of one file, which is where the reader stops too (tidyText). A whole textbook
 // ends there, and says so; lecture slides and study guides are far shorter.
 const TEXT_MAX = 400000;
@@ -182,7 +182,7 @@ class MaterialsLog {
         entry.chars = kept.length;
         entry.error = null;
       } else {
-        entry.error = String(error || 'Could not read the text out of this file.').slice(0, 200);
+        entry.error = String(error || 'Couldn’t read the text out of this file.').slice(0, 200);
         await this.dropText(course.id, id);
       }
     } else {
@@ -240,7 +240,7 @@ function materialEvents(course, rec, what) {
   }
   const read = rec.files.filter((f) => f.heldVersion && f.chars > 0).length;
   const failed = rec.files.filter((f) => !materialSkipReason(f) && !(f.chars > 0)).length;
-  return [{ type: 'materials-read', courseId: course.id, message: `Finished reading the files of ${course.code}: ${read} read${failed ? `, ${failed} could not be read` : ''}.` }];
+  return [{ type: 'materials-read', courseId: course.id, message: `Finished reading the files of ${course.code}: ${read} read${failed ? `, ${failed} couldn’t be read` : ''}.` }];
 }
 
 // Reads the materials that are due: classes not read yet or not checked for half a day, and
@@ -273,7 +273,7 @@ async function readMaterials(canvas, courses, log, deps) {
     }
     for (const id of need.slice(0, 200)) {
       if (clock() > until) break;
-      const fetched = await deps.file(canvas, course.id, id, { bytes: true }).catch(() => ({ id, error: 'Could not download the file.' }));
+      const fetched = await deps.file(canvas, course.id, id, { bytes: true }).catch(() => ({ id, error: 'Couldn’t download the file.' }));
       let saved;
       try {
         saved = await log.saveFile(course, fetched);
@@ -282,7 +282,7 @@ async function readMaterials(canvas, courses, log, deps) {
         // run: the run stops, and the reading log says so.
         if (err && err.storage && deps.note) {
           await Promise.resolve(deps.note([...events, { type: 'materials-read', courseId: course.id,
-            message: `${course.code}: 1 could not be read, because the browser’s storage refused its text. Easel tries again later.` }])).catch(() => {});
+            message: `${course.code}: 1 couldn’t be read, because the browser’s storage refused its text. Easel tries again later.` }])).catch(() => {});
         }
         throw err;
       }

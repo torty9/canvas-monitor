@@ -15,8 +15,8 @@
 // 14 next to "IQ" or "chapter"). What is found is always shown with where it came from, and a
 // date found this way is only ever used where Canvas itself gives none.
 //
-// Plain JavaScript with nothing from Node or from Chrome in it: it runs in Node and in a page
-// as it stands. Both versions of Easel carry this file, letter for letter (a test holds them alike).
+// Plain JavaScript with nothing from Node or from Chrome in it: it runs in Node, in the
+// background script and in a page as it stands.
 (function (root) {
 const DAY = 24 * 3600 * 1000;
 
@@ -26,7 +26,10 @@ const GENERIC = new Set(('a an and the of in on at to for from by or vs aka with
   'overall score scores grade grades cumulative total attend opportunity').split(' '));
 // Words that only count with their number: "Chapter 14", "Part 2".
 const TYPE = new Set(['chapter', 'chapters', 'ch', 'part', 'week', 'unit', 'module', 'lesson', 'section', 'number', 'no']);
-const SHORTER = { chapter: ['ch', 'chap'], homework: ['hw'], assignment: ['asgn'], quiz: ['quizzes'], week: ['wk'] };
+const SHORTER = { chapter: ['ch', 'chap'], homework: ['hw', 'hwk'], assignment: ['asgn', 'asgmt', 'assn'], quiz: ['quizzes'], week: ['wk'],
+  project: ['proj'], discussion: ['disc'] };
+// Words that say nothing alone, but with a number name one piece of work: "Homework 3", "HW 3".
+const COUNTED = new Set(['homework', 'assignment']);
 const ORDINAL = [null, ['first', '1st', 'one'], ['second', '2nd', 'two'], ['third', '3rd', 'three'], ['fourth', '4th', 'four'], ['fifth', '5th', 'five'],
   ['sixth', '6th', 'six'], ['seventh', '7th', 'seven'], ['eighth', '8th', 'eight'], ['ninth', '9th', 'nine'], ['tenth', '10th', 'ten']];
 
@@ -36,6 +39,19 @@ const squash = (s) => text(s).replace(/\s+/g, ' ').trim();
 const wordsOf = (s) => text(s).toLowerCase().match(/[a-z0-9]+/g) || [];
 const isYear = (w) => /^(19|20)\d{2}$/.test(w);
 const isNumber = (w) => /^\d{1,3}$/.test(w);
+// "2026-12-10" -> the start of that day where the reader is (ISO), or null. Canvas stamps an all-day
+// event with midnight where the school is, which west of the school is still the evening before.
+function dayStart(day) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text(day));
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.getDate() === Number(m[3]) && d.getMonth() === Number(m[2]) - 1 ? d.toISOString() : null;
+}
+// The last moment of the reader's day that `ms` falls on, as todo.js counts it.
+function dayEnd(ms) {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() - 1;
+}
 
 // ----- passages -----
 
@@ -95,7 +111,9 @@ function onCanvas(base) {
 // One class's sources, each cut into passages.
 //   input: { base, syllabus: { text, url }, announcements: [{ id, title, postedAt, url, text }],
 //            pages: [{ title, url, text, updatedAt }], files: [{ id, name, from, url, text }],
-//            modules: [{ name, items: [{ type, title, url, due, fileId }] }], events: [{ title, start, url }] }
+//            modules: [{ name, items: [{ type, title, url, due, fileId }] }],
+//            events: [{ title, start, url, allDay, allDayDate }] }
+//   allDayDate: the day an all-day event is on ("2026-12-10"), as Canvas gives it.
 //   base: an address on the connected Canvas. Without one, where the syllabus is tells which Canvas it is.
 // Returns [{ kind, title, url, at, order, passages: [{ text, low, heading }] }].
 function courseSources(input = {}) {
@@ -122,7 +140,7 @@ function courseSources(input = {}) {
     }
   }
   for (const e of input.events || []) {
-    if (e && e.title) out.push({ kind: 'event', title: squash(e.title).slice(0, 200), low: squash(e.title).toLowerCase(), url: safe(e.url), at: e.start || null, passages: [], start: e.start || null, allDay: Boolean(e.allDay) });
+    if (e && e.title) out.push({ kind: 'event', title: squash(e.title).slice(0, 200), low: squash(e.title).toLowerCase(), url: safe(e.url), at: e.start || null, passages: [], start: e.start || null, allDay: Boolean(e.allDay), allDayDate: e.allDay ? dayStart(e.allDayDate) : null });
   }
   return out;
 }
@@ -190,7 +208,7 @@ function numbered(name) {
   const at = dated ? words.length : words.findIndex((w) => isNumber(w) && !isYear(w));
   if (at < 0 || (dated ? wordsOf(text(name).slice(0, dated.index)) : words.slice(0, at)).length === 0) return null;
   const before = dated ? wordsOf(text(name).slice(0, dated.index)) : words.slice(0, at);
-  const prefix = before.filter((w) => !GENERIC.has(w) && !isYear(w) && !/^\d+$/.test(w));
+  const prefix = before.filter((w) => (!GENERIC.has(w) || COUNTED.has(w)) && !isYear(w) && !/^\d+$/.test(w));
   if (!prefix.some((w) => !TYPE.has(w))) return null; // "Week 2 Reading": the week is not what it is
   // Its own number is the first one, with any joined to it ("Lab 5-6", "Quiz 3 & 4"). A number further
   // on belongs to something else: "Quiz 2 (Chapters 3-4)" is quiz 2, "Lab 4: Chapter 7" is lab 4.
@@ -218,12 +236,54 @@ function wholeName(flat) {
   return new RegExp(`(?<![a-z0-9])${flat.split(' ').map(esc).join('[^a-z0-9]+')}(?![a-z0-9])${tail}`);
 }
 
+// After "the exam I", a verb says the I is the writer ("the exam I will post"), not the number of "Exam I".
+const PRONOUN_NEXT = /^(?:am|will(?!\s+be\b)|would|have|had|can|could|should|shall|may|might|must|do|did|don['’]t|didn['’]t|gave|give|got|get|post(?:ed)?|plan(?:ned)?|want(?:ed)?|need(?:ed)?|think|thought|hope|expect(?:ed)?|said|say|told|tell|wrote|write|made|make|mentioned|promised|grade[ds]?|asked|ask|know|knew|see|saw|let|just|also|still|already|always|never|really|only|usually|often)\b/i;
+// What may follow a numeral when the word before it is not written as the name writes it ("the exam I is on…").
+const NUMERAL_NEXT = /^(?:is|covers?|due|on|review|grades?|scores?|results?|and|or|retakes?|make-?up|study|guide|opens|closes|starts|begins|will\s+be|has\s+been)\b/i;
+
+// A name that carries a roman numeral that is also a letter or a word ("Exam I", "Lab X"): found only
+// where the text really writes that name, not in "the exam I will post" or "lab x-ray".
+//   flat: the name as wholeName takes it   as: its words as the name writes them
+function romanName(flat, as) {
+  const plain = wholeName(flat);
+  const every = new RegExp(plain.source, 'gi');
+  const fits = (m, original) => {
+    const said = m[0].split(/[^A-Za-z0-9]+/).filter(Boolean);
+    const rest = original.slice(m.index + m[0].length, m.index + m[0].length + 40);
+    for (let k = 0; k < as.length; k++) {
+      const w = as[k];
+      if (!/^[ivx]$/i.test(w)) continue;
+      // A numeral the name writes in capitals is written so where the name is meant.
+      if (w === w.toUpperCase() && said[k] !== said[k].toUpperCase()) return false;
+      if (k < as.length - 1) continue; // inside the name, its own words stand around it
+      if (/^-[a-z]/i.test(rest)) return false; // "X-ray", "V-neck"
+      if (w.toLowerCase() !== 'i') continue;
+      if (/^['’][a-z]/i.test(rest)) return false; // "the exam I'll post"
+      const next = /^\s+([a-z][\s\S]*)/i.exec(rest);
+      if (!next) continue; // "Exam I.", "Exam I: …", "Exam I (chapters 1-4)"
+      if (PRONOUN_NEXT.test(next[1])) return false;
+      // "the exam I …" where the name writes "Exam I": only where what follows speaks of an exam.
+      if (k > 0 && /^[A-Z]/.test(as[k - 1]) && !/^[A-Z]/.test(said[k - 1]) && !NUMERAL_NEXT.test(next[1])) return false;
+    }
+    return true;
+  };
+  return {
+    test(low, original) {
+      if (!plain.test(low)) return false;
+      if (typeof original !== 'string' || !original) return true;
+      for (const m of original.matchAll(every)) if (fits(m, original)) return true;
+      return false;
+    },
+  };
+}
+
 // A word as it may be written: itself, its plural, a shorter form.
 function wordPattern(word) {
   // "Surveys" in a name is "survey" in a sentence.
   const stem = word.length > 4 && /[^s]s$/.test(word) ? word.slice(0, -1) : word;
   const forms = [stem, ...(SHORTER[word] || [])].map(esc);
-  return new RegExp(`\\b(?:${forms.join('|')})(?:e?s|['’]s)?\\b`);
+  // Its number may be written right on it: "HW3".
+  return new RegExp(`\\b(?:${forms.join('|')})(?:e?s|['’]s)?(?:\\b|(?=\\d))`);
 }
 
 // Everything needed to recognise one assignment in a passage.
@@ -235,7 +295,15 @@ function profileOf(item, siblings = [], aliases = [], stats = null) {
   const mine = numbered(name);
   const family = mine ? others.filter((s) => { const n = numbered(s.name); return n && n.key === mine.key; }) : [];
   // A name of several words is found as it stands; a single word goes through the rules below.
-  const exact = [name, ...aliases].map((n) => squash(n).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()).filter((n) => n.length >= 6 && n.includes(' '));
+  const flatOf = (n) => squash(n).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const names = [name, ...aliases].map((n) => ({ flat: flatOf(n), as: squash(n).split(/[^A-Za-z0-9]+/).filter(Boolean) })).filter((n) => n.flat.length >= 6 && n.flat.includes(' '));
+  const exact = names.map((n) => n.flat);
+  // Another assignment whose name holds this one's and says more ("Essay 1 Draft" for "Essay 1"):
+  // where the text writes that longer name, it speaks of that one.
+  const cores = [flatOf(name), mine && !mine.dated && mine.numbers.length ? `${mine.prefix.join(' ')} ${mine.numbers[0]}` : ''].filter((c) => c.length >= 3);
+  const longer = [...new Set(others.map((s) => flatOf(s.name)))]
+    .filter((o) => cores.some((c) => o !== c && ` ${o} `.includes(` ${c} `)) && !cores.includes(o))
+    .map((o) => ({ low: new RegExp(wholeName(o).source, 'g'), any: new RegExp(wholeName(o).source, 'gi') }));
   const seenIn = (w) => (stats ? (stats.df.get(w) || 0) + (stats.df.get(w + 's') || 0) + (w.length > 4 && /[^s]s$/.test(w) ? stats.df.get(w.slice(0, -1)) || 0 : 0) : 0);
   const rareBelow = stats ? Math.max(12, stats.n * 0.012) : Infinity;
   const caps = initialisms(name);
@@ -248,7 +316,8 @@ function profileOf(item, siblings = [], aliases = [], stats = null) {
   const nameSets = [name, ...aliases].map((n) => [...new Set(wordsOf(n).filter((w) => !GENERIC.has(w) && !TYPE.has(w) && !/^\d+$/.test(w) && !courseCode(w) &&
     (w.length >= 3 || acronyms.some((a) => a.toLowerCase() === w))))]);
 
-  const profile = { item, name, exact, named: exact.map(wholeName), extra: item.kind === 'extra', family: null, sets: [], caps, acronyms };
+  const named = names.map((n) => (/(?:^| )[ivx](?: |$)/.test(n.flat) ? romanName(n.flat, n.as) : wholeName(n.flat)));
+  const profile = { item, name, flat: flatOf(name), exact, named, longer, extra: item.kind === 'extra', family: null, sets: [], caps, acronyms };
   if (mine) {
     const identity = mine.prefix.filter((w) => !TYPE.has(w));
     const stems = [mine.prefix[mine.prefix.length - 1], ...mine.prefix.filter((w) => TYPE.has(w))];
@@ -274,6 +343,8 @@ function profileOf(item, siblings = [], aliases = [], stats = null) {
       // Any one of the kind by its number ("Lab 7", "Lab 1b"): a line that names another one is not about them all.
       one: new RegExp(`\\b(?:${[stemForms, ...caps].join('|')})(?:e?s)?\\.?\\s*(?:#|no\\.?\\s*|number\\s*)?\\d{1,3}[a-z]?\\b`, 'i'),
       label: mine.prefix.join(' '),
+      words: identity.length ? identity : mine.prefix,
+      numbers: mine.numbers,
     };
     if (family.length) {
       profile.family = byNumber;
@@ -304,16 +375,21 @@ const EXTRA_CUE = /\bextra[\s-]*credit\b|\bbonus\b|\boptional\b/;
 // Is this passage about the assignment? Returns 'named' (it is named there), 'about' (enough of
 // its words), 'family' (about the group of assignments it belongs to, not this one), or null.
 function matchPassage(profile, low, original, titleLow = '') {
-  if (profile.named.some((whole) => whole.test(low))) return 'named';
-  const f = profile.family;
-  if (f) {
-    const who = f.identity.filter((p) => p.test(low) || p.test(titleLow)).length / f.identity.length >= 0.5 || f.caps.some((p) => p.test(original));
-    if (f.capPair && f.capPair.test(original)) return 'named';
-    if (who && f.pair.test(low)) return 'named';
-    return who && f.identity.every((p) => p.test(low)) && !f.one.test(original) ? 'family' : null;
+  if (profile.longer && profile.longer.length) {
+    const blank = (s, key) => (typeof s === 'string' ? profile.longer.reduce((t, l) => t.replace(l[key], (m) => ' '.repeat(m.length)), s) : s);
+    low = blank(low, 'low');
+    original = blank(original, 'any');
+    titleLow = blank(titleLow, 'low');
   }
+  if (profile.named.some((whole) => whole.test(low, original))) return 'named';
+  const f = profile.family || profile.number;
+  const who = f && (f.identity.filter((p) => p.test(low) || p.test(titleLow)).length / f.identity.length >= 0.5 || f.caps.some((p) => p.test(original)));
+  if (f && f.capPair && f.capPair.test(original)) return 'named';
+  // Its kind with its number ("HW 3" for "Homework 3"), also for the only one of its kind so far.
+  if (who && f.pair.test(low)) return 'named';
+  if (profile.family) return who && f.identity.every((p) => p.test(low)) && !f.one.test(original) ? 'family' : null;
   const n = profile.number;
-  if (n && n.one.test(original) && !n.pair.test(low) && !(n.capPair && n.capPair.test(original))) return null;
+  if (n && n.one.test(original) && !n.pair.test(low)) return null;
   for (const set of profile.sets) {
     if (!covers(set, low, original)) continue;
     if (set.length === 1) {
@@ -652,7 +728,38 @@ function connect(item, siblings, sources, options = {}) {
   const rivals = siblings.filter((s) => s && s.id !== item.id).slice(0, 120).map((s) => profileOf(s, siblings, aliasesOf(s), stats));
   const rivalIn = (low, original) => rivals.some((r) => { const level = matchPassage(r, low, original, ''); return level === 'named' || level === 'about'; });
   const namesRival = (p) => rivalIn(p.low, p.text);
-  const mine = (low, original) => { const level = matchPassage(profile, low, original, ''); return level === 'named' || level === 'about'; };
+  // Of two names with one number, one inside the other ("Homework 3", "Written Homework 3"), the one
+  // the text gives all of takes "HW 3": the shorter where the text says no more, the longer where it does.
+  const own = profile.family || profile.number;
+  const nested = own ? rivals.filter((r) => {
+    const o = r.family || r.number;
+    if (!o || !o.numbers.some((n) => own.numbers.includes(n))) return false;
+    const inside = (a, b) => a.every((w) => b.includes(w));
+    return o.words.length !== own.words.length && (inside(o.words, own.words) || inside(own.words, o.words));
+  }) : [];
+  const said = (p, low) => p.identity.filter((w) => w.test(low)).length;
+  const outdone = (low, original) => {
+    const have = said(own, low);
+    return nested.some((r) => {
+      const o = r.family || r.number;
+      const theirs = said(o, low);
+      return theirs === o.identity.length && (have < own.identity.length || theirs > have) && matchPassage(r, low, original, '') === 'named';
+    });
+  };
+  // And where the text names the shorter of two such names ("Essay 1 is due Friday; the draft is due
+  // Wednesday"), it is not about the longer ("Essay 1 Draft") unless the longer's words stand together,
+  // short forms allowed ("Essay 1 draft", "Written HW 3").
+  const shorter = profile.flat.includes(' ') ? rivals.filter((r) => r.flat.includes(' ') && r.flat !== profile.flat && ` ${profile.flat} `.includes(` ${r.flat} `)) : [];
+  const together = new RegExp(`(?<![a-z0-9])${profile.flat.split(' ').map((w) => (/^\d+$/.test(w) ? `0*${w}`
+    : `(?:${[w, ...(SHORTER[w] || [])].map(esc).join('|')})(?:e?s)?`)).join('[^a-z0-9]*')}(?![a-z0-9])`);
+  const levelOf = (low, original, titleLow) => {
+    const level = matchPassage(profile, low, original, titleLow);
+    if (level !== 'named') return level;
+    if (nested.length && outdone(low, original)) return null;
+    if (shorter.length && !together.test(low) && shorter.some((r) => matchPassage(r, low, original, '') === 'named')) return null;
+    return level;
+  };
+  const mine = (low, original) => { const level = levelOf(low, original, ''); return level === 'named' || level === 'about'; };
 
   // One hit: a source, and the passages of it that are about this assignment.
   //   own: passages that count for dates and links   shown: what is quoted
@@ -660,7 +767,7 @@ function connect(item, siblings, sources, options = {}) {
   for (const source of sources) {
     // In a title, one word is enough when the text under it says the rest ("LBJ Selfie").
     const context = source.passages.length ? `${source.low}\n${source.passages.map((p) => p.low).join('\n')}` : source.low;
-    const titled = matchPassage(profile, source.low, source.title, context);
+    const titled = levelOf(source.low, source.title, context);
     const inTitle = titled === 'named' || titled === 'about';
     if (source.kind === 'module') {
       // The assignment's own line in the modules is not news about it.
@@ -674,7 +781,7 @@ function connect(item, siblings, sources, options = {}) {
     const matched = [];
     for (let n = 0; n < source.passages.length; n++) {
       const p = source.passages[n];
-      const level = matchPassage(profile, p.low, p.text, '');
+      const level = levelOf(p.low, p.text, '');
       if (!level) continue;
       // What is said of the whole group ("all quizzes are open book") is taken from the syllabus and the pages only.
       if (level === 'family' && source.kind !== 'syllabus' && source.kind !== 'page') continue;
@@ -719,7 +826,9 @@ function connect(item, siblings, sources, options = {}) {
   for (const h of hits) {
     const base = { where: sourceLabel(h.source), url: h.source.url, kind: h.source.kind, sourceAt: h.source.at };
     if (h.source.kind === 'event' && h.source.start) {
-      dates.push({ ...base, at: new Date(h.source.start).toISOString(), timed: !h.source.allDay, quote: h.source.title, shaky: false });
+      // An all-day event is on the day Canvas names, not the day its midnight stamp falls on here.
+      const at = (h.source.allDay && h.source.allDayDate) || new Date(h.source.start).toISOString();
+      dates.push({ ...base, at, timed: !h.source.allDay, quote: h.source.title, shaky: false });
       continue;
     }
     const posted = h.source.kind === 'announcement' && h.source.at ? Date.parse(h.source.at) : null;
@@ -822,9 +931,11 @@ function allAnnouncements(term, recent, base) {
 // An item still to do with no date in Canvas, given the deadline its class states elsewhere
 // (`found` is what connect() returned for it). Still ahead: the item takes that date, and is
 // listed on that day. Already passed: it stays where it was, and carries what was found.
+// A date without an hour lasts to the end of its day, as the To Do tab counts it.
 function withFoundDate(item, found, now = Date.now()) {
   if (!item || item.custom || item.due || item.status !== 'todo' || item.reminderFor || !found || !found.due) return item;
-  const ahead = Date.parse(found.due.at) >= now;
+  const at = Date.parse(found.due.at);
+  const ahead = (found.due.timed ? at : dayEnd(at)) >= now;
   return { ...item, found: found.due, ...(ahead ? { due: found.due.at, allDay: !found.due.timed } : {}) };
 }
 

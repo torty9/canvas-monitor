@@ -118,7 +118,7 @@ test('materials log: a file that will not download is tried three times; one wit
 
   // Not a PDF at all: said in the reader's words, and not downloaded again.
   const scan = await log.saveFile(course, { id: '8', updatedAt: V1, bytes: bytes('not a pdf') });
-  assert.deepEqual([scan.entry.chars, scan.entry.error], [0, 'Could not read the text out of this file.']);
+  assert.deepEqual([scan.entry.chars, scan.entry.error], [0, 'Couldn’t read the text out of this file.']);
   assert.ok(!log.wanted([10])[0].files.includes('8'));
 
   const long = await log.saveFile(course, { id: '9', updatedAt: V1, bytes: bytes('word '.repeat(100000)) });

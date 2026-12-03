@@ -212,14 +212,22 @@ function foundNote(i, now) {
   if (!f) return null;
   const say = (d) => (d.timed ? fmtShortTime : fmtShort).format(new Date(d.at));
   const others = (f.others || []).map((o) => ` ${capital(o.where)} says ${say(o)}.`).join('');
-  return Date.parse(f.at) >= now
+  // A date without an hour has not passed before its day has (see withFoundDate).
+  return (f.timed ? Date.parse(f.at) : todoDayEnd(Date.parse(f.at))) >= now
     ? `No date on this item in Canvas. ${capital(f.where)} says ${say(f)}.${others}`
     : `No date on this item in Canvas. ${capital(f.where)} gave ${say(f)} as the deadline, which has passed.${others}`;
 }
 
 // "in 3 hours", or "today" for something that has the whole of today.
 const wholeToday = (i, now) => Boolean(i.allDay && i.due && dayDiff(new Date(i.due), new Date(now)) === 0);
-const dueWords = (i, now) => (wholeToday(i, now) ? 'today' : relative(new Date(i.due), now));
+// Something for a whole day is counted in days, never in hours to its midnight.
+function dueWords(i, now) {
+  if (!i.allDay || !i.due) return relative(new Date(i.due), now);
+  const days = dayDiff(new Date(i.due), new Date(now));
+  if (days === 0) return 'today';
+  if (days === 1) return 'tomorrow';
+  return days > 0 ? `in ${plural(days, 'day')}` : `${plural(-days, 'day')} ago`;
+}
 
 // A class an item still points at after Canvas stopped listing it (the term ended, the class was
 // dropped, another Canvas was connected): the row still draws, so the item can be read and removed.
@@ -968,8 +976,8 @@ function whatChanged(a, m) {
   if (a.type === 'syllabus-changed' && c) return [h('b', {}, `The ${c.code} syllabus changed.`), ...(c.syllabus ? [' ', syllabusLink(c, 'Open it', 'linkish')] : [])];
   if (a.type === 'class-added' && c) return /^New class/.test(text) ? [h('b', {}, `New class: ${c.code}`), ` (${c.name})`] : [`${c.code} is back in your classes.`];
   if (a.type === 'class-removed' && (got = /^(.+?) is no longer/.exec(text))) return [`${got[1]} is no longer one of your classes.`];
-  if (a.type === 'syllabus-problem' && (got = /could not read “(.+)”/.exec(text))) return [`Couldn’t read “${got[1]}”${c ? ` in ${c.code}` : ''}.`];
-  if ((got = /(\d+) could not be read/.exec(text)) && c) return [`${plural(Number(got[1]), 'file')} in ${c.code} couldn’t be read.`];
+  if (a.type === 'syllabus-problem' && (got = /couldn’t read “(.+)”/.exec(text))) return [`Couldn’t read “${got[1]}”${c ? ` in ${c.code}` : ''}.`];
+  if ((got = /(\d+) couldn’t be read/.exec(text)) && c) return [`${plural(Number(got[1]), 'file')} in ${c.code} couldn’t be read.`];
   return null;
 }
 
@@ -1021,7 +1029,10 @@ function viewUpdates(m) {
       : emptyState('Nothing to flag', annTotal ? 'No recent announcement mentions a date.' : 'No announcements in the last 3 weeks.', true),
     showAllAnnouncements && anns.length < annTotal ? h('p', { class: 'hint' }, `Showing the newest ${anns.length} of ${annTotal}. `,
       h('button', { class: 'linkish', type: 'button', onclick: () => { annEvery = true; render(); } }, `Show all ${annTotal}`)) : null,
-    anns.some(annSummaryOf) ? h('div', { class: 'ai-note' }, icon('sparkle'), 'Summaries are written by AI from the announcement text. Click one to read it in full.') : null));
+    anns.some(annSummaryOf) ? h('div', { class: 'ai-note' }, icon('sparkle'), 'Summaries are written by AI from the announcement text. Click one to read it in full.') : null,
+    // Why the last summaries asked for did not come, or were not kept: said once, under the list, as the sheet says it.
+    annError && data.chatReady ? h('div', { class: 'ai-note' }, icon('info'), h('span', {}, annError.text, annError.retry ? ' ' : null,
+      annError.retry ? h('button', { class: 'linkish', type: 'button', onclick: () => { annError = null; annTried.clear(); render(); } }, 'Try again') : null)) : null));
   wantAnnSummaries(anns);
 
   const log = (data.activity || []).filter((a) => a.courseId == null || shown({ courseId: a.courseId }));
@@ -1046,6 +1057,7 @@ const annSummaries = new Map(); // id -> summary written since this page loaded 
 const annTried = new Set(); // ids already asked for, so a failure is not asked again and again
 let annBusy = false;
 let annOff = false; // summaries cannot be written right now
+let annError = null; // { text, retry }: why the last ones asked for were not written, or not kept
 const annSummaryOf = (a) => a.summary || annSummaries.get(String(a.id)) || null;
 const annWaiting = (a) => !annSummaryOf(a) && Boolean(data.chatReady) && !annOff && !annTried.has(String(a.id));
 async function wantAnnSummaries(list) {
@@ -1058,6 +1070,9 @@ async function wantAnnSummaries(list) {
     const body = await res.json();
     if (!res.ok || body.unavailable) annOff = true;
     for (const [id, text] of Object.entries(body.summaries || {})) annSummaries.set(id, text);
+    // Written but not kept, or some written before the AI failed: the reason alone. Nothing written: worth another try.
+    const wrote = Object.keys(body.summaries || {}).length > 0;
+    annError = body.error && !body.unavailable ? { text: wrote ? body.error : `Couldn’t write summaries: ${body.error}`, retry: !wrote && res.ok } : null;
   } catch {
     annOff = true;
   } finally {
@@ -1086,11 +1101,11 @@ function syllabusLink(c, label, cls) {
   return h('a', { class: cls, href: `syllabus.html?id=${c.id}` }, label);
 }
 
-// Settings has a page of its own in this version; every mention of turning AI on leads to its AI part.
+// Settings is a page of its own; every mention of turning AI on leads to its AI part.
 const aiLink = (label) => h('a', { href: 'settings.html#ai' }, label);
 const aiButton = (label) => h('a', { class: 'btn primary', href: 'settings.html#ai' }, label);
 
-// What differs between this page and the one the Easel app serves, in one place.
+// How old a read may get, what the page says about new work and AI, and where its footer leads, in one place.
 const STALE_AFTER = () => STALE_MS;
 const NEW_WORK_NOTE = 'New work shows up when you open Easel or press Refresh.';
 const FOOTER_LINKS = (dot) => [h('a', { href: 'settings.html' }, 'Settings'), dot(), h('a', { href: 'privacy.html' }, 'Privacy')];
@@ -1675,6 +1690,12 @@ function syncChat() {
 // Whether Ask Easel can answer right now, and if not, which of the two reasons it is.
 const chatState = () => (!data || data.chatReady ? 'ready' : aiUnreachable() ? 'unreachable' : 'off');
 function chatNote(state) {
+  // Chrome's yes for the helper is not there (after an update of Easel it may ask again): the button asks.
+  if (state === 'unreachable' && EASEL_AI_SHUT) {
+    return h('div', { class: 'chat-empty' },
+      h('div', {}, h('b', {}, 'Chrome needs your OK again.'), 'AI is turned on, but Chrome is not letting Easel reach Claude Code on this computer.'),
+      h('button', { class: 'btn primary', type: 'button', onclick: async () => { await easelAllowClaude(); load(); } }, 'Allow'));
+  }
   return state === 'unreachable'
     ? h('div', { class: 'chat-empty' },
         h('div', {}, h('b', {}, 'Easel can’t reach your AI right now.'), `AI is turned on, but ${aiName} is not answering. It may need signing in or setting up again.`),

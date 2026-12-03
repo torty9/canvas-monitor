@@ -16,6 +16,17 @@ let EASEL_AI_CHECKED = 0;
 let EASEL_CHATGPT_USAGE = null;
 let EASEL_AI_ASKED = null; // the question to the background script while it is under way
 let EASEL_AI_KNOWN = false; // the background script has answered since the switch last moved
+// AI is on and runs on Claude, but Chrome is not letting Easel talk to its helper (see AI in
+// Settings). Ask Easel then says so, with a button that has Chrome ask the student again.
+let EASEL_AI_SHUT = false;
+// In answer to that button: Chrome shows its question only to a page, and only after a click.
+async function easelAllowClaude() {
+  const yes = await chrome.permissions.request({ permissions: ['nativeMessaging'] }).catch(() => false);
+  if (yes) EASEL_AI_SHUT = false;
+  EASEL_AI_CHECKED = 0;
+  EASEL_AI_KNOWN = false;
+  return yes;
+}
 async function easelAiCheck() {
   EASEL_AI_CHECKED = Date.now();
   let on = false;
@@ -26,6 +37,7 @@ async function easelAiCheck() {
   }
   if (!on) {
     EASEL_AI_ON = false;
+    EASEL_AI_SHUT = false;
     EASEL_CHATGPT_USAGE = null;
     return;
   }
@@ -33,10 +45,12 @@ async function easelAiCheck() {
   EASEL_AI_ASKED = EASEL_AI_ASKED || chrome.runtime.sendMessage({ type: 'ai-status' }).then((status) => {
     EASEL_AI_KNOWN = true;
     EASEL_AI_ON = Boolean(status && status.on && status.connected);
+    EASEL_AI_SHUT = Boolean(status && status.on && status.provider !== 'chatgpt' && status.claudeCode && status.claudeCode.allowed === false);
     EASEL_CHATGPT_USAGE = EASEL_AI_ON && status.provider === 'chatgpt' && status.chatgpt ? status.chatgpt.usagePage : null;
   }, () => {
     EASEL_AI_KNOWN = true;
     EASEL_AI_ON = false;
+    EASEL_AI_SHUT = false;
     EASEL_CHATGPT_USAGE = null;
   }).finally(() => {
     EASEL_AI_ASKED = null;
@@ -67,7 +81,7 @@ async function easelFetch(path, options = {}) {
   }
   const ok = answer.status >= 200 && answer.status < 300;
   // The page cannot draw anything without its data: that failing is an error, not an answer.
-  if (!ok && path === '/api/data') throw new Error((answer.body && answer.body.error) || 'Easel could not read its storage.');
+  if (!ok && path === '/api/data') throw new Error((answer.body && answer.body.error) || 'Easel couldn’t read its storage.');
   return {
     ok,
     status: answer.status,

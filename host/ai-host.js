@@ -113,10 +113,22 @@ function cliEnv() {
 
 // Whether Claude Code is signed in, asked of Claude Code itself ("claude auth status"). It
 // asks no model and costs nothing. signedIn is null when this CLI cannot say (an old one).
+// Asked in a folder made for the question and removed after it: the helper's own folder is
+// not made for this, so after "forget" it stays gone until there is something to write.
 function signIn(bin) {
   return new Promise((resolve) => {
-    ready();
-    const child = execFile(bin, ['auth', 'status', '--json'], { cwd: EMPTY, env: cliEnv(), timeout: 15000, maxBuffer: 1024 * 1024 }, (err, stdout) => {
+    let cwd = null;
+    try {
+      cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'easel-'));
+    } catch {
+      /* nowhere for temporary files: the home folder does */
+    }
+    const child = execFile(bin, ['auth', 'status', '--json'], { cwd: cwd || os.homedir(), env: cliEnv(), timeout: 15000, maxBuffer: 1024 * 1024 }, (err, stdout) => {
+      try {
+        if (cwd) fs.rmSync(cwd, { recursive: true, force: true });
+      } catch {
+        /* an empty folder among the temporary files: the system clears it */
+      }
       try {
         const said = JSON.parse(stdout);
         if (typeof said.loggedIn === 'boolean') {
@@ -154,7 +166,7 @@ function login(bin, signal) {
 }
 
 // One text in, one JSON object out, no tools (see Summaries.turn for the flags).
-const summaries = new Summaries({ file: null, dir: path.join(DIR, 'empty'), bin: BIN, model: 'haiku', load: () => null, save() {} });
+const summaries = new Summaries({ dir: EMPTY, bin: BIN, model: 'haiku' });
 
 // The export the chat reads, checked before any of it is written to disk. A file Claude Code
 // would take as instructions (CLAUDE.md, in any case, in any folder) is left out: a course
@@ -229,7 +241,12 @@ async function handle(msg) {
   }
   if (msg.cmd === 'forget') {
     stopAll(); // a question still running here would write the export again
-    forget();
+    try {
+      forget();
+    } catch (err) {
+      // Said apart from "not understood", which is all a helper from before this command answers.
+      return send({ id, ok: false, refused: true, error: String(err.message).slice(0, 400) });
+    }
     return send({ id, ok: true, forgotten: true });
   }
   if (msg.cmd === 'cancel') {

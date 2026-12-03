@@ -88,7 +88,7 @@ async function collectAssignment(base, courseId, assignmentId) {
   const signal = () => AbortSignal.timeout(Math.max(1, Math.min(20000, 110000 - (Date.now() - started))));
   const get = async (pathname) => {
     const res = await fetch(base + pathname, { credentials: 'include', headers: { Accept: 'application/json' }, signal: signal() });
-    if (!res.ok || (res.url && new URL(res.url).origin !== base)) throw new Error(`Canvas could not read this resource (${res.status}). Check your Canvas login and access.`);
+    if (!res.ok || (res.url && new URL(res.url).origin !== base)) throw new Error(`Canvas couldn’t read this resource (${res.status}). Check your Canvas login and access.`);
     return res.json();
   };
   const a = await get(`/api/v1/courses/${courseId}/assignments/${assignmentId}?include[]=submission&include[]=checkpoints`);
@@ -124,7 +124,7 @@ async function collectAssignment(base, courseId, assignmentId) {
     try {
       const url = new URL(a.external_tool_tag_attributes.url, base);
       if (/^https?:$/.test(url.protocol)) queue.push({ url: url.href, name: 'External assignment tool', depth: 0 });
-    } catch { warnings.push('The external assignment tool link could not be read. Open the assignment in Canvas.'); }
+    } catch { warnings.push('The external assignment tool link couldn’t be read. Open the assignment in Canvas.'); }
   }
   if (Number.isSafeInteger(a.annotatable_attachment_id)) queue.push({ url: `${base}/files/${a.annotatable_attachment_id}`, name: 'Document to annotate', depth: 0, named: true });
   // Include the student's own previous work, when Canvas exposes it.

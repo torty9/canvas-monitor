@@ -65,7 +65,7 @@ test('syllabus: a file that changed but would not download keeps the text held, 
   await log.save(course, body([{ id: '7', name: 'Syllabus.txt', updatedAt: 'v1', bytes: new TextEncoder().encode('Exam on Friday.') }]));
   const version = log.version(10);
   time.forward(DAY);
-  assert.equal(await log.save(course, body([{ id: '7', name: 'Syllabus.txt', updatedAt: 'v2', error: 'Could not download the file.' }])), 'same');
+  assert.equal(await log.save(course, body([{ id: '7', name: 'Syllabus.txt', updatedAt: 'v2', error: 'Couldn’t download the file.' }])), 'same');
   assert.equal(log.version(10), version);
   // The version held is the old one, so tomorrow the new one is downloaded.
   time.forward(DAY);
@@ -79,7 +79,7 @@ test('syllabus: a sign-in page sent in place of a PDF is not taken for the file'
     [/^\/files\/7\/download/, () => new Response('<!DOCTYPE html><title>Sign in</title>', { headers: { 'Content-Type': 'text/html' } })],
     [/./, () => ({ body: [] })],
   ]);
-  assert.deepEqual([r.files[0].error, r.files[0].bytes], ['Could not download the file.', undefined]);
+  assert.deepEqual([r.files[0].error, r.files[0].bytes], ['Couldn’t download the file.', undefined]);
   // So the log does not mark it as read, and it is downloaded again next time.
   const time = clock();
   const log = new SyllabusLog(memoryStorage().cache, { now: time.now, read });

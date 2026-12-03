@@ -171,3 +171,132 @@ test('one line: a wrong id, a missing id or a damaged download installs nothing'
   // No wording of the script calls the command "the line".
   assert.doesNotMatch(fs.readFileSync(made.connect, 'utf8').split('\n').filter((line) => !line.startsWith('#')).join('\n'), /\b(this|the|whole) line\b|AI settings/);
 });
+
+// ----- the command Easel shows, as a student pastes it -----
+
+// The build as it is published (no test switches), served by a stand-in for curl: the address
+// of the project's web pages leads to a folder here, and anything else is not found. It notes
+// how it was called.
+const { setupCommand, HELPER_BUILD } = require('../extension-only/lib/helper-setup');
+function pages(name) {
+  const folder = path.join(dir, name);
+  build(folder);
+  const bin = path.join(dir, `${name}-bin`);
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, 'curl'), [
+    '#!/bin/bash',
+    `printf '%s\\n' "$*" >> "${bin}/calls"`,
+    'out="" url=""',
+    'while [ $# -gt 0 ]; do',
+    '  case "$1" in',
+    '    -o) out="$2"; shift 2 ;;',
+    '    --proto) shift 2 ;;',
+    '    -*) shift ;;',
+    '    *) url="$1"; shift ;;',
+    '  esac',
+    'done',
+    'file="${url#https://torty9.github.io/canvas-monitor/}"',
+    `if [ "$file" = "$url" ] || [ ! -f "${folder}/$file" ]; then echo "curl: (22) The requested URL returned error: 404" >&2; exit 22; fi`,
+    `if [ -n "$out" ]; then cp "${folder}/$file" "$out"; else cat "${folder}/$file"; fi`,
+    ''].join('\n'), { mode: 0o755 });
+  return { folder, bin, calls: () => (fs.existsSync(path.join(bin, 'calls')) ? fs.readFileSync(path.join(bin, 'calls'), 'utf8').trim().split('\n') : []) };
+}
+// Pasted into a shell: bash, and zsh where this computer has it (a Mac's Terminal starts zsh).
+const shells = skip ? [] : ['bash', 'zsh'].filter((shell) => spawnSync(shell, ['-c', 'exit 0']).status === 0);
+// saved: where the command had the script written, read from the stand-in's note of how it was called. That is
+// the file mktemp made, wherever it made it: a Mac's mktemp puts it in a folder of the system's, whatever TMPDIR says.
+// left: which of those files are still there afterwards.
+function paste(shell, at, site, command, env = {}) {
+  const tmp = path.join(at, 'tmp');
+  fs.mkdirSync(tmp, { recursive: true });
+  const before = site.calls().length;
+  const run = spawnSync(shell, ['-c', command], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { HOME: at, PATH: `${site.bin}:${withNode}`, TMPDIR: tmp, ...env } });
+  const saved = site.calls().slice(before).map((call) => (/\/connect\.sh -o (\S+)$/.exec(call) || [])[1]).filter(Boolean);
+  return { code: run.status, out: run.stdout + run.stderr, saved, left: saved.filter((file) => fs.existsSync(file)) };
+}
+const untouched = ['.fake-claude-auth', '.local', 'tmp']; // a made-up home in which nothing was installed
+
+test('the command Easel shows: the script is downloaded, checked against what Easel carries, and then sets everything up', { skip }, async () => {
+  const site = pages('site');
+  assert.ok(fs.existsSync(path.join(site.folder, 'h', HELPER_BUILD, 'connect.sh')), 'the build Easel names is not the one this source makes: see test/fix-setup-command.test.js');
+  assert.ok(shells.includes('bash'));
+  for (const shell of shells) {
+    const at = home(`pasted-${shell}`);
+    const run = paste(shell, at, site, setupCommand(ID));
+    assert.equal(run.code, 0, run.out);
+    assert.match(run.out, /^Connecting Easel to Claude on this computer\.[\s\S]*Connected to Chrome\.[\s\S]*Claude Code is signed in[\s\S]*\nDone\. Go back to Easel\.\n$/, shell);
+    assert.doesNotMatch(run.out, /not the one|not found|No such file/);
+    assert.deepEqual(manifestOf(at).allowed_origins, [`chrome-extension://${ID}/`]);
+    assert.deepEqual(await askHelper(at, { id: 1, cmd: 'status' }), { id: 1, ok: true, helper: 3, claude: true, signedIn: true, plan: 'max' });
+    assert.deepEqual([run.saved.length, run.left], [1, []], 'the downloaded script is removed again');
+  }
+  // Two downloads per run, both from the build's own folder, over HTTPS only.
+  const calls = site.calls();
+  assert.equal(calls.length, 2 * shells.length);
+  assert.deepEqual([...new Set(calls.map((call) => call.replace(/ -o \S+$/, '')))].sort(), [
+    `--proto =https --tlsv1.2 -fsSL https://torty9.github.io/canvas-monitor/h/${HELPER_BUILD}/connect.sh`,
+    `--proto =https --tlsv1.2 -fsSL https://torty9.github.io/canvas-monitor/h/${HELPER_BUILD}/easel-helper.tar.gz`]);
+});
+
+test('the command Easel shows: a script with one byte changed is not run, and a changed helper is not installed', { skip }, () => {
+  // Whoever can write to the project's web pages changes one byte of the script. The file is as long as it was.
+  const site = pages('changed-script');
+  const script = path.join(site.folder, 'h', HELPER_BUILD, 'connect.sh');
+  const bytes = fs.readFileSync(script);
+  bytes[bytes.indexOf('Connecting Easel')] = 'K'.charCodeAt(0);
+  fs.writeFileSync(script, bytes);
+  for (const shell of shells) {
+    const at = home(`changed-${shell}`);
+    const run = paste(shell, at, site, setupCommand(ID));
+    assert.equal(run.out, 'Easel: the setup script that was downloaded is not the one Easel expects. Nothing was run.\n', shell);
+    assert.deepEqual([fs.readdirSync(at).sort(), run.saved.length, run.left], [untouched, 1, []], 'nothing was installed, and the download is gone');
+  }
+  // (That look is at the right place: the same command without its last step leaves the file there.)
+  const kept = paste('bash', home('changed-kept'), site, setupCommand(ID).replace('; rm -f "$f")', ')'));
+  assert.deepEqual([kept.saved.length, kept.left], [1, kept.saved]);
+  fs.rmSync(kept.left[0]);
+  assert.ok(site.calls().every((call) => /connect\.sh -o /.test(call)), 'the helper was never asked for');
+
+  // The script is the right one and the helper next to it is not: the script's own check stops it.
+  const other = pages('changed-helper');
+  fs.appendFileSync(path.join(other.folder, 'h', HELPER_BUILD, 'easel-helper.tar.gz'), 'x');
+  const at = home('changed-helper-home');
+  const run = paste('bash', at, other, setupCommand(ID));
+  assert.match(run.out, /the helper that was downloaded is not the one the setup command expects\. Nothing was installed\./);
+  assert.ok(!fs.existsSync(path.join(at, '.easel', 'helper', 'app')) && !fs.existsSync(hostsDir(at)));
+
+  // The pages cannot be reached: the command says so in curl's words and runs nothing.
+  const gone = pages('gone');
+  fs.rmSync(path.join(gone.folder, 'h'), { recursive: true });
+  const nowhere = home('gone-home');
+  const failed = paste('bash', nowhere, gone, setupCommand(ID));
+  assert.match(failed.out, /^curl: \(22\)/);
+  assert.deepEqual([fs.readdirSync(nowhere).sort(), failed.saved.length, failed.left], [untouched, 1, []]);
+});
+
+test('the command Easel shows: on a computer with neither shasum nor sha256sum it says so, and runs nothing', { skip }, () => {
+  const site = pages('no-tool');
+  // A computer's programs, less the two that work out a checksum.
+  const few = path.join(dir, 'few-bin');
+  fs.mkdirSync(few);
+  for (const tool of ['mktemp', 'rm', 'cp', 'cat']) fs.symlinkSync(['/usr/bin', '/bin'].map((bin) => path.join(bin, tool)).find((file) => fs.existsSync(file)), path.join(few, tool));
+  for (const shell of shells) {
+    const at = home(`no-tool-${shell}`);
+    const where = ['/bin', '/usr/bin'].map((bin) => path.join(bin, shell)).find((file) => fs.existsSync(file));
+    const run = paste(where, at, site, setupCommand(ID), { PATH: `${site.bin}:${few}` });
+    assert.equal(run.out, 'Easel: the setup script could not be checked, because this computer has neither shasum nor sha256sum. Nothing was run.\n', shell);
+    assert.deepEqual([fs.readdirSync(at).sort(), run.saved.length, run.left], [untouched, 1, []]);
+  }
+  assert.ok(site.calls().every((call) => /connect\.sh -o /.test(call)), 'the helper was never asked for');
+});
+
+test('the command of earlier versions of Easel still works: the script at the top, piped into bash', { skip }, () => {
+  const site = pages('top');
+  const at = home('piped');
+  const run = paste('bash', at, site, `curl -fsSL https://torty9.github.io/canvas-monitor/connect.sh | bash -s -- ${ID}`);
+  assert.equal(run.code, 0, run.out);
+  assert.match(run.out, /Connected to Chrome\.[\s\S]*\nDone\. Go back to Easel\.\n$/);
+  assert.deepEqual(manifestOf(at).allowed_origins, [`chrome-extension://${ID}/`]);
+  // The helper came from the top as well.
+  assert.ok(site.calls().some((call) => call.includes('https://torty9.github.io/canvas-monitor/easel-helper.tar.gz')));
+});

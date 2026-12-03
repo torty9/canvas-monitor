@@ -109,7 +109,7 @@ function syllabusEvents(course, outcome, info) {
   if (outcome === 'new' && !info.sources.length) say('syllabus-read', `Looked for a syllabus for ${course.code}: Canvas has none posted.`);
   else if (outcome === 'new') say('syllabus-read', `Read the syllabus for ${course.code}: ${info.chars.toLocaleString('en-US')} characters from ${from}.`);
   else if (outcome === 'changed') say('syllabus-changed', `The syllabus for ${course.code} changed in Canvas. Logged the new version (${from || 'now empty'}).`);
-  for (const problem of outcome === 'same' ? [] : info.problems) say('syllabus-problem', `${course.code}: could not read “${problem}”`);
+  for (const problem of outcome === 'same' ? [] : info.problems) say('syllabus-problem', `${course.code}: couldn’t read “${problem}”`);
   return events;
 }
 

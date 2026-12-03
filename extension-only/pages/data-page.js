@@ -23,6 +23,8 @@
       if (v == null || v === false) continue;
       if (k === 'class') el.className = v;
       else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      // The pages' policy refuses a style attribute; a style set from script is allowed.
+      else if (k === 'style') el.style.cssText = v;
       else el.setAttribute(k, v === true ? '' : v);
     }
     for (const kid of kids.flat()) {
@@ -69,7 +71,7 @@
     return new Promise((resolve) => {
       const box = h('dialog', { id: 'erase-ask', 'aria-labelledby': 'erase-ask-title', 'aria-describedby': 'erase-ask-text' },
         h('h2', { id: 'erase-ask-title' }, 'Erase everything?'),
-        h('p', { id: 'erase-ask-text' }, 'Your marks, the items you added, your Ask Easel conversation and what the AI wrote cannot be brought back. If ChatGPT is connected, Easel signs out of it. If you use Claude, Easel also asks its helper to delete Claude’s copy of your class data, and tells you if it could not. Nothing in Canvas is touched.'),
+        h('p', { id: 'erase-ask-text' }, 'Your marks, the items you added, your Ask Easel conversation and what the AI wrote cannot be brought back. If ChatGPT is connected, Easel signs out of it. If you use Claude, Easel also asks its helper to delete Claude’s copy of your class data, and tells you if it couldn’t. Nothing in Canvas is touched.'),
         h('div', { class: 'actions' },
           h('button', { class: 'btn', type: 'button', id: 'erase-no', onclick: () => box.close('no') }, 'Cancel'),
           h('button', { class: 'btn primary', type: 'button', id: 'erase-yes', onclick: () => box.close('yes') }, 'Erase everything')));
@@ -84,7 +86,7 @@
     });
   }
 
-  const NOT_TOLD = 'ChatGPT could not be told just now: to be sure, remove Easel under Settings, then Security and login, in ChatGPT.';
+  const NOT_TOLD = 'ChatGPT couldn’t be told just now: to be sure, remove Easel under Settings, then Security and login, in ChatGPT.';
   // The page's own keys (the Ask Easel conversation, the grade aimed for, how the page was left),
   // which the background script cannot reach: the cm.* entries that eraseData() in lib/your-data.js removes.
   function erasePageKeys() {
@@ -121,7 +123,9 @@
         erasePageKeys();
         said.push('Everything is erased. Easel starts from its first page again.');
         if (reply.chatgpt && reply.chatgpt.revoked === false) said.push(`Signed out of ChatGPT here. ${NOT_TOLD}`);
-        if (reply.claude && reply.helper === 'not-reached') said.push('Claude still has a copy of your class data in the .easel folder in your home folder, because Easel’s helper didn’t answer. Delete that folder to remove it.');
+        // The helper did not delete its copy: it would not, it is too old to know how, or it could not be asked.
+        const why = { refused: 'because Easel’s helper would not delete it', old: 'because the helper on this computer is an older one that cannot delete it', 'not-reached': 'because Easel couldn’t reach its helper' }[reply.helper];
+        if (reply.claude && why) said.push(`Claude still has a copy of your class data in the .easel folder in your home folder, ${why}. Delete that folder to remove it.`);
       } else {
         await eraseData(storage, page);
         const signedOut = await eraseChatgptHere();
@@ -163,7 +167,7 @@
         h('p', {}, 'What Easel reads from your Canvas stays in this browser, under this extension. There is no account, and nothing is sent anywhere unless you turn on AI. ',
           h('a', { href: 'privacy.html' }, 'Privacy'), ' says the same at more length.'),
         h('p', {}, 'The export is a ZIP with one readable file per thing kept. Erasing removes all of it. Removing the extension in Chrome removes all it kept in this browser.'),
-        h('p', {}, 'If you use Claude, Easel’s helper keeps a copy of your class data for Claude Code in the .easel folder in your home folder. Erasing asks the helper to delete that copy, and tells you if it could not; removing the extension does not, so then delete the folder yourself. Claude Code keeps its own record of each conversation, as it does for anything you ask it.'),
+        h('p', {}, 'If you use Claude, Easel’s helper keeps a copy of your class data for Claude Code in the .easel folder in your home folder. Erasing asks the helper to delete that copy, and tells you if it couldn’t; removing the extension does not, so then delete the folder yourself. Claude Code keeps its own record of each conversation, as it does for anything you ask it.'),
         h('p', {}, 'If you connected ChatGPT, the sign-in Easel holds for it is kept apart from this list: it is never in the export, and erasing signs Easel out of ChatGPT.'),
         list.length ? h('details', { class: 'more', id: 'kept', open: listOpen, ontoggle: (e) => { listOpen = e.target.open; } },
           h('summary', {}, `What is kept (${list.length})`),

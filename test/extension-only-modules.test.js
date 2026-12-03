@@ -262,7 +262,7 @@ test('summaries: the prompts, what is kept and the batching, with who answers pa
   assert.deepEqual(await off.announcements([{ id: 99, title: 'New', text: 'Not summarised yet.' }]), { summaries: {}, error: 'AI is not set up on this computer.' });
   // An answer that is not an object is refused, not shown.
   const odd = new (require('../extension-only/lib/summaries').Summaries)({ file: 'x', load: () => null, save() {}, ask: async () => 'Sure! Here is a summary.' });
-  await assert.rejects(odd.assignmentSummary(1, 'text'), /could not be read/);
+  await assert.rejects(odd.assignmentSummary(1, 'text'), /couldn’t be read/);
 });
 
 test('the chat export and the syllabus highlights are built the same in a page', () => {

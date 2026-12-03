@@ -1,8 +1,18 @@
-// Builds what the one-line "Connect Claude" setup downloads: the helper as one archive, and
+// Builds what Easel's setup command for Claude downloads: the helper as one archive, and
 // connect.sh with that archive's checksum written into it.
 //
 //   node helper/build.js            into store/build/pages/ (what goes on the project's web pages)
 //   node helper/build.js <folder>   somewhere else
+//
+// The pair is written twice. Once into a folder named after the build, h/<the first 12
+// characters of the checksum of connect.sh as it is written at the top, which holds the
+// archive's checksum>/: that copy of connect.sh downloads the archive from its own folder, and
+// once published neither file is ever changed or removed (this build refuses to write over a
+// folder that holds other bytes). Easel carries the folder's name and the script's checksum
+// (extension-only/lib/helper-setup.js), and its setup command checks the script before running
+// it, so what a student runs is what was built here.
+// And once at the top, where the Easel versions before that fetch connect.sh unchecked: that
+// copy is replaced by every new build.
 //
 // The archive holds host/ai-host.js and exactly the files of lib/ it loads, nothing else. It is
 // written here, byte for byte the same on every build of the same files (fixed times, owner
@@ -75,23 +85,48 @@ function tarOf(files) {
 
 // options: { tests } keeps the test switches in connect.sh, for the tests that run it.
 function build(out = path.join(ROOT, 'store', 'build', 'pages'), { tests = false } = {}) {
-  fs.mkdirSync(out, { recursive: true });
+  const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
   const files = helperFiles();
-  const archive = path.join(out, 'easel-helper.tar.gz');
-  fs.writeFileSync(archive, tarOf(files));
-  const sha = crypto.createHash('sha256').update(fs.readFileSync(archive)).digest('hex');
+  const packed = tarOf(files);
+  const sha = sha256(packed);
   let script = fs.readFileSync(path.join(__dirname, 'connect.sh'), 'utf8');
   if (script.split('@HELPER_SHA@').length !== 2) throw new Error('connect.sh should name the checksum once, as @HELPER_SHA@');
   if (!script.includes('\n# <tests>')) throw new Error('connect.sh should keep its test switches between "# <tests>" and "# </tests>"');
   if (!tests) script = published('connect.sh', script);
+  script = script.replace('@HELPER_SHA@', sha);
+
+  // The copy that stays as it is: in a folder of its own, fetching the archive from there. The
+  // folder is named after the script as it is written at the top, which has the archive's
+  // checksum in it: a change to the script or to the helper gives another folder.
+  const base = script.match(/^BASE="(https:\/\/[^"\s]+)"$/gm) || [];
+  if (base.length !== 1) throw new Error('connect.sh should say once where it downloads from, as BASE="https://..."');
+  const name = sha256(script).slice(0, 12);
+  const folder = path.join(out, 'h', name);
+  const kept = script.replace(base[0], `${base[0].slice(0, -1)}/h/${name}"`);
+  const pinned = { name, folder, connect: path.join(folder, 'connect.sh'), archive: path.join(folder, 'easel-helper.tar.gz'),
+    url: `${base[0].slice(6, -1)}/h/${name}/connect.sh`, sha256: sha256(kept) };
+  // A folder under h/ is what some Easel's setup command checks against. One that is there with
+  // other bytes is never written over: looked at before anything is written anywhere.
+  for (const [file, bytes] of [[pinned.connect, Buffer.from(kept)], [pinned.archive, packed]]) {
+    if (fs.existsSync(file) && !fs.readFileSync(file).equals(bytes)) {
+      throw new Error(`${file} is already there and is not what this build would write. Nothing under h/ is ever changed: the Easel that names this folder would refuse the script. Nothing was written. Build into an empty folder to see what differs.`);
+    }
+  }
+
+  fs.mkdirSync(folder, { recursive: true });
+  const archive = path.join(out, 'easel-helper.tar.gz');
+  fs.writeFileSync(archive, packed);
   const connect = path.join(out, 'connect.sh');
-  fs.writeFileSync(connect, script.replace('@HELPER_SHA@', sha), { mode: 0o755 });
-  return { out, archive, connect, sha, files };
+  fs.writeFileSync(connect, script, { mode: 0o755 });
+  fs.writeFileSync(pinned.archive, packed);
+  fs.writeFileSync(pinned.connect, kept, { mode: 0o755 });
+  return { out, archive, connect, sha, files, pinned };
 }
 
 if (require.main === module) {
   const made = build(process.argv[2] ? path.resolve(process.argv[2]) : undefined);
   console.log(`Helper:  ${made.archive}\n         ${made.files.join(', ')}\nScript:  ${made.connect}\nChecksum ${made.sha}`);
+  console.log(`\nFor Easel's setup command (never changed once published):\n         ${made.pinned.connect}\n         ${made.pinned.archive}\nIn extension-only/lib/helper-setup.js:\n         HELPER_BUILD = '${made.pinned.name}'\n         HELPER_SCRIPT_SHA256 = '${made.pinned.sha256}'`);
 }
 
 module.exports = { build, helperFiles, published };

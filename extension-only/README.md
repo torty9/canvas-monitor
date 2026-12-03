@@ -2,7 +2,7 @@
 
 Easel is this folder: one Chrome extension, with no server. Loaded from here it is called
 "Easel (extension-only)", which tells it apart from the Easel installed from the Chrome Web
-Store; the package for the store is built from this folder under the listing's name.
+Store ([the listing](https://chromewebstore.google.com/detail/easel-coursework-dashboar/ifibpaanljflbcnfpdohkpmcmoaofpek)); the package for the store is built from this folder under the listing's name.
 
 - It has no `key` in its manifest, so Chrome gives a copy loaded from here an id of its
   own. It cannot stand in for the Easel from the store and cannot write to its data.
@@ -60,8 +60,9 @@ account, the organization's); an account that may not gets a plain message sayin
 **Claude** runs on Claude Code on this computer, through the same helper the plan describes:
 
 1. Open Settings and go to AI.
-2. Press "Set up Claude". It copies the setup command and shows the two steps. AI is not
-   on yet: the page says "Waiting for Terminal…".
+2. Press "Set up Claude". It copies the setup command, Chrome asks once whether Easel may
+   talk to a program on this computer, and the page shows the two steps. AI is not on yet:
+   the page says "Waiting for Terminal…".
 3. Open Terminal, paste, press Return. The setup command installs Easel's helper into
    `~/.easel/helper`, a private copy of Node if the computer has none, and Claude Code if
    it is missing; then it opens Claude's own sign-in page if Claude Code is signed out.
@@ -69,16 +70,20 @@ account, the organization's); an account that may not gets a plain message sayin
 
 The page watches by itself, and AI turns on when all of it is there: the helper, Claude
 Code and its sign-in. After ten minutes it stops asking and says "Still waiting for
-Terminal." with a "Check again" button. "Not now" calls the setup off. There is no
-question from Chrome and no restart: Easel has the permission to talk to its helper from
-the start (it does nothing until the helper is there). If Claude Code is signed out later,
-the page has a "Sign in with Claude" button that opens the same sign-in.
+Terminal." with a "Check again" button. "Not now" calls the setup off. Chrome's question
+is the optional `nativeMessaging` permission: Easel does not have it until the student
+says yes here, and gives it back when they switch to ChatGPT or erase everything. If
+Chrome hands the permission only to a background script started after the yes, the page
+says that Easel has to start again once and offers "Restart Easel". If Claude Code is
+signed out later, the page has a "Sign in with Claude" button that opens the same sign-in.
 
-The setup command runs `helper/connect.sh`, and what it downloads is built by
-`node helper/build.js` into `store/build/pages/`; both files there go on the project's web
-pages (the `gh-pages` branch) next to the privacy policy. **Until they are published
-there, the setup command finds nothing to download**, and a change to `helper/connect.sh`
-reaches students only when it is built and published again. In Terminal it says
+The setup command downloads `helper/connect.sh`, checks it against the checksum Easel
+carries (`lib/helper-setup.js`), and runs it. What it downloads is built by
+`node helper/build.js` into `store/build/pages/`; everything there goes on the project's web
+pages (the `gh-pages` branch) next to the privacy policy. **Until the build is published
+there, the setup command finds nothing to download**, and a change to the helper or to
+`helper/connect.sh` reaches students only when it is built and published again and Easel
+carries the new checksum (`store/listing.md`, "When the helper changes"). In Terminal it says
 "Connected to Chrome." for each browser it set up; add `--verbose` before the id to see
 where each browser's note was written. It ends with "Done. Go back to Easel." only when
 Claude Code is signed in, and with "Almost done." otherwise.
@@ -87,15 +92,18 @@ The setup command is for Mac and Linux. On a Chromebook or on Windows the page s
 one sentence and offers ChatGPT, which works there. **Claude on Windows**, for whoever has
 this repository: with Node and Claude Code installed, run
 `node scripts/install-ai-helper.js --id <id>` in the Easel folder (the id is on the
-extension's card on `chrome://extensions`), then open Settings again.
+extension's card on `chrome://extensions`). The page has no button for Chrome's question
+on Windows, so ask it by hand once: on Settings, open the developer tools' console, run
+`chrome.permissions.request({ permissions: ['nativeMessaging'] })`, choose Allow, and
+reload the page.
 
 From then on the dashboard asks Claude Code, on your own Claude plan, for summaries, the
 grading scheme and Ask Easel's answers. The AI switch stops that at once. "Test it" is one small
 real run.
 
-On a computer where the helper and Claude Code are already there and signed in, there is
-nothing to set up: AI in Settings shows one switch, on or off. It is off until the student
-moves it; finding the helper does not turn AI on.
+On a computer where the helper and Claude Code are already there and signed in, and Chrome
+has been told yes before, there is nothing to set up: AI in Settings shows one switch, on
+or off. It is off until the student moves it; finding the helper does not turn AI on.
 
 Not yet: a page that lists a class's modules (they are read and searched, not shown as a
 list), and the log of what AI has used.

@@ -11,6 +11,7 @@
 //   ai-provider           which of the two Easel's AI runs on: Claude or ChatGPT
 //   ai-setup              "Set up Claude" was pressed (or "Not now"): AI comes on when the setup is finished
 //   ai-sign-in            have Claude Code open its own sign-in page in the browser, or stop waiting for it
+//   ai-restart            start Easel again, when Chrome needs that before the helper can be reached
 //   chatgpt-begin, chatgpt-finish, chatgpt-cancel, chatgpt-sign-out, chatgpt-welcomed
 //                         the sign-in with ChatGPT, from the button to the token set, and back out
 //   ai-set                turn AI on or off for Easel
@@ -18,13 +19,14 @@
 //                         a class's grading scheme, announcement summaries, an assignment's summary
 //   erase                 "Erase everything" in Settings: stops what is being read, forgets what is
 //                         held here, signs out of ChatGPT, removes all Easel keeps and gives back
-//                         the sites Chrome allowed along the way
+//                         what Chrome allowed along the way (sites, and talking to the helper)
 //   (a port named "chat") one question for Ask Easel, answered as a stream of events
 //
 // Canvas is read when the dashboard is opened and when Refresh is pressed, and what a class
 // holds beyond its assignments goes on being read while the dashboard stays open and asks for
 // it. At no other time: there is no timer here. The one thing done unasked is opening the dashboard once,
-// right after Easel is added to Chrome. Loaded by background.js after the files it uses.
+// right after Easel is added to Chrome (and Settings again, after a restart the student asked for).
+// Loaded by background.js after the files it uses.
 (function (root) {
 const DASHBOARD_PAGE = 'pages/dashboard.html';
 const AI_HELPER = 'com.easel.ai'; // registered by the setup command in Settings (helper/connect.sh), or scripts/install-ai-helper.js
@@ -95,7 +97,10 @@ function sync() {
       return { ok: false, error: state.status.error, signedOut: state.status.signedOut };
     }
     return { ok: true, error: null };
-  })().finally(() => {
+  })().then((out) => (
+    // Erased while Canvas was being read: nothing of it was kept, and the caller is told why.
+    era === storage.era ? out : { ok: false, error: 'Everything Easel kept was just erased, so what was being read from Canvas was not kept.' }
+  )).finally(() => {
     if (syncing === run) syncing = null;
   });
   syncing = run;
@@ -183,22 +188,48 @@ async function assignmentMaterials(courseId, assignmentId) {
 // It runs on the student's own Claude account, and the helper decides what the CLI may do,
 // not this script. The extension itself sends nothing to anyone and keeps no key.
 
-// Easel may talk to its helper from the start (the "nativeMessaging" permission), so that
-// connecting Claude is one step for the student and not three. Having the permission starts
-// nothing: there is no helper until the student sets it up, and nothing is asked of Claude
-// Code until they have turned AI on.
+// Easel may talk to its helper only once the student has said so to Chrome (the optional
+// "nativeMessaging" permission): the AI page asks for it when they press "Set up Claude",
+// because Chrome shows that question only to a page, and only in answer to a click. Until
+// then Chrome does not give this script the two calls that reach a helper at all, and it may
+// not give them to a script that was already running when the student said yes. So they are
+// looked up each time, never kept in a name, and what is missing is said as what it is.
 //   installed  the helper is registered with Chrome      claude  and it finds Claude Code
 //   signedIn   Claude Code says it is signed in to a Claude account (absent when the helper or
 //              the CLI is too old to say)                plan    the name of that account's plan
+//   old        the helper is from before version 3: it keeps its copy of the class data less
+//              privately, and cannot delete it when asked
+//   allowed: false   Chrome does not let Easel talk to the helper (not yet, or no longer)
+//   restart: true    Chrome does, but not this script: Easel has to start again first
+//   restarted: true  and it has started again since, which was not enough: Chrome itself has to
 // Asking costs nothing.
+const AI_HELPER_VERSION = 3;
 const signInOf = (answer) => {
   if (!answer || !answer.claude || typeof answer.signedIn !== 'boolean') return {};
   return { signedIn: answer.signedIn, ...(answer.signedIn && typeof answer.plan === 'string' && answer.plan ? { plan: answer.plan.slice(0, 30) } : {}) };
 };
+async function helperAllowed() {
+  try {
+    return await chrome.permissions.contains({ permissions: ['nativeMessaging'] });
+  } catch {
+    return false;
+  }
+}
+const helperInReach = () => typeof chrome.runtime.sendNativeMessage === 'function' && typeof chrome.runtime.connectNative === 'function';
 async function helperStatus() {
+  await resuming; // whether Easel was started again for this is known from here on
+  const allowed = await helperAllowed();
+  if (allowed && !helperInReach()) return { installed: false, claude: false, restart: true, ...(restarted ? { restarted: true } : {}) };
+  // In every other case a restart is no longer the question, and its note has done its work.
+  if (restarted) {
+    restarted = false;
+    chrome.storage.local.remove(RESUME).catch(() => {});
+  }
+  if (!allowed) return { installed: false, claude: false, allowed: false };
   try {
     const answer = await chrome.runtime.sendNativeMessage(AI_HELPER, { id: 'status', cmd: 'status' });
-    return { installed: Boolean(answer && answer.ok), claude: Boolean(answer && answer.claude), ...signInOf(answer) };
+    const installed = Boolean(answer && answer.ok);
+    return { installed, claude: Boolean(answer && answer.claude), ...signInOf(answer), ...(installed && !(answer.helper >= AI_HELPER_VERSION) ? { old: true } : {}) };
   } catch {
     return { installed: false, claude: false };
   }
@@ -274,8 +305,9 @@ async function aiStatus(extra = {}) {
     settingUp = false;
   }
   // AI left on from before, with the helper no longer (or not yet) on this computer, is the
-  // same thing to the student: the setup command has to be run.
-  const waiting = provider === 'claude' && !lastHelper.status.installed && (settingUp || on);
+  // same thing to the student: the setup command has to be run. Not so while Chrome keeps
+  // Easel from asking the helper: then nothing is known about what is on this computer.
+  const waiting = provider === 'claude' && !lastHelper.status.installed && (settingUp || on) && lastHelper.status.allowed !== false && !lastHelper.status.restart;
   const gpt = await chatgpt.status();
   return { provider, claudeCode: lastHelper.status, chatgpt: gpt, on, connected: provider === 'chatgpt' ? gpt.planUse : claudeReady(),
     models: provider === 'chatgpt' && gpt.models ? gpt.models : AI_HELPER_MODELS,
@@ -298,8 +330,14 @@ async function aiProvider(asked) {
   const before = await aiChoice();
   if (before.provider === provider) return aiStatus();
   await aiKeep({ on: false, provider });
-  // Away from Claude: the helper forgets its copy of the class data, as when AI is turned off. Not waited for.
-  if (provider === 'chatgpt' && (before.on || before.claudeUsed)) helperForget();
+  // Away from Claude: the helper forgets its copy of the class data, as when AI is turned off,
+  // and then Chrome is given back the permission to talk to it. Not waited for.
+  if (provider === 'chatgpt') {
+    // An answer Claude is still writing is stopped first: its run would write the copy again after the helper forgot.
+    for (const stopChat of [...chats]) stopChat('You switched to ChatGPT, so this answer from Claude was stopped.');
+    stopSignIn();
+    leaveHelper(before.on || before.claudeUsed);
+  }
   lastHelper.at = 0;
   const status = await aiStatus();
   if (!before.on || !status.connected) return status;
@@ -433,7 +471,14 @@ async function chatBlocked() {
     return 'ChatGPT is not connected. Open Settings and connect ChatGPT.';
   }
   if (!on) return 'Ask Easel is off. Open Settings to turn on AI.';
-  if (Date.now() - lastHelper.at > 60000) lastHelper = { at: Date.now(), status: await helperStatus() };
+  // Looked at each time: it costs nothing, and without it the helper cannot even be asked.
+  if (!(await helperAllowed())) return 'Chrome is not letting Easel reach Claude Code on this computer. Open Settings and press Allow under AI.';
+  if (!helperInReach()) {
+    await resuming;
+    return restarted ? 'Chrome has to be quit and opened again before Easel can reach Claude Code. AI in Settings says the same.'
+      : 'Easel has to start again before it can reach Claude Code. Open Settings and press Restart Easel under AI.';
+  }
+  if (Date.now() - lastHelper.at > 60000 || lastHelper.status.allowed === false || lastHelper.status.restart) lastHelper = { at: Date.now(), status: await helperStatus() };
   const helper = lastHelper.status;
   if (!helper.installed) return 'Easel’s helper for Claude Code is not set up on this computer. Open Settings and run the setup command again.';
   if (!helper.claude) return 'Claude Code was not found on this computer. Open Settings to set it up again.';
@@ -487,9 +532,10 @@ chrome.runtime.onConnect.addListener((port) => {
     if (!over) port.postMessage({ type: 'error', message });
     finish();
   };
-  const erased = () => {
+  // Stopped from here: by an erase, or because the student left the AI that was answering.
+  const erased = (why = 'Everything Easel kept was just erased, so this answer was stopped.') => {
     stop.abort();
-    fail('Everything Easel kept was just erased, so this answer was stopped.');
+    fail(why);
   };
   chats.add(erased);
   // The page went away or pressed Stop: Chrome closes the helper's pipe, and the helper stops the CLI.
@@ -536,15 +582,40 @@ chrome.runtime.onConnect.addListener((port) => {
 
 // ----- "Erase everything" -----
 
-// The helper keeps a copy of the class data for Claude Code. Asked to forget it, an older helper
-// does not know how, and one that is not there cannot: either way the student is not kept waiting.
+// The helper keeps a copy of the class data for Claude Code. Asked to forget it, the helper says
+// that it did ('forgotten') or that it would not ('refused': its own check of what it is about
+// to delete). An older helper does not know the question ('old'), and one that is not there, or
+// that Chrome does not let Easel talk to, cannot be asked ('not-reached'). The student is not
+// kept waiting for any of them.
 async function helperForget(ms = 8000) {
   try {
     const answer = await Promise.race([chrome.runtime.sendNativeMessage(AI_HELPER, { id: 'forget', cmd: 'forget' }), new Promise((resolve) => setTimeout(resolve, ms, null))]);
-    return answer && answer.ok === true && answer.forgotten === true ? 'forgotten' : 'not-reached';
+    if (answer && answer.ok === true && answer.forgotten === true) return 'forgotten';
+    if (answer && answer.refused === true) return 'refused';
+    return answer && answer.ok === false ? 'old' : 'not-reached';
   } catch {
     return 'not-reached';
   }
+}
+
+// Talking to the helper, given back to Chrome when Claude is no longer what the student uses.
+async function giveBackHelper() {
+  try {
+    await chrome.permissions.remove({ permissions: ['nativeMessaging'] });
+  } catch {
+    /* not given, or Chrome would not: nothing more to do */
+  }
+}
+// The student chose ChatGPT. The helper is told to forget first (if it may hold a copy), then
+// the permission goes back, unless they have chosen Claude again meanwhile.
+async function leaveHelper(mayHoldCopy) {
+  const since = era;
+  const forgot = mayHoldCopy ? await helperForget() : null;
+  const choice = await aiChoice();
+  if (choice.provider === 'claude') return;
+  // The copy is gone, so "Erase everything" has nothing left to warn about.
+  if (forgot === 'forgotten' && choice.claudeUsed && era === since) await easelStorage().kept.set('ai', { on: choice.on, provider: choice.provider });
+  await giveBackHelper();
 }
 
 // Every site Chrome allowed along the way that the manifest does not give from the start:
@@ -561,8 +632,9 @@ async function optionalOrigins() {
 
 // Done here, not by the page: this script may still be reading Canvas, and it holds what the
 // AI wrote in memory. Either would bring back what was erased.
-// Resolves { ok, chatgpt: null | { revoked }, claude, helper: 'forgotten' | 'not-reached' }. claude: the
-// helper is on this computer, or Claude was used in this browser, so a copy may be kept there.
+// Resolves { ok, chatgpt: null | { revoked }, claude, helper: 'forgotten' | 'refused' | 'old' | 'not-reached' }
+// (see helperForget). claude: the helper is on this computer, or Claude was used in this browser,
+// so a copy may be kept there.
 async function eraseEverything() {
   // Nothing still running writes from here on. What is being written right now is waited for.
   era++;
@@ -590,10 +662,16 @@ async function eraseEverything() {
   if (used) await storage.kept.set('ai', { on: false, claudeUsed: true });
 
   // None of these can make the erase fail.
+  stopSignIn();
   const helper = await helperForget();
-  const claude = Boolean(used || helper === 'forgotten'
+  const claude = Boolean(used || helper !== 'not-reached'
     || (await Promise.race([helperStatus(), new Promise((resolve) => setTimeout(resolve, 3000, {}))])).installed);
   await giveBack(await optionalOrigins());
+  // The helper has been told: Easel no longer needs to reach it.
+  await giveBackHelper();
+  lastHelper.at = 0;
+  restarted = false;
+  await chrome.storage.local.remove(RESUME).catch(() => {});
   if (used) await storage.kept.remove('ai');
   return { ok: true, chatgpt: gpt, claude, helper };
 }
@@ -601,6 +679,39 @@ function eraseAll() {
   if (!erasing) erasing = eraseEverything().finally(() => { erasing = null; });
   return erasing;
 }
+
+// ----- starting again, for the helper -----
+
+// Chrome may give the calls that reach the helper only to a background script started after
+// the student allowed them. When this one was running already, Easel has to start again: the
+// student presses "Restart Easel" under AI, Chrome closes Easel's pages, and the note left
+// here brings Settings back the next time this script starts, if that is within a few minutes:
+// later, a page opening by itself would only surprise. The note also says that Easel has been
+// started again once, so that it is not offered a second time when it did not help (see
+// helperStatus, which removes the note when it is no longer needed). It is not part of what
+// Easel keeps for the student.
+const RESUME = 'easel-resume';
+const RESUME_FOR = 5 * 60 * 1000;
+let restarted = false; // Easel was started again for the helper, by the note's word
+async function restartForHelper() {
+  // Only for that, and only once: asked at any other time, nothing is restarted.
+  await resuming;
+  if (restarted || !(await helperAllowed()) || helperInReach()) return aiStatus();
+  await chrome.storage.local.set({ [RESUME]: { at: Date.now() } });
+  chrome.runtime.reload();
+  return { ok: true };
+}
+let resumedAt = 0;
+const resuming = (async () => {
+  const note = (await chrome.storage.local.get(RESUME))[RESUME];
+  if (!note || typeof note.at !== 'number') return;
+  restarted = true;
+  // Settings is brought back once, and only soon after the restart.
+  if (note.back || !(Date.now() - note.at < RESUME_FOR)) return;
+  await chrome.storage.local.set({ [RESUME]: { at: note.at, back: true } });
+  resumedAt = Date.now();
+  await chrome.tabs.create({ url: chrome.runtime.getURL('pages/settings.html#ai') });
+})().catch(() => {});
 
 // ----- who may ask -----
 
@@ -623,6 +734,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   else if (msg.type === 'ai-provider') answer = aiProvider(msg.provider);
   else if (msg.type === 'ai-sign-in') answer = aiSignIn(msg.stop === true);
   else if (msg.type === 'ai-setup') answer = aiSetup(msg.start === true);
+  else if (msg.type === 'ai-restart') answer = restartForHelper();
   else if (msg.type === 'ai-set') {
     answer = aiChoice().then(async (choice) => {
       await aiKeep({ on: msg.on === true, provider: choice.provider });
@@ -648,6 +760,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 // ----- the toolbar button, and the first time -----
 
 async function openDashboard() {
+  // The click that woke this script after "Restart Easel" has its page already: Settings came back.
+  await resuming;
+  if (Date.now() - resumedAt < 2000) return;
   const url = chrome.runtime.getURL(DASHBOARD_PAGE);
   // Reuse the dashboard if it is already open. A page of this extension can be found without the "tabs" permission.
   const open = await chrome.tabs.query({ url: url + '*' }).catch(() => []);

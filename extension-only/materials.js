@@ -196,7 +196,7 @@ async function fetchCourseFile(base, courseId, fileId, options = {}) {
       out.data = btoa(bin);
     }
   } catch (err) {
-    out.error = String((err && err.message) || 'Could not download the file.').slice(0, 200);
+    out.error = String((err && err.message) || 'Couldn’t download the file.').slice(0, 200);
     if (!(err && err.answer)) out.unreachable = true;
   }
   return out;

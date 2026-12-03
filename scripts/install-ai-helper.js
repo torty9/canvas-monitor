@@ -80,6 +80,10 @@ if (require.main === module) {
   console.log(`Installed ${reg.manifestPath}`);
   console.log(`Helper:   ${reg.wrapperPath}`);
   console.log(`Allowed:  ${reg.manifest.allowed_origins.join(', ')}`);
+  // The other half is Chrome's: Easel may talk to a helper only once the student has said yes to Chrome.
+  console.log(process.platform === 'win32'
+    ? 'Next:     on Easel\'s Settings page, open the developer tools\' console and run chrome.permissions.request({ permissions: [\'nativeMessaging\'] }), then reload the page.'
+    : 'Next:     under AI in Easel\'s Settings, press "Set up Claude" and choose Allow when Chrome asks.');
 }
 
 module.exports = { NAME, registration, validId, plainPath };

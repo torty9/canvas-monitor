@@ -41,6 +41,15 @@ function todoDayEnd(ms) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() - 1;
 }
 
+// An all-day event's day as Canvas names it ("2026-12-10") -> the start of that day here (ISO), or null.
+// Its start time is midnight where the school is, which west of the school is still the day before.
+function todoDayStart(day) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof day === 'string' ? day : '');
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.getDate() === Number(m[3]) && d.getMonth() === Number(m[2]) - 1 ? d.toISOString() : null;
+}
+
 // data: what buildItems() returns. options: { now (ms), manualDone (ids marked done by hand) }.
 // Returns { overdue, upcoming, days: [{ day, items }], nodate, marked, hidden: [{ item, reason }], counts }.
 // `days` is `upcoming` by day; `day` is local midnight in ms. Every list is sorted the way the dashboard shows it.
@@ -51,7 +60,7 @@ function todoView(data, options = {}) {
   const hidden = [];
   const events = (data.events || []).map((e) => ({
     id: 'e-' + e.id, courseId: e.courseId, name: e.title, url: e.url, kind: 'event', key: e.key,
-    status: 'todo', points: 0, due: e.start, allDay: e.allDay,
+    status: 'todo', points: 0, due: (e.allDay && todoDayStart(e.allDayDate)) || e.start, allDay: e.allDay,
   }));
   for (const i of [...(data.items || []), ...events]) {
     const b = todoBucket(i, now, marked);
@@ -91,5 +100,5 @@ function todoView(data, options = {}) {
   return { overdue: lists.overdue, upcoming: lists.upcoming, days, nodate: lists.nodate, marked: lists.marked, hidden, counts };
 }
 
-if (typeof module !== 'undefined') module.exports = { todoBucket, todoView, todoDayEnd };
-else Object.assign(globalThis, { todoBucket, todoView, todoDayEnd });
+if (typeof module !== 'undefined') module.exports = { todoBucket, todoView, todoDayEnd, todoDayStart };
+else Object.assign(globalThis, { todoBucket, todoView, todoDayEnd, todoDayStart });

@@ -7,7 +7,14 @@ anything in Canvas, and keeps what it reads in your browser, on your computer.
 
 ![Easel's To Do tab: what is due, by day](store/screenshots/1-to-do.png)
 
-## Set up from this folder
+## Get Easel
+
+[Add Easel to Chrome](https://chromewebstore.google.com/detail/easel-coursework-dashboar/ifibpaanljflbcnfpdohkpmcmoaofpek) from the Chrome Web Store. Easel's dashboard opens by itself:
+paste the link to your school's Canvas there, and stay signed in to Canvas in the same Chrome.
+
+## Set up from this folder (for development)
+
+This is for running Easel from this folder, for example to work on it. A student does not need it.
 
 You need Google Chrome on a computer and a Canvas login in it. Nothing is installed besides
 the extension.
