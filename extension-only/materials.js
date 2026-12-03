@@ -1,6 +1,7 @@
 // Course materials reader: a class's modules, the pages and files in them, and every
 // announcement of the term. GET-only, with the existing Canvas login. Loaded after
 // assignment.js (it uses assignmentText and assignmentLinks), and by the Node tests.
+// What it brings is kept by lib/materials-store.js.
 const MATERIALS = { modules: 200, items: 2000, pages: 40, files: 200, announcements: 200, fileBytes: 25 * 1024 * 1024 };
 
 // Canvas file ids linked from a piece of course HTML.
@@ -123,8 +124,10 @@ async function collectMaterials(base, want) {
   return { courseId: cid, collectedAt: new Date().toISOString(), modules, pages, announcements, files, warnings };
 }
 
-// One course file's bytes, base64. Only from Canvas itself or its file servers.
-async function fetchCourseFile(base, courseId, fileId) {
+// One course file's bytes, base64 in `data`, as the current Easel posts them to its server; with
+// options.bytes they come back as they are, in `bytes`, for a reader in the same place.
+// Only from Canvas itself or its file servers.
+async function fetchCourseFile(base, courseId, fileId, options = {}) {
   const cid = Number(courseId);
   const id = String(fileId);
   const out = { courseId: cid, id };
@@ -144,9 +147,12 @@ async function fetchCourseFile(base, courseId, fileId) {
     if (!res.ok || (/text\/html/i.test(res.headers.get('content-type') || '') && !/\.html?$/i.test(out.name))) throw new Error('Canvas answered with an error page instead of the file.');
     const bytes = new Uint8Array(await res.arrayBuffer());
     if (bytes.length > MATERIALS.fileBytes) throw new Error('The file is larger than 25 MB.');
-    let bin = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-    out.data = btoa(bin);
+    if (options.bytes) out.bytes = bytes;
+    else {
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      out.data = btoa(bin);
+    }
   } catch (err) {
     out.error = String((err && err.message) || 'Could not download the file.').slice(0, 200);
   }

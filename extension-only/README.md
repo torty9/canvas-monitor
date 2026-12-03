@@ -35,6 +35,17 @@ To Do, Classes and Updates tabs, marking done by hand, hand-added items, the syl
 (PDF, `.docx`, web pages and text, re-checked daily), the assignment sheet with its
 prompt, collected materials and ZIP package.
 
+Each class's modules are read too: what is listed in them, the pages in them, every
+announcement of the term, and the text of the documents they link to (PDF, `.docx`,
+`.pptx`, web pages and text; not recordings, not files over 25 MB, at most 200 files a
+class). `materials.js` reads them from Canvas, `lib/materials-store.js` keeps the outline
+and each file's text in IndexedDB (the files themselves are let go), and they are
+re-checked every half day. This is far more to read than a sync, so the dashboard asks
+for it a stretch at a time (`read-materials`, 40 seconds each) after the syllabi, for as
+long as it is open: nothing is read once it is closed. What was read is searched for
+"Found elsewhere in Canvas" on the assignment sheet, with no AI, and is part of what Ask
+Easel answers from.
+
 AI (summaries, the calculated grade, Ask Easel) is **off until you turn it on**, and runs
 on the student's own account with either of two services, chosen under AI in Settings
 (`pages/settings.html#ai`): ChatGPT or Claude.
@@ -91,8 +102,8 @@ On a computer where the helper and Claude Code are already there and signed in, 
 nothing to set up: AI in Settings shows one switch, on or off. It is off until the student
 moves it; finding the helper does not turn AI on.
 
-Not yet: reading a class's modules and files for Ask Easel (it answers from assignments,
-grades, announcements and syllabi), and the log of what AI has used.
+Not yet: a page that lists a class's modules (they are read and searched, not shown as a
+list), and the log of what AI has used.
 
 Old Word files (`.doc`) and `.rtf` syllabi are not read; the class card says so.
 

@@ -25,12 +25,14 @@ import './lib/state.js';
 import './lib/file-text.js';
 import './lib/syllabus-store.js';
 import './lib/material-rules.js';
+import './lib/materials-store.js';
 import './lib/connections.js';
 import './lib/chat-context.js';
 import './lib/api.js';
 import './lib/chatgpt.js';
 import './lib/chatgpt-chat.js';
 import './assignment.js';
+import './materials.js';
 import { pdfText } from './lib/pdf-text.mjs';
 import './worker.js';
 

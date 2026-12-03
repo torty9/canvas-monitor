@@ -30,6 +30,8 @@ async function pdfReader() {
 }
 
 const fileKind = (name) => ((/\.([a-z0-9]+)$/i.exec(String(name || '')) || [])[1] || '').toLowerCase();
+// Why a file of this name is not even worth downloading, or null: nothing here reads its kind.
+const fileGivenUp = (name) => GIVEN_UP[fileKind(name)] || null;
 const decode = (bytes) => new TextDecoder().decode(bytes);
 
 // name: the file's name in Canvas. bytes: the file, as a Uint8Array.
@@ -53,7 +55,7 @@ async function fileText(name, bytes) {
   return text ? { text, error: null } : { text: null, error: 'No readable text in the file (it may be a scan).' };
 }
 
-const api = { fileText, fileKind };
+const api = { fileText, fileKind, fileGivenUp };
 if (typeof module !== 'undefined') module.exports = api;
 else Object.assign(root, api);
 })(globalThis);

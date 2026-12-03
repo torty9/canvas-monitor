@@ -4,6 +4,8 @@
 //
 //   sync                  read the classes now, and keep what was read
 //   read-syllabi          read the syllabi that are due (new classes, and a daily re-check)
+//   read-materials        read the modules, pages and files that are due, for a while; the answer
+//                         says how much is left, and the page asks again while it is open
 //   assignment-materials  gather one assignment's full instructions and linked files
 //   ai-status, ai-try     what AI is set up (Claude through the helper, or ChatGPT), and one trial run
 //   ai-provider           which of the two Easel's AI runs on: Claude or ChatGPT
@@ -16,8 +18,9 @@
 //                         a class's grading scheme, announcement summaries, an assignment's summary
 //   (a port named "chat") one question for Ask Easel, answered as a stream of events
 //
-// Canvas is read when the dashboard is opened and when Refresh is pressed, and at no other
-// time: there is no timer here. The one thing done unasked is opening the dashboard once,
+// Canvas is read when the dashboard is opened and when Refresh is pressed, and what a class
+// holds beyond its assignments goes on being read while the dashboard stays open and asks for
+// it. At no other time: there is no timer here. The one thing done unasked is opening the dashboard once,
 // right after Easel is added to Chrome. Loaded by background.js after the files it uses.
 (function (root) {
 const DASHBOARD_PAGE = 'pages/dashboard.html';
@@ -89,6 +92,29 @@ function readDueSyllabi() {
     reading = null;
   });
   return reading;
+}
+
+// ----- a class's modules, pages and files -----
+
+// Each call reads for this long and answers with what is left. The dashboard asks again while
+// it is open, so nothing is read once the student has closed it.
+const MATERIALS_RUN_MS = 40 * 1000;
+let readingMaterials = null;
+function readDueMaterials() {
+  if (readingMaterials) return readingMaterials;
+  readingMaterials = (async () => {
+    const storage = easelStorage();
+    const state = await new EaselState(storage).load();
+    // Only after a look at Canvas that worked, as with the syllabi.
+    if (!state.canvas || !state.data || state.status.error || !(await mayRead(state.canvas))) return { ok: false, outlines: 0, files: 0, pending: 0 };
+    const log = await new MaterialsLog(storage.cache).load();
+    const result = await readMaterials(state.canvas, state.data.courses, log, { collect: collectMaterials, file: fetchCourseFile,
+      linked: (courseId) => linkedFiles(state.raw, courseId), note: (events) => state.log(events), until: Date.now() + MATERIALS_RUN_MS });
+    return { ok: true, ...result };
+  })().catch((err) => ({ ok: false, outlines: 0, files: 0, pending: 0, error: words(err) })).finally(() => {
+    readingMaterials = null;
+  });
+  return readingMaterials;
 }
 
 // ----- one assignment's materials -----
@@ -409,6 +435,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   let answer;
   if (msg.type === 'sync') answer = sync();
   else if (msg.type === 'read-syllabi') answer = readDueSyllabi();
+  else if (msg.type === 'read-materials') answer = readDueMaterials();
   else if (msg.type === 'assignment-materials') {
     // The page names the assignment by its numbers; no address is ever taken from a page.
     if (![msg.courseId, msg.assignmentId].every((n) => Number.isSafeInteger(n) && n > 0)) return;

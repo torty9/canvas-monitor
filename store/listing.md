@@ -33,7 +33,10 @@ assistant's included, read or click on Web Store pages. Everything below is read
   with a higher number: `1.0.1` is the second (the welcome and tour, Mark done on each row,
   and a fix for a calculated grade lost on a fresh install), and `1.0.2` the third (ChatGPT
   next to Claude for the optional AI, what a score would do to a grade, the reworked pages,
-  and the final logo). Change it in `extension-only/manifest.json` before each new upload.
+  and the final logo). `1.0.3`, built on 2026-12-03 and not uploaded yet, is the fourth: each
+  class's modules are read (their pages and the text of their files, and every announcement
+  of the term), searched for "Found elsewhere in Canvas" and answered from by Ask Easel.
+  Change it in `extension-only/manifest.json` before each new upload.
 - **Contact.** The privacy policy names the repository's issue page. The dashboard also
   requires a support email on your account, which is shown publicly on the listing. Use
   one you are content to publish.
@@ -69,17 +72,17 @@ assistant's included, read or click on Web Store pages. Everything below is read
 | Permission | Justification |
 |---|---|
 | `storage` | Keeps what was read from the student's Canvas, and the student's own marks and added items, in the browser on their device. |
-| Host permission `https://*.instructure.com/*` | Reads the signed-in student's own courses, assignments, grades, announcements and syllabus from their school's Canvas, with GET requests only. A wildcard is needed because every school has its own subdomain. |
-| Host permission `https://*.inscloudgate.net/*` | Canvas serves file downloads (a syllabus PDF, an assignment's template) from this domain. |
+| Host permission `https://*.instructure.com/*` | Reads the signed-in student's own courses, assignments, grades, announcements, syllabus, and the modules, pages and files of those courses from their school's Canvas, with GET requests only. A wildcard is needed because every school has its own subdomain. |
+| Host permission `https://*.inscloudgate.net/*` | Canvas serves file downloads (a syllabus PDF, an assignment's template, lecture slides in a module) from this domain. |
 | Optional host permission `https://*/*` | Some schools run Canvas on their own domain, for example canvas.school.edu. The student types that address once and the extension asks for access to that one site. A student who chooses to run the optional AI features on their own ChatGPT plan presses "Continue with ChatGPT", and the extension asks for access to OpenAI's sign-in and API (auth.openai.com and api.openai.com), where it sends the course text to be summarized under the student's own account. It never requests access to all sites. |
 | Optional host permission `http://127.0.0.1/*` | Asked for together with the two OpenAI sites, and only when the student presses "Continue with ChatGPT". OpenAI's sign-in for open-source apps finishes by sending the browser to an address on the student's own computer, and accepts no other kind. The extension needs this permission to see that the sign-in tab has arrived there and read the answer from its address. It requests nothing from that address and nothing listens there. |
 | `nativeMessaging` | Lets a student who uses Claude Code have it write summaries and answer questions on their own computer, through a small helper program the student installs themselves with one setup command shown under AI in Settings. The extension only ever talks to that one helper (`com.easel.ai`), which accepts this extension alone. Without the helper the permission does nothing, and the extension works fully without it. It is a required permission, not an optional one, so that connecting takes the student one step: asked for later, Chrome needs a second prompt and a restart of the extension before it takes effect. |
 
-The dashboard has one box for all host permissions (1,000 characters). Paste this (963):
+The dashboard has one box for all host permissions (1,000 characters). Paste this (988):
 
 ```
-https://*.instructure.com/*: reads the signed-in student's own courses, assignments, grades, announcements and syllabus from their school's Canvas, with GET requests only. A wildcard is needed because every school has its own subdomain.
-https://*.inscloudgate.net/*: Canvas serves file downloads (a syllabus PDF, an assignment's template) from this domain.
+https://*.instructure.com/*: reads the signed-in student's own courses, assignments, grades, announcements, syllabus, modules, pages and files from their school's Canvas, with GET requests only. A wildcard is needed because every school has its own subdomain.
+https://*.inscloudgate.net/*: Canvas serves file downloads (a syllabus PDF, lecture slides in a module) from this domain.
 Optional https://*/*: some schools run Canvas on their own domain (e.g. canvas.school.edu); the student types it once and the extension asks for that one site. A student who turns on the optional AI with their own ChatGPT plan is asked for auth.openai.com and api.openai.com, to sign in and send course text to OpenAI under their own account. It never requests all sites.
 Optional http://127.0.0.1/*: asked for with the OpenAI sites only. OpenAI's sign-in ends by sending the tab to an address on the student's computer; the extension reads the answer from that tab's address. Nothing is requested from it.
 ```
@@ -89,8 +92,8 @@ Optional http://127.0.0.1/*: asked for with the OpenAI sites only. OpenAI's sign
 
 **Data usage: what the extension collects**
 
-Tick **Website content** (the student's course pages, assignments and grades are read
-and kept on their device). Tick **Personally identifiable information** and
+Tick **Website content** (the student's course pages, assignments and grades, and the
+text of the documents in their courses' modules, are read and kept on their device). Tick **Personally identifiable information** and
 **Authentication information** as well: a student who connects ChatGPT has their name
 and email address, and the sign-in token OpenAI issues, kept in the browser on their
 device (the email is shown under AI in Settings; the token is what keeps them signed
@@ -166,6 +169,12 @@ Last published on 2026-12-02, from the package for `1.0.2`: the policy that cove
 next to Claude. The setup command's script and the helper it downloads (built by
 `node helper/build.js`) were published to the same branch in the same commit.
 
+**Not published yet:** the policy changed on 2026-12-03 for `1.0.3`. It now names the
+modules, pages and files that are read, says that reading them goes on while the dashboard
+is open, and says that their text is part of what a question to the AI hands over. Publish
+it as described above before `1.0.3` is uploaded, so the listing's policy says what the
+package does. The helper did not change and needs no new build.
+
 ## What has and has not been checked
 
 Checked in Chromium 153 with the folder loaded as it is: the store-shaped manifest (its
@@ -194,3 +203,14 @@ email address), the helper and Claude Code, ChatGPT, the export's download, and 
 dashboard's own links to Settings, which are another change. The screenshots in
 `store/screenshots/` were retaken after these changes, on the evening of 2026-12-02.
 
+Changed on 2026-12-03, for `1.0.3`: each class's modules, pages and files are read. Looked
+at the same way (Chrome for Testing 153, headless, a copy of the folder, a fresh profile, a
+stand-in Canvas with two modules, a page, a text file, a PDF, a recording and an
+announcement from 40 days ago): after connecting, the modules of all four classes were read
+with GET requests only; the text file and the PDF were downloaded and their text kept, the
+recording was not downloaded; the assignment sheet showed the old announcement and the page
+under "Found elsewhere in Canvas"; the export for Ask Easel held the outline and both
+texts; a second Refresh read no module again; no error in the console. Not part of that
+look: a real Canvas, a class with hundreds of files (how long the first read takes there,
+and how much it downloads), `.docx` and `.pptx` files in a module (their readers are the
+ones the syllabus log uses), and a real answer from either AI about a file's contents.

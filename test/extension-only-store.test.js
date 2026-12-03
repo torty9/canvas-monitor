@@ -87,15 +87,33 @@ test('the listing: within the store\'s limits, and saying what the extension doe
   assert.match(name, /^Easel\b/);
   assert.match(description, /not affiliated with or endorsed by Instructure/);
   // What is promised is what is so: read-only, kept on the computer, AI off until turned on.
-  for (const claim of [/only reads/, /never sees your password/, /no account, no server, no analytics and no ads/, /off until you turn it on/]) assert.match(description, claim);
-  // It opens with what Easel does and with how to start, not with the slogan the summary already has.
-  assert.ok(description.startsWith('Every graded assignment from all your Canvas classes on one page, sorted by day, with how each grade is built.\n\nTo start, click the Easel icon in Chrome\'s toolbar and paste the link to your Canvas. That is the whole setup.\n\n'));
-  assert.match(description, /What a score would do to your grade/);
-  // The AI block: short, naming Ask Easel, and plain about what each choice needs.
-  const ai = description.split('\n\n').find((block) => block.startsWith('OPTIONAL: AI'));
-  assert.ok(ai.split('\n').slice(1).join(' ').split(/\s+/).length <= 60, ai);
-  for (const said of [/Ask Easel/, /ChatGPT needs nothing installed/, /Claude needs one Terminal step on a Mac or Linux/]) assert.match(ai, said);
-  assert.doesNotMatch(description, /API key|\.docx|\.rtf|helper program/);
+  for (const claim of [/only reads/, /never sees your password/, /never reads in the background/, /stays in your browser, on your computer/, /No Easel account, no ads, no tracking/, /off until you turn it on/]) assert.match(description, claim);
+  // It opens on the student's trouble and on what Easel does about it, not with the slogan the summary already has;
+  // that it is free and how to start come right after.
+  const [hook, what, free] = description.split('\n\n');
+  assert.match(hook, /^Your due dates are in Canvas\. Somewhere\./);
+  assert.match(what, /^Easel pulls it together: what's due, what's overdue.*Ask Easel, the AI chat/);
+  assert.equal(free, 'Free, and set up in one step.');
+  assert.match(description, /paste your school's Canvas address/);
+  // What it says Easel reads is what the code reads: modules as pages and documents, not as recordings,
+  // the announcements of the term on an assignment and three weeks of them under Updates.
+  assert.match(description, /the pages and files in your modules/);
+  assert.match(description, /pages and documents \(PDF, Word, PowerPoint\), not recordings/);
+  assert.match(description, /this term's announcements/);
+  assert.match(description, /Updates puts three weeks of announcements/);
+  assert.match(fs.readFileSync(path.join(EXT, 'lib', 'api.js'), 'utf8'), /materials: this\.materials,/);
+  assert.match(description, /Type in the score you expect on a graded assignment/);
+  // The AI: named as Ask Easel, off until turned on, and plain about where the text goes and what each choice needs.
+  const block = (heading) => description.split('\n\n').find((b) => b.startsWith(heading + '\n')) || '';
+  assert.match(block('ASK EASEL'), /Ask Easel answers from your assignments, rubrics, grades, syllabus and announcements, and from the pages and documents in your modules/);
+  const ai = block('IF YOU TURN ON AI');
+  for (const said of [/goes to OpenAI or Anthropic under your own account, and to no one else/, /your grades, your due dates and the text of your class pages and files/,
+    /ChatGPT: nothing to install/, /your name, email address and sign-in are kept in your browser/, /Claude: runs through Claude Code on your computer\. It needs a Mac or Linux and one Terminal setup command/,
+    /\.easel in your home folder\) that you delete yourself/]) assert.match(ai, said);
+  assert.match(description, /not affiliated with or endorsed by Instructure \(the maker of Canvas\), OpenAI or Anthropic\.$/);
+  // No hype, nothing technical, and the store's own word for spam: one keyword more than a few times.
+  assert.doesNotMatch(description, /API key|\.docx|\.rtf|helper program|optional AI|never miss|best |#1|guarantee/i);
+  assert.ok((description.match(/Canvas/g) || []).length <= 7);
   // Plain text, as the store wants it.
   assert.doesNotMatch(description + summary, /<[a-z][^>]*>|\*\*|\]\(/);
   // The guide names every permission the manifest asks for, with its justification.

@@ -976,7 +976,7 @@ function classNotes(c) {
   const lines = [];
   if (sy && sy.chars < 400) lines.push(h('div', { class: 'warn' }, 'Canvas has almost no syllabus text for this class. It may be handed out somewhere else.'));
   for (const p of (sy && sy.problems) || []) lines.push(h('div', { class: 'warn' }, `Couldn’t read ${p}`));
-  if (mat && mat.pending) lines.push(h('div', {}, `Still reading ${plural(mat.pending, 'file')} for Ask Easel.`));
+  if (mat && mat.pending) lines.push(h('div', {}, `Still reading ${plural(mat.pending, 'file')} from this class’s modules.`));
   return lines.length ? h('div', { class: 'syl' }, lines) : null;
 }
 
@@ -1618,8 +1618,29 @@ async function syncViaExtension() {
 
 // After a sync that worked, the syllabi that are due are read (new classes, and a daily re-check).
 // It can take a while with PDFs, so nobody waits for it: the page looks again when it is through.
+// Then what each class holds beyond its assignments: its modules, pages and files. That is far
+// more to read, so it is asked for a stretch at a time, for as long as this page is open and
+// something is still coming in.
+let readingMaterials = false;
 function readDueSyllabi() {
-  chrome.runtime.sendMessage({ type: 'read-syllabi' }).then(() => load(false), () => {});
+  chrome.runtime.sendMessage({ type: 'read-syllabi' }).then(() => load(false), () => {}).then(readDueMaterials);
+}
+async function readDueMaterials() {
+  if (readingMaterials) return;
+  readingMaterials = true;
+  try {
+    for (let round = 0; round < 200; round++) {
+      const answer = await chrome.runtime.sendMessage({ type: 'read-materials' });
+      if (!answer || !answer.ok) break;
+      if (answer.outlines || answer.files) await load(false);
+      // Nothing left, or nothing came in this time (Canvas would not open it): the next Refresh tries again.
+      if (!answer.pending || !(answer.outlines || answer.files)) break;
+    }
+  } catch {
+    // Easel was updated or the browser is closing: the next opening of this page goes on.
+  } finally {
+    readingMaterials = false;
+  }
 }
 
 async function load(force) {

@@ -247,7 +247,7 @@ test('the background script is a module made of the files it names, and they loa
     assert.doesNotMatch(read(file), file === 'lib/file-text.js' ? /\bimportScripts\b/ : /\bimportScripts\b|\bimport\(/, `${file} loads nothing by itself`);
   }
   const ext = await background({});
-  for (const name of ['collectSnapshot', 'collectSyllabus', 'collectAssignment', 'EaselState', 'SyllabusLog', 'readSyllabi', 'EaselApi', 'fileText', 'buildItems', 'acceptSnapshot']) assert.ok(ext.names.includes(name), name);
+  for (const name of ['collectSnapshot', 'collectSyllabus', 'collectAssignment', 'collectMaterials', 'fetchCourseFile', 'EaselState', 'SyllabusLog', 'readSyllabi', 'MaterialsLog', 'readMaterials', 'EaselApi', 'fileText', 'buildItems', 'acceptSnapshot']) assert.ok(ext.names.includes(name), name);
   // Listening from the first moment, for its own pages and the toolbar button; and there is no timer.
   assert.equal(ext.onClicked.length, 1);
   // The one thing it does unasked is open the dashboard once, on install (tested with the toolbar button below).
@@ -336,6 +336,68 @@ test('an assignment\'s materials are gathered by the background script and found
   for (const bad of [{ courseId: '10', assignmentId: 100 }, { courseId: 10 }, { courseId: 10, assignmentId: -1 }, { courseId: 10, assignmentId: 100.5 }]) {
     assert.equal(await ext.send({ type: 'assignment-materials', ...bad }), undefined);
   }
+});
+
+test('a class\'s modules, pages and files: read when the dashboard asks, kept in the browser, and found by the page and Ask Easel', async () => {
+  const routes = {
+    ...canvasRoutes(),
+    '/api/v1/courses/10/modules?include[]=items&include[]=content_details&per_page=50': [{ id: 1, name: 'Week 3: Enzymes', items: [
+      { type: 'File', title: 'Lab report guide', content_id: 21, html_url: `${CANVAS}/courses/10/modules/items/1` },
+      { type: 'Page', title: 'Lab safety', page_url: 'lab-safety', html_url: `${CANVAS}/courses/10/modules/items/2` },
+      { type: 'File', title: 'Lecture recording', content_id: 22 },
+      { type: 'ExternalUrl', title: 'Flashcards', external_url: 'https://cards.example.com/enzymes' }] }],
+    '/api/v1/courses/10/pages/lab-safety': { url: 'lab-safety', title: 'Lab safety', updated_at: '2026-11-01T12:00:00Z', html_url: `${CANVAS}/courses/10/pages/lab-safety`, body: '<p>Lab report: wear goggles for the lab report experiment.</p>' },
+    '/api/v1/courses/10/files/21': { display_name: 'Lab report guide.txt', size: 61, updated_at: '2026-11-02T12:00:00Z', url: 'https://files.inscloudgate.net/21' },
+    'https://files.inscloudgate.net/21': () => new Response(Buffer.from('Lab report guide. The lab report needs a results table and a discussion.')),
+    '/api/v1/courses/10/files/22': { display_name: 'Lecture 3.mp4', size: 5e7, updated_at: '2026-11-02T12:00:00Z', url: 'https://files.inscloudgate.net/22' },
+  };
+  const ext = await background(routes);
+  await ext.api().request('/api/canvas', { method: 'POST', body: { canvas: CANVAS } });
+  // Before a look at Canvas that worked, nothing is read.
+  assert.deepEqual(await ext.send({ type: 'read-materials' }), { ok: false, outlines: 0, files: 0, pending: 0 });
+  assert.deepEqual(ext.calls, []);
+  await ext.send({ type: 'sync' });
+
+  ext.calls.length = 0;
+  assert.deepEqual(await ext.send({ type: 'read-materials' }), { ok: true, outlines: 1, files: 1, pending: 0 });
+  // Read only, from Canvas and its file server; the recording is not downloaded.
+  assert.ok(ext.calls.every((url) => url.startsWith(CANVAS + '/') || url.startsWith('https://files.inscloudgate.net/')), ext.calls.join('\n'));
+  assert.ok(ext.calls.includes('https://files.inscloudgate.net/21') && !ext.calls.includes('https://files.inscloudgate.net/22'));
+  assert.deepEqual((await ext.storage.cache.keys()).sort(), ['material-text.10.21', 'materials.10', 'raw']);
+  assert.equal(await ext.storage.cache.get('material-text.10.21'), 'Lab report guide. The lab report needs a results table and a discussion.');
+
+  // The page: how much was read, a line in the reading log, and what the class says about the assignment.
+  const view = (await ext.api().request('/api/data')).body;
+  const { checkedAt, ...numbers } = view.courses[0].materials;
+  assert.deepEqual(numbers, { modules: 1, pages: 1, announcements: 0, files: 2, readable: 1, read: 1, pending: 0 });
+  assert.deepEqual(view.activity.slice(0, 2).map((a) => a.message), ['Finished reading the files of BIO 101: 1 read.', 'Read the course materials for BIO 101: 1 module, 1 page, 0 announcements. Reading 1 file now.']);
+  const sheet = (await ext.api().request('/api/assignments/100/prompt')).body;
+  assert.deepEqual([...new Set(sheet.connections.passages.map((p) => p.kind))].sort(), ['file', 'page']);
+
+  // Read a moment ago: asked again, nothing is asked of Canvas.
+  ext.calls.length = 0;
+  assert.deepEqual(await ext.send({ type: 'read-materials' }), { ok: true, outlines: 0, files: 0, pending: 0 });
+  assert.deepEqual(ext.calls, []);
+
+  // Ask Easel gets the modules as an outline, and the text of the page and the file.
+  ext.chrome.helper = (message) => (message.cmd === 'status' ? { ok: true, helper: 1, claude: true } : { ok: false });
+  await ext.send({ type: 'ai-set', on: true });
+  const port = ext.connect('chat');
+  port.messageListeners.forEach((fn) => fn({ message: 'What does the lab report need?' }));
+  await ext.settle();
+  const sent = ext.nativePorts[0].posted[0];
+  assert.deepEqual(Object.keys(sent.files).filter((f) => f.startsWith('materials/')).sort(),
+    ['materials/BIO-101/announcements.md', 'materials/BIO-101/files/lab-report-guide-21.txt', 'materials/BIO-101/outline.md', 'materials/BIO-101/pages/lab-safety.md']);
+  assert.match(sent.files['materials/BIO-101/outline.md'], /### Week 3: Enzymes[\s\S]*- File: Lab report guide \| file name: Lab report guide\.txt \| text: materials\/BIO-101\/files\/lab-report-guide-21\.txt[\s\S]*- File: Lecture recording \| file name: Lecture 3\.mp4 \| no text: A recording, not a document\.[\s\S]*- Link: Flashcards \| https:\/\/cards\.example\.com\/enzymes/);
+  assert.match(sent.files['materials/BIO-101/files/lab-report-guide-21.txt'], /a results table and a discussion/);
+  for (const name of Object.keys(sent.files)) assert.match(name, /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}(\/[A-Za-z0-9][A-Za-z0-9._-]{0,120}){0,4}$/);
+
+  // A Canvas Chrome has not allowed is not read.
+  const blocked = await background(routes, { allowed: () => false });
+  await blocked.api().request('/api/canvas', { method: 'POST', body: { canvas: CANVAS } });
+  await blocked.api().state.accept({ snapshot: [], announcements: [], events: [], warnings: [], failed: [] });
+  assert.equal((await blocked.send({ type: 'read-materials' })).ok, false);
+  assert.deepEqual(blocked.calls, []);
 });
 
 test('only this extension\'s own pages may ask the background script for anything', async () => {

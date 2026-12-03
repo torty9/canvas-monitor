@@ -11,6 +11,7 @@
 (function (root) {
 const { EaselState } = typeof module !== 'undefined' ? require('./state') : root;
 const { SyllabusLog } = typeof module !== 'undefined' ? require('./syllabus-store') : root;
+const { MaterialsLog } = typeof module !== 'undefined' ? require('./materials-store') : root;
 const { keptFiles } = typeof module !== 'undefined' ? require('./storage') : root;
 const { Grades } = typeof module !== 'undefined' ? require('./grades') : root;
 const { Summaries } = typeof module !== 'undefined' ? require('./summaries') : root;
@@ -21,6 +22,27 @@ const { courseSources, connect, termOf, schemeAliases, allAnnouncements, withFou
 const chatContext = typeof module !== 'undefined' ? require('./chat-context') : root;
 
 const packetKey = (courseId, assignmentId) => `packet.${courseId}-${assignmentId}`;
+
+// The helper for Claude Code takes an export of at most 20 million characters. Where the files
+// of the classes add up to more than fits, the longest are cut, and each says so where it ends.
+const EXPORT_MAX = 12e6;
+const EXPORT_CUT = '\n\n[Easel cut this file here so that everything fits. Open it in Canvas for the rest.]\n';
+function fitExport(files, max = EXPORT_MAX) {
+  let total = 0;
+  for (const text of files.values()) total += text.length;
+  if (total <= max) return files;
+  const long = [...files.keys()].filter((name) => /^materials\/[^/]+\/files\//.test(name));
+  for (const cap of [200000, 100000, 50000, 20000, 8000, 3000]) {
+    for (const name of long) {
+      const text = files.get(name);
+      if (text.length <= cap + EXPORT_CUT.length) continue;
+      files.set(name, text.slice(0, cap) + EXPORT_CUT);
+      total -= text.length - cap - EXPORT_CUT.length;
+    }
+    if (total <= max) break;
+  }
+  return files;
+}
 
 // Is there a Canvas at this address? Asked for someone's profile without a login, Canvas
 // answers 401 with JSON. Resolves true, false, or null when the address could not be reached.
@@ -65,6 +87,7 @@ class EaselApi {
     this.options = options;
     this.state = new EaselState(storage, { now: options.now });
     this.syllabi = new SyllabusLog(storage.cache, { now: options.now });
+    this.materials = new MaterialsLog(storage.cache, { now: options.now });
     this.grades = null;
     this.summaries = null;
   }
@@ -97,8 +120,17 @@ class EaselApi {
   // Everything as it is in storage right now.
   async refresh() {
     if (this.options.reloadKept) this.making = null; // read again what the background script has written since
-    this.known = null; // what each class says about its assignments is worked out from what is read now
-    await Promise.all([this.state.load(), this.syllabi.load(), this.tools()]);
+    await Promise.all([this.state.load(), this.syllabi.load(), this.materials.load(), this.tools()]);
+    // The text of the classes' files, for what each class says about its assignments. What is
+    // already here and unchanged is not read again.
+    await this.materials.loadTexts();
+    // What each class says about its assignments is worked out from what is read now, and kept
+    // for as long as nothing it is worked out from has changed.
+    const { state } = this;
+    const stamp = JSON.stringify([state.raw && state.raw.fetchedAt, ((state.data && state.data.courses) || []).map((c) => [c.id, this.syllabi.version(c.id)]),
+      this.materials.stamp(), this.grades.schemes, Math.floor((this.options.now ? this.options.now() : Date.now()) / 864e5)]);
+    if (stamp !== this.knownFor) this.known = null;
+    this.knownFor = stamp;
     return this;
   }
 
@@ -123,20 +155,22 @@ class EaselApi {
   // The helper for Claude Code writes them into a folder of its own; the CLI may read nothing else.
   chatExport() {
     const { state } = this;
-    return chatContext.buildContext({
+    const built = chatContext.buildContext({
       data: state.data,
       rawAnnouncements: (state.raw && state.raw.announcements) || [],
       details: this.assignmentDetails(),
       custom: state.customItems(),
       manualDone: state.manualDone,
       syllabi: this.syllabi,
-      materials: null, // a class's modules and files are not read in this version yet
+      materials: this.materials, // each class's modules, pages and files, as far as they have been read
       connections: (item) => this.connectionsOf(item),
       activity: state.activity,
       fetchedAt: state.raw ? state.raw.fetchedAt : null,
       error: state.status.error,
       signedOut: state.status.signedOut,
     }, this.options.now ? this.options.now() : Date.now());
+    fitExport(built.files);
+    return built;
   }
 
   calculated(courseId) {
@@ -146,9 +180,9 @@ class EaselApi {
   // What the rest of a class says about one of its assignments (connections.js):
   // { passages, dates, due, links }, or null. An assignment in Canvas is often an empty gradebook
   // column while the syllabus says what to do and an announcement gives the deadline. No AI in it.
-  // This version keeps a class's syllabus, its calendar and the announcements of the last three
-  // weeks, so that is what is searched; the current Easel also has the whole term's announcements,
-  // the pages and the files.
+  // What is searched: the class's syllabus, its calendar, its announcements (every one of the
+  // term once its materials were read; the last three weeks until then), and its modules, pages
+  // and the text of its files.
   connectionsOf(item) {
     const { state } = this;
     if (!item || item.custom || !state.data) return null;
@@ -159,7 +193,8 @@ class EaselApi {
       try {
         const course = state.data.courses.find((c) => c.id === item.courseId);
         if (course && !classes.has(course.id)) {
-          const announcements = allAnnouncements([], ((state.raw && state.raw.announcements) || []).filter((a) => a && a.context_code === `course_${course.id}`));
+          const rec = this.materials.record(course.id);
+          const announcements = allAnnouncements(rec && rec.announcements, ((state.raw && state.raw.announcements) || []).filter((a) => a && a.context_code === `course_${course.id}`));
           const mine = state.data.items.filter((i) => i.courseId === course.id);
           const kept = this.grades && this.grades.schemes[String(course.id)];
           classes.set(course.id, {
@@ -167,6 +202,10 @@ class EaselApi {
             sources: courseSources({
               syllabus: { text: this.syllabi.text(course.id) || '', url: `${course.url}/assignments/syllabus` },
               announcements,
+              pages: (rec && rec.pages) || [],
+              files: ((rec && rec.files) || []).map((f) => ({ id: f.id, name: f.name, from: f.from, updatedAt: f.updatedAt,
+                url: `${course.url}/files/${f.id}`, text: f.chars > 0 ? this.materials.text(course.id, f.id) || '' : '' })),
+              modules: (rec && rec.modules) || [],
               events: (state.data.events || []).filter((e) => e.courseId === course.id),
             }),
             options: { aliases: schemeAliases(kept && kept.scheme), term: termOf(mine, announcements), now: this.options.now ? this.options.now() : Date.now() },
@@ -185,6 +224,7 @@ class EaselApi {
   payload() {
     const out = this.state.payload({
       syllabus: (id) => this.syllabi.summary(id),
+      materials: (id) => this.materials.summary(id),
       calculated: (id) => this.calculated(id),
       summary: (announcement) => this.summaries.announcement(announcement),
       chatReady: this.aiReady(),
@@ -317,7 +357,7 @@ class EaselApi {
   }
 }
 
-const api = { EaselApi, looksLikeCanvas, somethingAt };
+const api = { EaselApi, looksLikeCanvas, somethingAt, fitExport };
 if (typeof module !== 'undefined') module.exports = api;
 else Object.assign(root, api);
 })(globalThis);

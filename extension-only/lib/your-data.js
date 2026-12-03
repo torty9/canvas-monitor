@@ -25,7 +25,8 @@ const WHAT = {
   usage: 'What AI has used',
   raw: 'The last thing Canvas said: your classes, assignments, scores, announcements, calendar',
 };
-const describe = (key) => WHAT[key] || (/^syllabus\.\d+$/.test(key) ? 'One class’s syllabus, as saved' : /^packet\./.test(key) ? 'One assignment’s collected instructions and files' : 'Kept by Easel');
+const describe = (key) => WHAT[key] || (/^syllabus\.\d+$/.test(key) ? 'One class’s syllabus, as saved' : /^packet\./.test(key) ? 'One assignment’s collected instructions and files'
+  : /^materials\.\d+$/.test(key) ? 'One class’s modules, pages and announcements, and the list of its files' : /^material-text\./.test(key) ? 'The text read out of one course file' : 'Kept by Easel');
 
 const bytesOf = (text) => new TextEncoder().encode(text).length;
 
