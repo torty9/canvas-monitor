@@ -124,7 +124,8 @@ test('the privacy policy: one page, with no script, that says what the code does
   assert.doesNotMatch(policy, /<script|@import|url\(/i);
   assert.doesNotMatch(store.policyPage(), /<script|<link|<img|src=|@import|url\(/i, 'it stands alone, wherever it is published');
   const text = wordsOf(policy);
-  for (const said of ['never sees, asks for or stores your password', 'It only ever reads', 'when you open its dashboard and when you press Refresh', 'receive nothing',
+  for (const said of ['never sees, asks for or stores your password', 'It only ever reads', 'when you open its dashboard, when you open an assignment in it, when you press Refresh', 'does not read Canvas in the background',
+    'files you have already submitted', 'the .easel folder in your home folder', 'receive nothing',
     'off until you turn them on', 'holds no API key', 'not your scores', 'Erase everything', 'not affiliated with or endorsed by Instructure']) {
     assert.ok(text.includes(said), said);
   }
