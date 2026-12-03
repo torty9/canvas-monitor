@@ -754,7 +754,8 @@ function gradeBlock(c) {
     const some = Boolean(c.syllabus && c.syllabus.chars > 0);
     const why = error ? `Couldn’t calculate a grade: ${error}`
       : calc.state === 'ready' ? 'No calculated grade yet: nothing is graded in the categories the syllabus lists.'
-      : calc.state === 'no-breakdown' ? 'No calculated grade: the syllabus does not say how the grade is built.'
+      // A syllabus file that could not be read may be where the breakdown is: the text Easel has is not all of it.
+      : calc.state === 'no-breakdown' ? (((c.syllabus || {}).problems || []).length ? 'No calculated grade: Easel could not read a syllabus file, and the text it has does not say how the grade is built.' : 'No calculated grade: the syllabus does not say how the grade is built.')
       : calc.state === 'no-syllabus' ? (some ? 'No calculated grade: the syllabus in Canvas is too short to tell how the grade is built.' : 'No calculated grade: Canvas has no syllabus text for this class.')
       : aiUnreachable() ? ['Easel can’t reach your AI right now, so this grade is not calculated. ', aiLink('Check AI in Settings')]
       : !data.chatReady ? ['Easel can work out this grade from the syllabus when AI is on. ', aiLink('Turn on AI')]

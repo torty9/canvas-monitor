@@ -50,6 +50,8 @@ function syllabusHighlights(text, max = 16) {
 //             pages: [{ title, text }], files: [{ id, name, size, updatedAt, text, error }] }
 
 const SYLLABUS_DAY = 24 * 3600 * 1000;
+const SYLLABUS_RETRY = 10 * 60 * 1000; // how soon a failed download is tried again
+const SYLLABUS_RETRIES = 5; // and how often, before it waits for the daily check
 
 // Everything readable in a record as one text. Its hash is what names the syllabus's content.
 function syllabusJoined({ bodyText, pages, files }) {
@@ -65,7 +67,8 @@ function syllabusLogged(course, at, text) {
   return `${course.code} — ${course.name}\nSyllabus as logged ${at}\n\n${text || '(Canvas has no syllabus text for this class.)'}\n`;
 }
 
-// Which classes should be read now: never read, or not re-checked for a day.
+// Which classes should be read now: never read, not re-checked for a day, or with a file
+// that would not download a while ago.
 // records: Map(courseId -> record). `have` names the files already dealt with, by the version
 // held, so an unchanged file is not downloaded again: those whose text is on file, and those
 // a reader has already tried in vain (`read`).
@@ -73,7 +76,9 @@ function syllabusWanted(records, courseIds, limit = 4, now = Date.now()) {
   const out = [];
   for (const courseId of courseIds) {
     const rec = records.get(courseId);
-    if (rec && now - Date.parse(rec.checkedAt) < SYLLABUS_DAY) continue;
+    // A file that would not download is not left for a day: the next few looks at Canvas try it again.
+    const soon = rec && (rec.files || []).some((f) => f.tries > 0 && f.tries <= SYLLABUS_RETRIES);
+    if (rec && now - Date.parse(rec.checkedAt) < (soon ? SYLLABUS_RETRY : SYLLABUS_DAY)) continue;
     const have = {};
     for (const f of (rec && rec.files) || []) if ((f.text != null || f.read) && f.updatedAt) have[f.id] = f.updatedAt;
     out.push({ courseId, have });

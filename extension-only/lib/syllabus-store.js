@@ -72,6 +72,9 @@ class SyllabusLog {
         const held = prev && prev.files.find((x) => x.id === id && x.text != null);
         if (held) Object.assign(entry, { name: held.name, size: held.size, updatedAt: held.updatedAt, text: held.text, read: true });
         entry.error = String(f.error || 'File was not delivered.').slice(0, 200);
+        // A download that failed is counted, and tried again soon the first few times (see syllabusWanted).
+        const before = prev && prev.files.find((x) => x.id === id);
+        if (f.retry) entry.tries = ((before && before.tries) || 0) + 1;
       }
       files.push(entry);
     }

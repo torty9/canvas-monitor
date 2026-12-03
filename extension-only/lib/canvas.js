@@ -419,10 +419,51 @@ async function collectSyllabus(base, want, options = {}) {
     const chosen = new Set([...tried.filter(([, c]) => c.named), ...tried.filter(([, c]) => !c.named)].slice(0, 5).map(([fid]) => fid));
     tried = tried.filter(([fid]) => chosen.has(fid));
   }
+  const NO_ADDRESS = 'Canvas gave no address for it';
+  // One file from one address, as bytes. Throws with `why` in a few words, or `tooLarge`.
+  const download = async (address, name) => {
+    const fail = (why, more) => Object.assign(new Error(why), { why }, more);
+    if (!address) throw fail(NO_ADDRESS);
+    // Same rule as for assignment files: only Canvas itself or its file servers.
+    const from = new URL(address, base);
+    if (from.protocol !== 'https:' || !(from.origin === base || from.hostname.endsWith('.inscloudgate.net'))) throw fail('it is stored outside Canvas');
+    // A whole file may take longer than one answer of Canvas.
+    const res = await fetch(from.href, { credentials: 'include', signal: AbortSignal.timeout(3 * CANVAS_WAIT_MS) });
+    if (!res.ok) throw fail(`Canvas answered ${res.status}`);
+    // Counted as it arrives: the size Canvas states is not taken on trust.
+    const parts = [];
+    let size = 0;
+    const stream = res.body && res.body.getReader ? res.body.getReader() : null;
+    for (;;) {
+      const { done, value } = stream ? await stream.read() : { done: parts.length > 0, value: new Uint8Array(await res.arrayBuffer()) };
+      if (done) break;
+      size += value.length;
+      if (size > MAX_BYTES) {
+        if (stream) stream.cancel().catch(() => {});
+        throw fail('too large', { tooLarge: true });
+      }
+      parts.push(value);
+      if (!stream) break;
+    }
+    const bytes = new Uint8Array(size);
+    let at = 0;
+    for (const part of parts) {
+      bytes.set(part, at);
+      at += part.length;
+    }
+    // A sign-in page or an error sent in place of the file is not the file: a PDF or a Word file
+    // has to begin like one, and nothing but a web page may be one.
+    const head = String.fromCharCode.apply(null, bytes.subarray(0, 1024));
+    const first = bytes.find((b) => b > 32);
+    const page = /text\/html/i.test(res.headers.get('content-type') || '') || first === 0x3c;
+    const wrong = /\.pdf$/i.test(name) ? !head.includes('%PDF') : /\.docx$/i.test(name) ? !head.startsWith('PK') : !/\.(html?|txt)$/i.test(name) && page;
+    if (wrong) throw fail(page ? 'Canvas sent a web page in its place' : 'what came is not the file');
+    return bytes;
+  };
   for (const [fid, { label }] of tried) {
     const meta = await getJson(`/api/v1/courses/${cid}/files/${fid}`);
     if (!meta) {
-      files.push({ id: fid, name: label || 'file', error: 'Canvas would not open this file.' });
+      files.push({ id: fid, name: label || 'file', error: 'Canvas would not open this file.', retry: true });
       continue;
     }
     const entry = { id: fid, name: String(meta.display_name || label || 'file'), size: meta.size, updatedAt: meta.updated_at };
@@ -432,46 +473,41 @@ async function collectSyllabus(base, want, options = {}) {
     }
     if (!READABLE.test(entry.name)) entry.error = 'Not a document type this can read.';
     else if (meta.size > MAX_BYTES) entry.error = 'File is larger than 15 MB.';
+    // Locked for this student in Canvas (by a date, or until a module is done): no address is given for it.
+    else if (meta.locked_for_user && !meta.url) entry.error = 'Canvas has this file locked.';
     else {
-      try {
-        // Same rule as for assignment files: only Canvas itself or its file servers.
-        const download = new URL(meta.url);
-        if (download.protocol !== 'https:' || !(download.origin === base || download.hostname.endsWith('.inscloudgate.net'))) throw new Error('outside Canvas');
-        // A whole file may take longer than one answer of Canvas.
-        const res = await fetch(download.href, { credentials: 'include', signal: AbortSignal.timeout(3 * CANVAS_WAIT_MS) });
-        if (!res.ok) throw new Error(String(res.status));
-        // Counted as it arrives: the size Canvas states is not taken on trust.
-        const parts = [];
-        let size = 0;
-        const stream = res.body && res.body.getReader ? res.body.getReader() : null;
-        for (;;) {
-          const { done, value } = stream ? await stream.read() : { done: parts.length > 0, value: new Uint8Array(await res.arrayBuffer()) };
-          if (done) break;
-          size += value.length;
-          if (size > MAX_BYTES) {
-            if (stream) stream.cancel().catch(() => {});
-            throw Object.assign(new Error('too large'), { tooLarge: true });
+      // Three ways to the same file, tried in turn until one hands it over: the address Canvas gives
+      // with the file, the one behind Canvas's own Download button, and the one it makes for previews.
+      const routes = [
+        async () => meta.url,
+        async () => `${base}/courses/${cid}/files/${fid}/download?download_frd=1`,
+        async () => (await getJson(`/api/v1/files/${fid}/public_url`) || {}).public_url,
+      ];
+      const whys = [];
+      for (const route of routes) {
+        try {
+          const bytes = await download(await route(), entry.name);
+          if (options.bytes) entry.bytes = bytes;
+          else {
+            let bin = '';
+            for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+            entry.data = btoa(bin);
           }
-          parts.push(value);
-          if (!stream) break;
+          break;
+        } catch (err) {
+          const why = err && err.why ? err.why : err && err.name === 'TimeoutError' ? 'it took too long' : 'the connection failed';
+          if (!whys.includes(why)) whys.push(why);
+          // No other way makes the file smaller, and one that ran out of time is not waited for twice more.
+          if ((err && err.tooLarge) || why === 'it took too long') break;
         }
-        const bytes = new Uint8Array(size);
-        let at = 0;
-        for (const part of parts) {
-          bytes.set(part, at);
-          at += part.length;
-        }
-        // A sign-in page sent in place of the file is not the file: it is tried again next time.
-        const first = bytes.find((b) => b > 32);
-        if (!/\.(html?|txt)$/i.test(entry.name) && (/text\/html/i.test(res.headers.get('content-type') || '') || first === 0x3c)) throw new Error('not the file');
-        if (options.bytes) entry.bytes = bytes;
+      }
+      if (!entry.bytes && !entry.data) {
+        if (whys.includes('too large')) entry.error = 'File is larger than 15 MB.';
         else {
-          let bin = '';
-          for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-          entry.data = btoa(bin);
+          // Why, in a few words, so a file that will not come can be told from one that is not there.
+          entry.error = `Could not download the file (${whys.find((w) => w !== NO_ADDRESS) || NO_ADDRESS}).`;
+          entry.retry = true; // tried again soon, not only with the daily check (see syllabusWanted)
         }
-      } catch (err) {
-        entry.error = err && err.tooLarge ? 'File is larger than 15 MB.' : 'Couldn’t download the file.';
       }
     }
     files.push(entry);
