@@ -174,6 +174,12 @@ modules, pages and files that are read, says that reading them goes on while the
 is open, and says that their text is part of what a question to the AI hands over. Only
 `privacy.html` changed on the branch; the helper did not change and needed no new build.
 
+Later on 2026-12-03 the helper was published again by itself, built from main at `f0186b9`:
+the download now holds only the four files the helper runs (`host/ai-host.js` and three
+files of `lib/`). `connect.sh` is the same but for the download's checksum, and the policy
+did not change. A helper installed before keeps working; running the setup command again
+replaces it.
+
 ## What has and has not been checked
 
 Checked in Chromium 153 with the folder loaded as it is: the store-shaped manifest (its
