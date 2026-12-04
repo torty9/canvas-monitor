@@ -29,7 +29,8 @@ test('fix-helper build: two builds of the same files are the same bytes', { skip
   // An archive tar reads, with the files in order, owned by nobody, all with the same time.
   const listing = execFileSync('tar', ['-tzvf', one.archive], { encoding: 'utf8', env: { ...process.env, TZ: 'UTC', LC_ALL: 'C', LANG: 'C' } }).trim().split('\n');
   assert.deepEqual(execFileSync('tar', ['-tzf', one.archive], { encoding: 'utf8' }).trim().split('\n'), one.files);
-  for (const line of listing) assert.match(line, /^-rw-r--r-- .*\b0\b.*\b0\b.*Jan {1,2}1 {1,2}2026 /, line);
+  // As the Mac's tar lists a file ("0 0  0  14575 Jan  1  2026"), or Linux's ("0/0  14575 2026-01-01 00:00").
+  for (const line of listing) assert.match(line, /^-rw-r--r-- +(0 +0 +0 +\d+ +Jan {1,2}1 {1,2}2026|0\/0 +\d+ +2026-01-01 00:00) /, line);
   // What it unpacks to is the source byte for byte, less the tests' switches.
   const out = path.join(dir, 'unpacked');
   fs.mkdirSync(out);

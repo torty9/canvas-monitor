@@ -29,9 +29,17 @@ function fakeCanvas(routes) {
       await new Promise((resolve) => setTimeout(resolve, 2));
       if (answer instanceof Response) return answer;
       if (answer.hang) {
-        return await new Promise((resolve, reject) => {
-          if (options.signal) options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
-        });
+        // The timer of a request's time limit does not keep Node running (AbortSignal.timeout), and
+        // Node 22's test runner does not either: with nothing else open the test would be cancelled
+        // before the limit is reached. This one keeps it running until the limit ends the request.
+        const awake = options.signal ? setInterval(() => {}, 1000) : null;
+        try {
+          return await new Promise((resolve, reject) => {
+            if (options.signal) options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
+          });
+        } finally {
+          clearInterval(awake);
+        }
       }
       const text = typeof answer.body === 'string' ? answer.body : JSON.stringify(answer.body === undefined ? [] : answer.body);
       const headers = { 'Content-Type': typeof answer.body === 'string' ? 'text/html; charset=utf-8' : 'application/json; charset=utf-8', ...(answer.headers || {}) };
