@@ -11,7 +11,7 @@ const show = async (page, tab) => { page.$('tab-' + tab).click(); await page.set
 
 // A dashboard with AI on: the background script is played by a second EaselApi on the same storage,
 // whose AI hands back a grading scheme (or throws) and counts how often it was asked.
-async function withAi(collected, { syllabus, view = 'classes' } = {}) {
+async function withAi(collected, { syllabus, view = 'classes', sync } = {}) {
   const page = dashboardPage({ now: NOW });
   await page.setCanvas('https://school.instructure.com');
   await page.accept(collected);
@@ -25,7 +25,7 @@ async function withAi(collected, { syllabus, view = 'classes' } = {}) {
   page.run('globalThis.__workerApi = new EaselApi(easelStorage(), { ai: { available: () => true, ask: (...a) => globalThis.__ask(...a) } })');
   await page.storage.kept.set('ai', { on: true });
   page.worker = async (m) => {
-    if (m.type === 'sync') return { ok: true, error: null };
+    if (m.type === 'sync') return (await sync, { ok: true, error: null }); // `sync`: Canvas is still being read until it resolves
     if (m.type === 'ai-status') return { on: true, connected: true, provider: 'claude' };
     if (m.type === 'api') return page.run('(p, b) => globalThis.__workerApi.request(p, { method: "POST", body: b })')(m.path, m.body);
     return { ok: false };
@@ -71,6 +71,24 @@ test('a calculated grade that goes out of date is read again while the page stay
   assert.equal(await stateOnFile(page), 'stale');
   assert.match(card(), /The syllabus or gradebook has changed since, so this may be out of date\./);
   assert.doesNotMatch(card(), /it is being read again/);
+});
+
+test('the grades are worked out as soon as the page has looked at Canvas, whichever tab is open', async () => {
+  const three = { snapshot: [1, 2, 3].map((id) => course(id, `BIO 11${id}`, [graded(id * 10 + 1, 'Homework 1', 9), { id: id * 10 + 2, name: 'Homework 2', due_at: iso(NOW + 3 * DAY) }], { score: 85 })), ...quiet };
+  let synced;
+  const { page, ai } = await withAi(three, { syllabus: [1, 2, 3].map((id) => [id, `BIO 11${id}`, LONG]), view: 'todo', sync: new Promise((done) => { synced = done; }) });
+  // Canvas is still being read: nothing is read against the gradebook on file from last time.
+  assert.equal(ai.asked, 0);
+  synced();
+  await page.settle(80);
+  // Nobody has opened Classes. All three are read, two at a time, the third when one of those is through.
+  assert.equal(ai.asked, 3);
+  assert.deepEqual((await page.data()).courses.map((c) => c.calculated.state), ['ready', 'ready', 'ready']);
+  await show(page, 'classes');
+  const cards = page.$('app').querySelectorAll('.card').map((card) => page.text(card));
+  assert.equal(cards.length, 3);
+  for (const card of cards) assert.match(card, /Calculated by Easel90%A · from the syllabus/);
+  assert.equal(ai.asked, 3, 'the Classes tab had nothing left to ask for');
 });
 
 test('a class card says one thing about its syllabus, and it agrees with what the card offers', async () => {

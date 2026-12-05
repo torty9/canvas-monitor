@@ -482,6 +482,8 @@ function render() {
   const m = { now, staleMs, lists, hidden, courseById, classOf, classes, classIds, flagged, active, shown, byDue };
 
   syncCounts(m);
+  // The same classes the Classes tab gives a card: their grades are worked out whichever tab is shown.
+  keepCalculated(classes.filter((c) => classIds.has(c.id)));
   let out;
   try {
     out = view === 'classes' ? viewClasses(m) : view === 'updates' ? viewUpdates(m) : viewTodo(m);
@@ -682,13 +684,31 @@ function pageFooter() {
 }
 
 // ----- The grade Easel calculates itself, from the scores in Canvas and the breakdown in the syllabus. -----
-// The syllabus is read once per class (a request each, when the Classes tab shows them); the number itself arrives with every refresh.
+// The syllabus is read once per class (a request each); the number itself arrives with every refresh.
+// The reading takes the AI about half a minute a class, so it is not left until the Classes tab is
+// opened: it starts on whichever tab is shown, as soon as this page has looked at Canvas (see load),
+// and the grades are there, or well on their way, when the student goes to look. On the Classes tab
+// itself it starts at once, from what is on file.
+let calcEarly = false; // this page's first look at Canvas is over, so what is on file is what Canvas has now
+let calcClasses = []; // the classes that have a card, as of the last drawing of the page
 const calcTried = new Set(); // class ids already asked for since this page loaded
 const calcErrors = new Map(); // class id -> why it could not be read
 const calcReading = new Set(); // class ids being read right now, two at a time
-const calcWas = new Map(); // class id -> the state its calculation was in when the Classes tab last drew it
+const calcWas = new Map(); // class id -> the state its calculation was in when the page last looked
 const calcOf = (c) => c.calculated || { state: 'no-syllabus' };
 const calcWaiting = (c) => calcReading.has(c.id) || (['none', 'stale'].includes(calcOf(c).state) && Boolean(data.chatReady) && !calcTried.has(c.id));
+// Called with every drawing of the page: starts what is not read yet, and what has gone out of date.
+function keepCalculated(classes) {
+  calcClasses = classes;
+  if (!calcEarly && view !== 'classes') return;
+  // A calculation that was current and is not any more (a new gradebook column, a changed syllabus) is asked for again.
+  for (const c of classes) {
+    const state = calcOf(c).state;
+    if (state === 'stale' && calcWas.has(c.id) && calcWas.get(c.id) !== 'stale') { calcTried.delete(c.id); calcErrors.delete(c.id); }
+    calcWas.set(c.id, state);
+  }
+  wantCalculated(classes);
+}
 async function wantCalculated(classes) {
   for (const c of classes) {
     if (calcReading.size >= 2) return;
@@ -709,6 +729,7 @@ async function wantCalculated(classes) {
       } finally {
         calcReading.delete(c.id);
         if (view === 'classes') render(); // shows it and starts the next class
+        else wantCalculated(calcClasses); // nothing to show on this tab: only the next class is started
       }
     })();
   }
@@ -739,7 +760,9 @@ function gradeBlock(c) {
   }
 
   let verdict;
-  const error = calcErrors.get(c.id);
+  // Why an earlier reading failed is only worth saying while the AI can be asked again. With AI off or out of
+  // reach the card says that instead: the reading may have been tried before the student ever opened this tab.
+  const error = data.chatReady ? calcErrors.get(c.id) : null;
   if (hasCalc && c.score == null) {
     verdict = h('div', { class: 'verdict differs' }, icon('alert'), h('span', {}, 'Canvas shows no grade for this class. The number on the right is Easel’s own calculation, not a grade from Canvas.'));
   } else if (hasCalc) {
@@ -924,12 +947,6 @@ function viewClasses(m) {
     out.push(emptyState('No classes yet', 'Classes appear here once Canvas lists something graded in them.', true), pageFooter());
     return out;
   }
-  // A calculation that was current and is not any more (a new gradebook column, a changed syllabus) is asked for again.
-  for (const c of classes) {
-    const state = calcOf(c).state;
-    if (state === 'stale' && calcWas.has(c.id) && calcWas.get(c.id) !== 'stale') { calcTried.delete(c.id); calcErrors.delete(c.id); }
-    calcWas.set(c.id, state);
-  }
   out.push(h('div', { class: 'cards' }, classes.map((c) => {
     const course = m.courseById.get(c.id);
     const groups = c.groups || [];
@@ -963,7 +980,6 @@ function viewClasses(m) {
         // Easel's saved copy when it has any text; otherwise the page in Canvas, named as that.
         sy && sy.chars > 0 ? syllabusLink(c, 'Syllabus', 'btn small') : h('a', { class: 'btn small', href: `${c.url}/assignments/syllabus`, target: '_blank', rel: 'noopener' }, 'Syllabus in Canvas')));
   })));
-  wantCalculated(classes);
   out.push(pageFooter());
   return out;
 }
@@ -1854,6 +1870,10 @@ async function load(force) {
       const result = await syncViaExtension();
       if (!result.ok) syncError = result.error;
       else readDueSyllabi();
+      // Canvas has been looked at (or could not be): from here the grading schemes are read without
+      // waiting for the Classes tab. Not before, so that none is read against yesterday's gradebook
+      // and then again a moment later against today's.
+      calcEarly = true;
     }
     const res = await easelFetch('/api/data');
     data = await res.json();

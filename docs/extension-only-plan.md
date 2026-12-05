@@ -93,8 +93,11 @@ edges of the decision:
   import `custom.json`, `overrides.json`, `grade-schemes.json` and `summaries.json` once.
   Recommended: the import.
 - One smaller AI point: whether a grading scheme is read as soon as the Classes tab is
-  shown, as today, or only when asked. Each reading is a long run on the student's Claude
-  plan, and a university account's allowance may be small.
+  shown, or only when asked. Each reading is a long run on the student's Claude
+  plan, and a university account's allowance may be small. **Decided 2026-12-04: earlier
+  still.** The schemes are read as soon as the dashboard has looked at Canvas, whichever
+  tab is shown, so the grades are there when the student opens Classes. It is still once
+  per class, and again only when the syllabus or the gradebook's columns change.
 
 ## Recommended path, in short
 
@@ -584,9 +587,9 @@ about 1 cent for a batch of eight announcement summaries, under 1 cent for an as
 summary, 11 cents to read the grading scheme from a 39,000-character syllabus, 4 to 13
 cents per chat question. Two things follow:
 
-- **Reading a grading scheme could be asked for instead of automatic.** Today the Classes
-  tab reads every class's scheme as soon as it is shown: eight long runs on first open.
-  See "Still open".
+- **Reading a grading scheme could be asked for instead of automatic.** The dashboard
+  reads every class's scheme as soon as it has looked at Canvas (until 2026-12-04: when the
+  Classes tab was shown): eight long runs on first open. See "Still open".
 - **The daily re-read listed under "Found on the way" would spend that every day.** It is
   fixed with the move of `grades.js` in step 1.
 
