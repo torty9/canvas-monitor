@@ -2,7 +2,7 @@
 
 What we say about Easel, outside the interface and on its first screen. The voice rules are in `VOICE.md`; they apply here too, with two allowances for long-form copy: a little more rhythm, and the word "teacher".
 
-Everything below is true of Easel 1.0.3 as it is in the repository on 2026-12-07. If the product changes, this changes with it.
+Everything below is true of Easel 1.1.0 as it is in the repository on 2026-12-07. If the product changes, this changes with it.
 
 ---
 

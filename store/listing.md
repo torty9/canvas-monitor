@@ -33,9 +33,13 @@ assistant's included, read or click on Web Store pages. Everything below is read
   with a higher number: `1.0.1` is the second (the welcome and tour, Mark done on each row,
   and a fix for a calculated grade lost on a fresh install), and `1.0.2` the third (ChatGPT
   next to Claude for the optional AI, what a score would do to a grade, the reworked pages,
-  and the final logo). `1.0.3`, built on 2026-12-03 and not uploaded yet, is the fourth: each
-  class's modules are read (their pages and the text of their files, and every announcement
-  of the term), searched for "Found elsewhere in Canvas" and answered from by Ask Easel.
+  and the final logo). `1.0.3`, built on 2026-12-03, was never uploaded: each class's modules
+  are read (their pages and the text of their files, and every announcement of the term),
+  searched for "Found elsewhere in Canvas" and answered from by Ask Easel. `1.1.0` (decided on
+  2026-12-07, built from main after `387a32d`) is the fourth upload: everything above, plus the
+  new look (glass over a quiet colour field), every word in one voice with the tagline "Put
+  your Canvas where you can see it.", the line under the greeting that knows the day, and
+  the Claude helper in the same words (helper build `d8c2930c73df`, published on gh-pages).
   Change it in `extension-only/manifest.json` before each new upload.
 - **Contact.** The privacy policy names the repository's issue page. The dashboard also
   requires a support email on your account, which is shown publicly on the listing. Use
@@ -56,7 +60,7 @@ assistant's included, read or click on Web Store pages. Everything below is read
 | Category | Education |
 | Language | English |
 | Store icon | `store/store-icon-128.png`: the same logo with the 16-pixel transparent margin the store's image guidelines ask for (a 96-pixel tile). The extension's own icons are edge to edge so they do not look shrunk in the toolbar; this one is only for the listing. Made with `scripts/make-icons.js` (`png(128, raster(128, { pad: 16 }))`) |
-| Screenshots | `store/screenshots/1-to-do.png` to `5-ask-easel.png`, 1280×800, taken from the extension itself running against made-up classes: no real names or grades, no Canvas logo. Pictures 2, 4 and 5 show the optional AI features turned on (the calculated grade, an assignment's summary, Ask Easel); the sentences in them were written for the pictures. Picture 3 is taken with AI off, and 1 shows nothing written by AI (only the Ask Easel button), so if you would rather show only what works without AI, use 1 and 3. Retaken on 2026-12-02 for `1.0.2` (the reworked pages and the final logo) with `node store/screenshots.js`, which makes all six again; see the top of that file for what it needs |
+| Screenshots | `store/screenshots/1-to-do.png` to `5-ask-easel.png`, 1280×800, taken from the extension itself running against made-up classes: no real names or grades, no Canvas logo. Pictures 2, 4 and 5 show the optional AI features turned on (the calculated grade, an assignment's summary, Ask Easel); the sentences in them were written for the pictures. Picture 3 is taken with AI off, and 1 shows nothing written by AI (only the Ask Easel button), so if you would rather show only what works without AI, use 1 and 3. Retaken on 2026-12-07 for `1.1.0` (the new look and words) with `node store/screenshots.js`, which makes all six again; see the top of that file for what it needs |
 | Small promo tile | `store/screenshots/promo-440x280.png` (optional), made by the same script from `extension-only/icons/easel.svg` and two lines of its own (See what's due. / See where you stand.) |
 | Homepage URL | The repository, or leave empty |
 | Support URL | The repository's issue page, or leave empty |
@@ -191,6 +195,13 @@ every Easel from this commit on names. What GitHub Pages serves was compared wit
 build: the folder's `connect.sh` has the checksum `extension-only/lib/helper-setup.js`
 carries, and the policy is the built page byte for byte. Not uploaded to the store: the
 Easel that names the folder is `1.0.3` as built from this commit, and no upload was made.
+
+Published on 2026-12-07, built from main at `387a32d` (`gh-pages` is at `1ce9474`): helper
+build `d8c2930c73df`, the helper in Easel's new words, with Ask Easel's instructions matching
+the ChatGPT side. The policy did not change. What GitHub Pages serves was compared with a
+fresh build: the folder's `connect.sh` has the checksum `extension-only/lib/helper-setup.js`
+carries, and both archives and the top `connect.sh` are the built files byte for byte. The
+folder `h/84137b330a14/` is unchanged. The Easel that names the new folder is `1.1.0`.
 
 ## When the helper changes
 

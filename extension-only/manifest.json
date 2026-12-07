@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Easel (extension-only)",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "description": "Easel, loaded from its folder. It only reads your Canvas and keeps what it reads in this browser. Not the Easel from the store.",
   "minimum_chrome_version": "120",
   "icons": {
