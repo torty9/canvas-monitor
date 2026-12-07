@@ -1140,7 +1140,7 @@ function openAdd(prefill = {}) {
     const when = h('input', { id: 'add-when', name: 'when', type: 'datetime-local', 'aria-describedby': 'add-when-help' });
     const error = h('div', { class: 'form-error', role: 'alert', hidden: true });
     const submit = h('button', { class: 'btn primary', type: 'submit' }, 'Add');
-    const dialog = h('dialog', { class: 'sheet narrow', 'aria-labelledby': 'add-title' });
+    const dialog = h('dialog', { class: 'sheet narrow', tabindex: '-1', 'aria-labelledby': 'add-title' });
     const form = h('form', { class: 'form', onsubmit: async (e) => {
       e.preventDefault();
       submit.disabled = true; submit.textContent = 'Adding…';

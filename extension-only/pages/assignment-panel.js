@@ -350,7 +350,8 @@ async function openAssignment(item, course) {
   if (item.kind === 'extra') meta.push(' · Extra credit');
   // The title takes the keyboard when the sheet opens (no ring: it is not a control), so Tab goes on to the first one.
   const title = h('h2', { id: titleId, tabindex: '-1' }, item.name);
-  const dialog = h('dialog', { class: 'sheet', 'aria-labelledby': titleId },
+  // The sheet scrolls as a whole, and Chrome makes a scrolling box a stop for the Tab key: it is not one.
+  const dialog = h('dialog', { class: 'sheet', tabindex: '-1', 'aria-labelledby': titleId },
     h('div', { class: 'sheet-head' },
       // The status line sits in the head: anywhere in the body, its 1-pixel box at the end of a long
       // body would make the sheet itself scroll.

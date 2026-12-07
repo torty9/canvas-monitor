@@ -1,0 +1,349 @@
+/* ===== Easel · Liquid Glass foundation =====
+   Pasted, whole and unchanged, at the top of dashboard.css and of todo.css (see SPEC.md §3). It holds what the
+   two files must agree on: the tokens, the ambient backdrop, the focus ring, the button family, the switch, and
+   the answers to the reader's own settings (less transparency, more contrast, less motion, forced colours, no
+   backdrop-filter). Everything else in either file is built from these tokens.
+   Nothing here loads anything: it names no other file, no image and no font. */
+
+/* ----- 1. Tokens ----- */
+:root {
+  color-scheme: light dark;
+
+  /* Content layer: page, surfaces, text. (The values the tests pin come first and are written exactly so.) */
+  --bg: #f5f5f7;
+  --surface: #fff;
+  --text: #1d1d1f;
+  --text-2: #636366;
+  --text-3: #8e8e93;
+  --edge: #86868b;
+  --accent: #0071e3;
+  --link: #0062c4;
+  --red: #c40013;
+  --orange: #a34900;
+  --switch-on: #248a3d;
+  --green: #1f7a35;
+  --purple: #8944ab;
+  --accent-hover: #0068d6;
+  --on-accent: #fff;
+  --focus: var(--accent);
+  --fill: rgba(118, 118, 128, .12);
+  --fill-strong: rgba(118, 118, 128, .2);
+  --hover: rgba(0, 0, 0, .035);
+  --sep: rgba(60, 60, 67, .13);
+  --accent-soft: rgba(0, 113, 227, .1);
+  --red-soft: rgba(255, 59, 48, .1);
+  --orange-soft: rgba(255, 149, 0, .14);
+  --green-soft: rgba(52, 199, 89, .16);
+  --purple-soft: rgba(175, 82, 222, .12);
+  --backdrop: rgba(0, 0, 0, .32);
+  --dim: rgba(0, 0, 0, .5);
+
+  /* The ambient field behind everything. Sizes and places are in viewport units, so any box whose top left
+     corner is the window's (the scroll edge under the bar) draws exactly the same field. */
+  --ambient:
+    radial-gradient(70vw 60vh at 12vw -8vh, rgba(64, 156, 255, .16), transparent 70%),
+    radial-gradient(60vw 55vh at 94vw 2vh, rgba(175, 82, 222, .11), transparent 70%),
+    radial-gradient(80vw 60vh at 62vw 108vh, rgba(48, 176, 199, .1), transparent 70%),
+    radial-gradient(50vw 50vh at -4vw 82vh, rgba(255, 149, 0, .06), transparent 70%);
+
+  /* Regular glass: the floating navigation layer (the capsule, the toast, the bars of a sheet). */
+  /* The filter keeps white white and lifts black (contrast 70%, then brightness back up), so the glass is never
+     duller than what is behind it; the tint is the least that keeps --text at 4.5:1 over a solid black field. */
+  --glass-bg: rgba(255, 255, 255, .44);
+  --glass-filter: blur(24px) saturate(190%) contrast(70%) brightness(114%);
+  --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, .6), rgba(255, 255, 255, 0) 50%);
+  --glass-rim: inset 0 1px 0 #fff, inset 0 0 0 .5px rgba(255, 255, 255, .8), inset 0 -1px 0 rgba(0, 0, 0, .06);
+  --glass-solid: #f2f2f4;
+  /* Thick glass: small panels that take the whole attention (alert, add-item sheet, tour card). */
+  --glass-thick-bg: rgba(255, 255, 255, .8);
+  --glass-thick-filter: blur(40px) saturate(190%) contrast(70%) brightness(150%);
+  --glass-thick-sheen: linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 72px);
+  --glass-thick-solid: #fbfbfc;
+  /* Bar glass: the head and foot of a reading sheet. The sheet's own surface, thinned, so what is read slides under it. */
+  --glass-bar-bg: rgba(255, 255, 255, .66);
+  --glass-bar-filter: blur(20px) saturate(190%) contrast(70%) brightness(118%);
+  /* The scrim behind a dialog: dimmed and softly blurred, so the panel is the only thing that can be read. Never animated. */
+  --scrim-filter: blur(8px);
+  /* Clear glass: a control resting on the page, nothing sharp behind it, so no backdrop-filter at all. */
+  --clear-bg: rgba(255, 255, 255, .55);
+  --clear-bg-hover: rgba(255, 255, 255, .78);
+  --clear-bg-active: rgba(255, 255, 255, .95);
+  --clear-solid: #fbfbfd;
+  /* The selection lens (tabs) and every sliding thumb: a thin bright layer on the glass, not glass again. */
+  --lens: #fff;
+  /* On the capsule, which is nearly white itself, the selection is a shade, not a light; and the tabs' track at the
+     top of the page is a breath deeper than the glass controls beside it, so the white lens reads on it. */
+  --lens-on-glass: rgba(0, 0, 0, .075);
+  --track: rgba(118, 118, 128, .1);
+  --lens-live: rgba(255, 255, 255, .6);
+  --lens-solid: #fff;
+  /* A plain control lying on glass (an icon button in the capsule): its hover and pressed fills. */
+  --on-glass-hover: rgba(0, 0, 0, .06);
+  --on-glass-active: rgba(0, 0, 0, .1);
+  /* Secondary words on glass: a step stronger than --text-2, which is tuned for white. */
+  --on-glass-2: #3c3c43;
+  /* Tinted glass: the one primary action of a context. Colour under the words is never lighter than --accent. */
+  --tint-shade: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, .14));
+  --tint-rim: inset 0 1px 0 rgba(255, 255, 255, .38), inset 0 0 0 .5px rgba(255, 255, 255, .2), inset 0 -1px 0 rgba(0, 0, 0, .14);
+  --tint-shadow: 0 1px 2px rgba(0, 60, 140, .28), 0 4px 12px rgba(0, 113, 227, .26);
+
+  /* Elevation. 1 a card at rest · 2 a glass control or a thumb · 3 the floating capsule and toast · 4 sheets and panels. */
+  --card-shadow: 0 0 0 .5px rgba(0, 0, 0, .05), 0 1px 2px rgba(0, 0, 0, .04), 0 6px 20px rgba(0, 0, 0, .04);
+  --control-shadow: 0 0 0 .5px rgba(0, 0, 0, .07), 0 1px 2px rgba(0, 0, 0, .05), 0 3px 10px rgba(0, 0, 0, .05);
+  --thumb-shadow: 0 0 0 .5px rgba(0, 0, 0, .1), 0 1px 2px rgba(0, 0, 0, .12), 0 3px 8px rgba(0, 0, 0, .09);
+  --capsule-shadow: 0 0 0 .5px rgba(0, 0, 0, .08), 0 2px 5px rgba(0, 0, 0, .07), 0 14px 36px rgba(0, 0, 0, .17);
+  --pop-shadow: 0 0 0 .5px rgba(0, 0, 0, .1), 0 8px 24px rgba(0, 0, 0, .1), 0 24px 64px rgba(0, 0, 0, .22);
+  --sheet-rim: inset 0 1px 0 #fff, inset 0 0 0 .5px rgba(255, 255, 255, .7);
+
+  /* Shape. Inner radius = outer radius − the gap between the two edges; when that gap is 12px or more, the
+     inner shape takes the next step down this scale instead. A capsule (--r-full) is concentric in any capsule. */
+  --r-xs: 6px;
+  --r-s: 8px;
+  --r-m: 12px;
+  --r-l: 20px;
+  --r-xl: 28px;
+  --r-full: 999px;
+
+  /* Space: a 4px grid. */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  /* Type: the sizes Easel already uses, named. Nothing outside this scale. */
+  --fs-display: 34px;
+  --fs-display-s: 28px;
+  --fs-title: 22px;
+  --fs-headline: 17px;
+  --fs-body: 15px;
+  --fs-callout: 14px;
+  --fs-footnote: 13px;
+  --fs-caption: 12px;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+
+  /* Motion. --ease settles without overshoot; the springs carry a little past and come back (1.5% and 7%),
+     so their durations are longer than they feel: the first 40% of the time does 95% of the travel. */
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --ease-exit: cubic-bezier(.4, 0, 1, 1);
+  --spring: linear(0, .048 4%, .159 8%, .44 16%, .631 22%, .78 28%, .884 34%, .95 40%, .996 48%, 1.012 56%, 1.014 64%, 1.006 80%, 1);
+  --spring-bouncy: linear(0, .071 4%, .234 8%, .526 14%, .702 18%, .844 22%, .947 26%, 1.014 30%, 1.052 34%, 1.067 40%, 1.05 50%, 1.011 62%, .996 76%, 1);
+  --t-press: .1s;
+  --t-fast: .18s;
+  --t: .3s;
+  --t-slide: .5s;
+  --t-morph: .5s;
+  --t-sheet: .45s;
+
+  /* Layers. A <dialog> lives in the browser's top layer, above all of these. */
+  --z-bar: 10;
+  --z-chat: 30;
+  --z-toast: 60;
+  --z-tour: 100;
+  --z-skip: 200;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000;
+    --surface: #1c1c1e;
+    --text: #f5f5f7;
+    --text-2: #a1a1a6;
+    --text-3: #6e6e73;
+    --edge: #7c7c80;
+    /* The accent stays the light one: white words on the brighter dark-mode blue are too faint to read. */
+    --link: #409cff;
+    --red: #ff6961;
+    --orange: #ff9f0a;
+    --switch-on: #248a3d;
+    --green: #30d158;
+    --purple: #da8fff;
+    --focus: #409cff;
+    --fill: rgba(118, 118, 128, .24);
+    --fill-strong: rgba(118, 118, 128, .36);
+    --hover: rgba(255, 255, 255, .05);
+    --sep: rgba(84, 84, 88, .6);
+    --accent-soft: rgba(10, 132, 255, .2);
+    --red-soft: rgba(255, 69, 58, .16);
+    --orange-soft: rgba(255, 159, 10, .16);
+    --green-soft: rgba(48, 209, 88, .18);
+    --purple-soft: rgba(191, 90, 242, .18);
+    --backdrop: rgba(0, 0, 0, .55);
+    --dim: rgba(0, 0, 0, .62);
+    --ambient:
+      radial-gradient(70vw 60vh at 12vw -8vh, rgba(10, 132, 255, .22), transparent 70%),
+      radial-gradient(60vw 55vh at 94vw 2vh, rgba(191, 90, 242, .16), transparent 70%),
+      radial-gradient(80vw 60vh at 62vw 108vh, rgba(64, 200, 224, .1), transparent 70%),
+      radial-gradient(50vw 50vh at -4vw 82vh, rgba(255, 159, 10, .05), transparent 70%);
+    --glass-bg: rgba(62, 62, 70, .38);
+    --glass-filter: blur(24px) saturate(200%) contrast(70%) brightness(60%);
+    --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, 0) 50%);
+    --glass-rim: inset 0 1px 0 rgba(255, 255, 255, .32), inset 0 0 0 .5px rgba(255, 255, 255, .16), inset 0 -1px 0 rgba(0, 0, 0, .3);
+    --glass-solid: #2c2c2e;
+    --glass-thick-bg: rgba(46, 46, 52, .76);
+    --glass-thick-filter: blur(40px) saturate(190%) contrast(70%) brightness(65%);
+    --glass-thick-sheen: linear-gradient(180deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, 0) 72px);
+    --glass-thick-solid: #2a2a2d;
+    --glass-bar-bg: rgba(28, 28, 30, .66);
+    --glass-bar-filter: blur(20px) saturate(190%) contrast(70%) brightness(80%);
+    --clear-bg: rgba(255, 255, 255, .1);
+    --clear-bg-hover: rgba(255, 255, 255, .16);
+    --clear-bg-active: rgba(255, 255, 255, .24);
+    --clear-solid: #1c1c1e;
+    --lens: rgba(255, 255, 255, .17);
+    --lens-on-glass: rgba(255, 255, 255, .17);
+    --track: rgba(255, 255, 255, 0);
+    --lens-live: rgba(255, 255, 255, .26);
+    --lens-solid: #636366;
+    --on-glass-hover: rgba(255, 255, 255, .1);
+    --on-glass-active: rgba(255, 255, 255, .16);
+    --on-glass-2: #d1d1d6;
+    --tint-shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 3px 10px rgba(0, 113, 227, .18);
+    --card-shadow: 0 0 0 .5px rgba(255, 255, 255, .08), inset 0 1px 0 rgba(255, 255, 255, .04);
+    --control-shadow: 0 0 0 .5px rgba(255, 255, 255, .06), 0 1px 2px rgba(0, 0, 0, .4);
+    --thumb-shadow: 0 1px 3px rgba(0, 0, 0, .35);
+    /* Short and light: on black a long shadow shows only where it falls on something bright, and dims it. */
+    --capsule-shadow: 0 0 0 .5px rgba(255, 255, 255, .1), 0 1px 3px rgba(0, 0, 0, .3), 0 3px 8px rgba(0, 0, 0, .22);
+    --pop-shadow: 0 0 0 .5px rgba(255, 255, 255, .12), 0 24px 64px rgba(0, 0, 0, .7);
+    --sheet-rim: inset 0 1px 0 rgba(255, 255, 255, .2), inset 0 0 0 .5px rgba(255, 255, 255, .1);
+  }
+}
+
+/* ----- 2. The reader's own settings, answered once, in the tokens -----
+   Every surface is built from the tokens above, so changing them here changes every surface. */
+
+/* Less transparency: glass turns into solid surfaces. The shapes, rims and shadows stay. */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --ambient: none;
+    --glass-bg: var(--glass-solid); --glass-filter: none; --glass-sheen: none;
+    --glass-thick-bg: var(--glass-thick-solid); --glass-thick-filter: none; --glass-thick-sheen: none;
+    --glass-bar-bg: var(--surface); --glass-bar-filter: none; --scrim-filter: none;
+    --clear-bg: var(--clear-solid); --clear-bg-hover: var(--clear-solid); --clear-bg-active: var(--clear-solid);
+    --lens: var(--lens-solid); --lens-live: var(--lens-solid);
+  }
+}
+/* A browser without backdrop-filter gets the same solid surfaces (none that runs Easel lacks it; this is the floor). */
+@supports not (backdrop-filter: blur(1px)) {
+  :root {
+    --glass-bg: var(--glass-solid); --glass-filter: none; --glass-sheen: none;
+    --glass-thick-bg: var(--glass-thick-solid); --glass-thick-filter: none; --glass-thick-sheen: none;
+    --glass-bar-bg: var(--surface); --glass-bar-filter: none; --scrim-filter: none;
+  }
+}
+/* More contrast: solid surfaces, a drawn edge on everything that floats or is pressed, stronger secondary words. */
+@media (prefers-contrast: more) {
+  :root {
+    --ambient: none;
+    --text-2: #48484a; --text-3: #636366; --edge: #48484a; --sep: rgba(0, 0, 0, .4); --on-glass-2: #1d1d1f;
+    --glass-bg: #fff; --glass-filter: none; --glass-sheen: none;
+    --glass-thick-bg: #fff; --glass-thick-filter: none; --glass-thick-sheen: none; --glass-bar-bg: var(--surface); --glass-bar-filter: none;
+    --clear-bg: #fff; --clear-bg-hover: #f2f2f4; --clear-bg-active: #e5e5ea;
+    --lens: #fff; --lens-live: #fff; --lens-on-glass: rgba(118, 118, 128, .28); --track: rgba(118, 118, 128, 0);
+    /* One line per edge: the outer one, from the shadow tokens. The inset rims would double it, and bars would cover them. */
+    --glass-rim: inset 0 0 0 0 transparent, inset 0 0 0 0 transparent, inset 0 0 0 0 transparent; --sheet-rim: inset 0 0 0 0 transparent; --tint-rim: inset 0 0 0 1px #003d82;
+    --card-shadow: 0 0 0 1px var(--edge); --control-shadow: 0 0 0 1px var(--edge); --thumb-shadow: 0 0 0 1px var(--edge);
+    --capsule-shadow: 0 0 0 1px var(--edge), 0 12px 32px rgba(0, 0, 0, .14); --pop-shadow: 0 0 0 1px var(--edge), 0 24px 64px rgba(0, 0, 0, .22);
+    --fill: rgba(118, 118, 128, .16); --fill-strong: rgba(118, 118, 128, .28);
+  }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --text-2: #c7c7cc; --text-3: #a1a1a6; --edge: #aeaeb2; --sep: rgba(255, 255, 255, .4); --on-glass-2: #f5f5f7;
+    --glass-bg: #000; --glass-thick-bg: #000; --clear-bg: #000; --clear-bg-hover: #1c1c1e; --clear-bg-active: #2c2c2e;
+    --lens: #3a3a3c; --lens-live: #3a3a3c; --lens-on-glass: #3a3a3c; --tint-rim: inset 0 0 0 1px #9cc8ff;
+    --capsule-shadow: 0 0 0 1px var(--edge); --pop-shadow: 0 0 0 1px var(--edge);
+  }
+}
+/* Less motion: nothing slides, springs or scales; states change at once. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scale: none !important; }
+}
+/* Forced colours: the system paints; Easel only makes sure every edge and every state is drawn with a line.
+   The tokens are answered here; the lines for buttons and the switch are in section 7, after the rules they correct. */
+@media (forced-colors: active) {
+  :root {
+    --ambient: none; --glass-filter: none; --glass-thick-filter: none; --glass-bar-filter: none; --scrim-filter: none; --glass-sheen: none; --glass-thick-sheen: none;
+    /* A forced background keeps the alpha it was given, so every glass is made solid here. */
+    --glass-bg: Canvas; --glass-thick-bg: Canvas; --glass-bar-bg: Canvas; --clear-bg: Canvas; --clear-bg-hover: Canvas; --clear-bg-active: Canvas;
+    --lens: Highlight; --lens-live: Highlight; --lens-solid: Highlight; --lens-on-glass: Highlight;
+  }
+}
+
+/* ----- 3. The ambient backdrop -----
+   One fixed layer under the whole page, so glass has colour to carry. It never moves and never repaints. */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--ambient);
+}
+
+/* ----- 4. Focus: one ring, for every control ----- */
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ----- 5. Buttons -----
+   In the content layer a button is a filled capsule (no glass: it lies on a card). The bar and the page header
+   turn theirs into glass by setting --btn-bg and --btn-shadow (see "glass control" in SPEC.md). */
+.btn {
+  --btn-bg: var(--fill); --btn-bg-hover: var(--fill-strong); --btn-bg-active: var(--fill-strong); --btn-shadow: 0 0 0 0 transparent;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: 13px; font-weight: 600;
+  color: var(--text); background-color: var(--btn-bg); border: 0; border-radius: var(--r-full); min-height: 32px; padding: 0 14px;
+  box-shadow: var(--btn-shadow); cursor: pointer; white-space: nowrap; text-decoration: none; -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--t-fast), box-shadow var(--t-fast), opacity var(--t-fast), scale var(--t-slide) var(--spring);
+}
+.btn:hover { background-color: var(--btn-bg-hover); text-decoration: none; }
+/* Pressed: goes in fast, comes back on the spring. */
+.btn:active { background-color: var(--btn-bg-active); scale: .96; transition-duration: var(--t-press); }
+.btn:disabled { opacity: .45; cursor: default; scale: none; }
+/* A button that is switched off answers neither the pointer nor a press, whatever kind it is. */
+.btn:disabled:hover, .btn:disabled:active { background-color: var(--btn-bg); }
+/* Tinted glass: one per context. */
+.btn.primary {
+  --btn-bg: var(--accent); --btn-bg-hover: var(--accent-hover); --btn-bg-active: var(--accent-hover); --btn-shadow: var(--tint-rim), var(--tint-shadow);
+  color: var(--on-accent); background-image: var(--tint-shade);
+}
+/* A second emphasis: colour in the words, never in a second background. */
+.btn.tint { color: var(--link); --btn-bg: var(--accent-soft); --btn-bg-hover: var(--accent-soft); --btn-bg-active: var(--accent-soft); }
+.btn.small { min-height: 28px; padding: 0 11px; }
+.btn.big { min-height: 40px; padding: 0 20px; font-size: 15px; }
+.btn.icon { width: 32px; padding: 0; }
+.btn.icon .ic { width: 16px; height: 16px; }
+.btn.busy .ic { animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* "Continue with ChatGPT", in ChatGPT's own black and white: a brand mark, so it is solid, not tinted glass. */
+.btn.gpt { --btn-bg: #000; --btn-bg-hover: #000; --btn-bg-active: #000; --btn-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 1px 2px rgba(0, 0, 0, .2), 0 4px 12px rgba(0, 0, 0, .16); color: #fff; background-image: none; }
+@media (prefers-color-scheme: dark) { .btn.gpt { --btn-bg: #fff; --btn-bg-hover: #fff; --btn-bg-active: #fff; --btn-shadow: inset 0 -1px 0 rgba(0, 0, 0, .12), 0 1px 2px rgba(0, 0, 0, .4); color: #000; } }
+
+/* ----- 6. Switch -----
+   A filled track in the content layer; the thumb is the one bright moving part, and it stretches while pressed. */
+.switch { display: inline-flex; align-items: center; cursor: pointer; user-select: none; min-height: 30px; -webkit-tap-highlight-color: transparent; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+/* Off, the track is a faint grey on a near-white card: the ring is what shows where the switch is. */
+.switch .track {
+  position: relative; width: 40px; height: 22px; border-radius: var(--r-full); background: var(--fill-strong); flex: none;
+  box-shadow: inset 0 0 0 1.5px var(--edge); transition: background-color var(--t), box-shadow var(--t);
+}
+.switch .track::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 18px; border-radius: var(--r-full); background: #fff;
+  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .06), 0 1px 3px rgba(0, 0, 0, .25), inset 0 -1px 0 rgba(0, 0, 0, .04);
+  transition: translate var(--t-slide) var(--spring), width var(--t-fast) var(--ease);
+}
+.switch input:checked + .track { background: var(--switch-on); box-shadow: inset 0 0 0 1.5px transparent; }
+.switch input:checked + .track::after { translate: 12px 0; }
+.switch:active input:not(:disabled) + .track::after { width: 28px; }
+.switch:active input:not(:disabled):checked + .track::after { translate: 8px 0; }
+.switch input:focus-visible + .track { outline: 2px solid var(--focus); outline-offset: 2px; }
+.switch input:disabled + .track { opacity: .45; }
+
+/* ----- 7. Forced colours: buttons and the switch -----
+   Last in the foundation, because these rules have the same weight as the ones above and must come after them. */
+@media (forced-colors: active) {
+  .btn { border: 1px solid ButtonText; }
+  .btn.primary { background: Highlight; color: HighlightText; border-color: Highlight; box-shadow: none; forced-color-adjust: none; }
+  .btn:disabled { border-color: GrayText; color: GrayText; opacity: 1; }
+  .switch .track { forced-color-adjust: none; background: Canvas; border: 1px solid ButtonText; box-shadow: none; }
+  .switch .track::after { top: 1px; left: 1px; background: ButtonText; box-shadow: none; }
+  .switch input:checked + .track { background: Highlight; border-color: Highlight; box-shadow: none; }
+  .switch input:checked + .track::after { background: HighlightText; }
+}
