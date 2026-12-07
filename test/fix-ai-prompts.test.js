@@ -226,7 +226,7 @@ test('a short ChatGPT rate limit is "busy", waited out once when OpenAI says how
   }
   sent = 0;
   replies.push(limited('subscription_sharing_usage_limit_exceeded', 0));
-  await assert.rejects(gpt.respond({ model: 'm' }), (err) => /reached a ChatGPT usage limit/.test(err.message) && err.limit);
+  await assert.rejects(gpt.respond({ model: 'm' }), (err) => /A ChatGPT usage limit has been reached/.test(err.message) && err.limit);
   assert.equal(sent, 1);
 });
 

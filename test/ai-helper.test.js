@@ -145,7 +145,7 @@ test('helper: signing in is Claude Code\'s own sign-in, started with nothing fro
 
   // Left open too long, or the page closed: the sign-in is ended, not left running.
   const slow = helper({ FAKE_AUTH: auth, EASEL_AI_LOGIN_WAIT_MS: '300' });
-  assert.deepEqual(await slow.ask({ id: 'login', cmd: 'login' }), { id: 'login', ok: false, signedIn: false, plan: null, error: 'The sign-in was not finished. Press the button to try again.' });
+  assert.deepEqual(await slow.ask({ id: 'login', cmd: 'login' }), { id: 'login', ok: false, signedIn: false, plan: null, error: 'The sign-in was not finished. Press Sign in with Claude to try again.' });
   slow.send({ id: 'again', cmd: 'login' });
   await new Promise((resolve) => setTimeout(resolve, 200));
   assert.equal(await slow.close(), 0);

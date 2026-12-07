@@ -147,7 +147,7 @@ test('reading what is due: a class from the top, then its files, a stretch at a 
   assert.deepEqual(result, { outlines: 1, files: 2, pending: 1 });
   assert.deepEqual(asked[0], ['outline', CANVAS, 10, [{ id: '12', from: 'instructions in 10' }]]);
   assert.deepEqual(asked.slice(1).map((a) => a[2]), [{ bytes: true }, { bytes: true }]);
-  assert.deepEqual(notes, ['Read the course materials for BIO 101: 1 module, 1 page, 1 announcement. Reading 3 files now.']);
+  assert.deepEqual(notes, ['Read BIO 101: 1 module, 1 page, 1 announcement. Reading 3 files now.']);
   // Asked again: only what is missing, and the class is not read from the top a second time.
   asked.length = 0;
   result = await readMaterials(CANVAS, [course], log, { ...deps, until: now + 40e3 });

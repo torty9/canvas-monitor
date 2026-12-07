@@ -79,7 +79,7 @@ test('syllabus: a sign-in page sent in place of a PDF is not taken for the file'
     [/^\/files\/7\/download/, () => new Response('<!DOCTYPE html><title>Sign in</title>', { headers: { 'Content-Type': 'text/html' } })],
     [/./, () => ({ body: [] })],
   ]);
-  assert.deepEqual([r.files[0].error, r.files[0].bytes], ['Could not download the file (Canvas sent a web page in its place).', undefined]);
+  assert.deepEqual([r.files[0].error, r.files[0].bytes], ['Couldn’t download the file (Canvas sent a web page in its place).', undefined]);
   // So the log does not mark it as read, and it is downloaded again next time.
   const time = clock();
   const log = new SyllabusLog(memoryStorage().cache, { now: time.now, read });
@@ -96,7 +96,7 @@ test('syllabus: the size Canvas states is not trusted; the download is counted a
     [/^\/files\/7\/download/, () => new Response(big)],
     [/./, () => ({ body: [] })],
   ]);
-  assert.deepEqual([r.files[0].error, r.files[0].bytes], ['File is larger than 15 MB.', undefined]);
+  assert.deepEqual([r.files[0].error, r.files[0].bytes], ['The file is larger than 15 MB.', undefined]);
 });
 
 test('syllabus: links keep their address, a syllabus file is not crowded out, and the modules are paged', async () => {
@@ -151,24 +151,24 @@ test('syllabus: with no address from Canvas at all, the preview address still ge
   assert.deepEqual([r.files[0].error, new TextDecoder().decode(r.files[0].bytes)], [undefined, PDF]);
   // An address anywhere else is not followed.
   const { r: away, calls } = await collect(pdfRoutes({ url: '' }, [[/^\/api\/v1\/files\/7\/public_url$/, () => ({ body: { public_url: 'https://files.example.com/Syllabus.pdf' } })]]));
-  assert.equal(away.files[0].error, 'Could not download the file (Canvas answered 404).');
+  assert.equal(away.files[0].error, 'Couldn’t download the file (Canvas answered 404).');
   assert.ok(!calls.some((u) => u.includes('example.com')));
 });
 
 test('syllabus: a file that will not download says why, and is tried again within minutes, a few times', async () => {
   const failing = pdfRoutes({ url: `${BASE}/files/7/download` }, [[/^\/files\/7\/download/, () => ({ status: 403, body: {} })]]);
   const { r } = await collect(failing);
-  assert.deepEqual([r.files[0].error, r.files[0].retry], ['Could not download the file (Canvas answered 403).', true]);
+  assert.deepEqual([r.files[0].error, r.files[0].retry], ['Couldn’t download the file (Canvas answered 403).', true]);
   // A file Canvas has locked for the student is said to be that, and waits for the daily check.
   const { r: locked } = await collect(pdfRoutes({ url: '', locked_for_user: true }, []));
-  assert.deepEqual([locked.files[0].error, locked.files[0].retry], ['Canvas has this file locked.', undefined]);
+  assert.deepEqual([locked.files[0].error, locked.files[0].retry], ['The file is locked in Canvas.', undefined]);
 
   const time = clock();
   const log = new SyllabusLog(memoryStorage().cache, { now: time.now, read });
   let routes = failing;
   const deps = { collect: (base, want) => collect(routes, want).then((x) => x.r), note: () => {} };
   await readSyllabi(BASE, [course], log, deps);
-  assert.deepEqual(log.summary(10).problems, ['Ant304- FALL 2026 - Syllabus.pdf: Could not download the file (Canvas answered 403).']);
+  assert.deepEqual(log.summary(10).problems, ['Ant304- FALL 2026 - Syllabus.pdf: Couldn’t download the file (Canvas answered 403).']);
   // Not at once, but ten minutes later: five more times, and then with the daily check.
   time.forward(9 * 60 * 1000);
   assert.deepEqual(log.wanted([10]), []);

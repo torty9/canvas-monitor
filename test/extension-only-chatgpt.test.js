@@ -80,14 +80,14 @@ test('signing in: what OpenAI is asked, what comes back is checked, and what is 
 
 test('a sign-in that does not come back as it left connects nothing', async () => {
   const cases = [
-    ['another state', (back) => back.replace(/state=[^&]+/, 'state=made-up'), /not the one Easel started/],
-    ['another address', (back) => back.replace('127.0.0.1', 'localhost'), /not the one Easel started/],
-    ['another port', (back) => back.replace(/:\d+\//, ':8080/'), /not the one Easel started/],
-    ['another path', (back) => back.replace('/auth/callback', '/auth/other'), /not the one Easel started/],
-    ['no code', (back) => back.replace(/&code=[^&]+/, ''), /did not finish registering/],
-    ['no registration', (back) => back.replace(/&client_id=[^&]+/, ''), /did not finish registering/],
-    ['the placeholder as its registration', (back) => back.replace(/client_id=[^&]+/, 'client_id=dynamic_agent_client'), /did not finish registering/],
-    ['not an address', () => 'nonsense', /expected form/],
+    ['another state', (back) => back.replace(/state=[^&]+/, 'state=made-up'), /isn’t the one Easel started/],
+    ['another address', (back) => back.replace('127.0.0.1', 'localhost'), /isn’t the one Easel started/],
+    ['another port', (back) => back.replace(/:\d+\//, ':8080/'), /isn’t the one Easel started/],
+    ['another path', (back) => back.replace('/auth/callback', '/auth/other'), /isn’t the one Easel started/],
+    ['no code', (back) => back.replace(/&code=[^&]+/, ''), /didn’t finish registering/],
+    ['no registration', (back) => back.replace(/&client_id=[^&]+/, ''), /didn’t finish registering/],
+    ['the placeholder as its registration', (back) => back.replace(/client_id=[^&]+/, 'client_id=dynamic_agent_client'), /didn’t finish registering/],
+    ['not an address', () => 'nonsense', /a form Easel didn’t expect/],
   ];
   for (const [what, change, said] of cases) {
     const { ai, gpt, kept } = setup();
@@ -98,7 +98,7 @@ test('a sign-in that does not come back as it left connects nothing', async () =
   }
   // The student says no on OpenAI's page.
   const no = setup();
-  assert.deepEqual(await no.gpt.finish(no.ai.approve((await no.gpt.begin()).url, { deny: true })), { ok: false, error: 'You did not allow it, so nothing was connected.' });
+  assert.deepEqual(await no.gpt.finish(no.ai.approve((await no.gpt.begin()).url, { deny: true })), { ok: false, error: 'Easel wasn’t allowed to use your ChatGPT plan, so nothing was connected.' });
   assert.equal(no.ai.requests.length, 0);
   // Left open too long, cancelled, or never started.
   const late = setup();
@@ -159,7 +159,7 @@ test('signing in again is the short way, and only for the same account', async (
   // Someone else signs in on that page: not connected, and said.
   ai.person = { sub: 'user-other', email: 'roommate@example.edu' };
   let result = await gpt.finish(ai.approve((await gpt.begin()).url));
-  assert.match(result.error, /^That is a different ChatGPT account/);
+  assert.match(result.error, /^That’s a different ChatGPT account/);
   assert.equal((await gpt.status()).signedIn, false);
   // OpenAI answering for another registration than Easel's.
   const back = ai.approve((await gpt.begin()).url);
@@ -276,7 +276,7 @@ test('a token OpenAI no longer takes is renewed once and the request sent again;
   const real = ai.fetch;
   gpt.fetch = (url, init) => (url.endsWith('/responses') ? (ai.requests.push({ url }), Promise.resolve(json({ error: { message: 'no' } }, 401))) : real(url, init));
   const err = await refused(gpt.ask('x', { model: 'haiku' }));
-  assert.deepEqual([err.message, err.signIn, err.status, ai.of('/responses').length], ['ChatGPT did not accept the sign-in. Open Settings and sign in again.', true, 401, 2]);
+  assert.deepEqual([err.message, err.signIn, err.status, ai.of('/responses').length], ['ChatGPT didn’t accept the sign-in. Open Settings and sign in again.', true, 401, 2]);
 });
 
 test('what OpenAI refuses is said in the student\'s words', async () => {
@@ -284,18 +284,18 @@ test('what OpenAI refuses is said in the student\'s words', async () => {
   ai.reply(said('{"1": "x"}'));
   await gpt.ask('x', {}); // the models are known from here on
   const cases = [
-    [json({ error: { code: 'subscription_sharing_user_not_eligible', message: 'Not eligible.' } }, 403), /cannot use its plan in other apps\. On a school or work account/, {}],
-    [json({ error: { code: 'subscription_sharing_usage_limit_exceeded' } }, 429), /reached a ChatGPT usage limit.*chatgpt\.com\/settings\/usage/, { limit: true }],
+    [json({ error: { code: 'subscription_sharing_user_not_eligible', message: 'Not eligible.' } }, 403), /can’t use its plan in other apps\. On a school or work account/, {}],
+    [json({ error: { code: 'subscription_sharing_usage_limit_exceeded' } }, 429), /A ChatGPT usage limit has been reached.*chatgpt\.com\/settings\/usage/, { limit: true }],
     // Any other 429 is a short rate limit, not the plan's usage limit.
     [json({ error: { message: 'Slow down.' } }, 429), /^ChatGPT is busy right now\. Try again in a moment\.$/, {}],
     [json({ error: { code: 'subscription_sharing_usage_unavailable' } }, 503), /couldn’t check your usage just now/, {}],
     [json({ error: { code: 'subscription_sharing_user_unavailable' } }, 503), /couldn’t look up your account just now/, {}],
-    [json({ error: { code: 'subscription_sharing_unsupported_capability', param: 'temperature', message: 'Not supported.' } }, 400), /^ChatGPT refused the request \(subscription_sharing_unsupported_capability \(temperature\)\): Not supported\.$/, {}],
-    [json({ error: { message: 'Workspace policy.' } }, 403), /^ChatGPT does not allow this for your account: Workspace policy\.$/, {}],
-    [new Response('<html>bad gateway</html>', { status: 502 }), /not answering right now/, {}],
+    [json({ error: { code: 'subscription_sharing_unsupported_capability', param: 'temperature', message: 'Not supported.' } }, 400), /^ChatGPT refused the request \(subscription_sharing_unsupported_capability \(temperature\)\)\. Not supported\.$/, {}],
+    [json({ error: { message: 'Workspace policy.' } }, 403), /^ChatGPT doesn’t allow this for your account\. Workspace policy\.$/, {}],
+    [new Response('<html>bad gateway</html>', { status: 502 }), /isn’t answering right now/, {}],
     // Refusals that arrive inside the stream.
-    [[{ type: 'response.failed', response: { error: { code: 'subscription_sharing_usage_limit_exceeded', message: 'Limit.' } } }], /reached a ChatGPT usage limit/, { limit: true }],
-    [[{ type: 'error', error: { code: 'server_error', message: 'Something broke.' } }], /^ChatGPT refused the request \(server_error\): Something broke\.$/, {}],
+    [[{ type: 'response.failed', response: { error: { code: 'subscription_sharing_usage_limit_exceeded', message: 'Limit.' } } }], /A ChatGPT usage limit has been reached/, { limit: true }],
+    [[{ type: 'error', error: { code: 'server_error', message: 'Something broke.' } }], /^ChatGPT refused the request \(server_error\)\. Something broke\.$/, {}],
     [[{ type: 'response.output_text.delta', delta: '{"1": "half' }, { type: 'response.incomplete', response: {} }], /stopped before the answer was finished/, {}],
     // The stream ends without OpenAI saying the answer is complete: half an answer is not used.
     [stream(said('{"1": "x"}').slice(0, 3), { end: false }), /broke off before the answer was finished/, {}],
@@ -431,7 +431,7 @@ test('Ask Easel on ChatGPT: lookups end, impossible dates are sent back once, an
   // A usage limit, a lost sign-in, an empty question, an empty answer: one plain error each.
   s = await signedIn();
   s.ai.reply(json({ error: { code: 'subscription_sharing_usage_limit_exceeded' } }, 429));
-  assert.match((await chat(s))[0].message, /reached a ChatGPT usage limit/);
+  assert.match((await chat(s))[0].message, /A ChatGPT usage limit has been reached/);
   assert.deepEqual(await chat(setup()), [{ type: 'error', message: 'ChatGPT is not connected. Open Settings to connect it.' }]);
   s = await signedIn();
   assert.deepEqual([await chat(s, { message: '   ' }), s.ai.requests.length], [[{ type: 'error', message: 'Type a question first.' }], 0]);
@@ -478,7 +478,7 @@ test('the same Ask Easel as on Claude: its instructions and its date check are t
   const source = fs.readFileSync(path.join(__dirname, '..', 'lib', 'chat.js'), 'utf8');
   const claude = vm.runInNewContext(/const SYSTEM_PROMPT = (`(?:[^`\\]|\\[\s\S])*`);/.exec(source)[1]);
   const swaps = [
-    ['say truthfully that Ask Easel runs on Claude, through the Claude CLI on their computer.', 'say truthfully that Ask Easel runs on ChatGPT, on their own ChatGPT plan.'],
+    ['say truthfully that Ask Easel runs on Claude, through Claude Code on their computer.', 'say truthfully that Ask Easel runs on ChatGPT, on their own ChatGPT plan.'],
     ['Your working directory holds a fresh, read-only export of everything Easel has read from the student\'s Canvas account:',
       'You have a fresh, read-only export of everything Easel has read from the student\'s Canvas account, as plain files. You look things up in it with three tools: read_file (one file\'s text), search (a word or phrase across the files) and list_files (what files there are). The files:'],
   ];

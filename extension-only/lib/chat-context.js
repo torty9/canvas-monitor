@@ -323,7 +323,7 @@ function buildContext(input, now = Date.now()) {
 
   // ----- course materials: modules, pages, files, every announcement of the term -----
   const material = new Map(); // course id -> { paths, note, review, rec }
-  const notRead = 'Course materials (modules, lecture files, study guides, older announcements): NOT READ YET. Easel reads them in the background after a sync; until then, point to the class\'s Modules page in Canvas.';
+  const notRead = 'Course materials (modules, lecture files, study guides, older announcements): NOT READ YET. Easel reads them after it updates from Canvas; until then, point to the class\'s Modules page in Canvas.';
   for (const c of data.courses) {
     const rec = input.materials ? input.materials.record(c.id) : null;
     if (!rec) continue;
@@ -363,7 +363,7 @@ function buildContext(input, now = Date.now()) {
   }
   const instructionsNote = instructionsRead
     ? 'Assignment instructions: one file per assignment under instructions/, named on that assignment\'s line as "instructions: <file>". Each file ends with what the syllabus, the announcements, the pages and the files of the class say about that assignment by name, which is often where the deadline or the form for an otherwise empty assignment is. An assignment without a file has no instruction text in Canvas and is not named anywhere else in the class (usual for outside tools, in-class work, and anything still locked).'
-    : 'Assignment instructions: NOT READ YET. The Chrome extension picks up an update on its next sync and then delivers them; until then, point to the assignment\'s Canvas page.';
+    : 'Assignment instructions: NOT READ YET. Easel reads them the next time it updates from Canvas; until then, point to the assignment\'s Canvas page.';
 
   // ----- one file per class -----
   for (const c of data.courses) {
@@ -454,7 +454,7 @@ function buildContext(input, now = Date.now()) {
   ];
 
   const ov = ['# Canvas overview', ''];
-  ov.push(`Last successful Canvas sync: ${input.fetchedAt ? when(input.fetchedAt) : 'never'}`);
+  ov.push(`Last updated from Canvas: ${input.fetchedAt ? when(input.fetchedAt) : 'never'}`);
   if (input.signedOut) ov.push('WARNING: Chrome is signed out of Canvas, so this data is not updating.');
   else if (input.error) ov.push(`WARNING: the most recent Canvas check failed (${oneLine(input.error)}), so this data may be out of date.`);
   ov.push(instructionsNote);

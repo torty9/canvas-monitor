@@ -13,3 +13,13 @@ test('chat: a weekday that does not belong to its date is caught, right dates ar
     'Next term starts Mon, Jan 4. Scored 3 of 12 on Dec 3. Today, Tue Dec 1.', 'Saturday, December 5 at 11:59 PM',
   ].join('\n'), now), []);
 });
+
+test('chat: a run that cannot start or stops with nothing said is told in Easel\'s words, the reason a sentence of its own', async () => {
+  const { runTurn } = require('../lib/chat');
+  const os = require('os');
+  const quiet = () => {};
+  const missing = await runTurn({ bin: '/nonexistent/claude', cwd: os.tmpdir(), args: [], prompt: '', emit: quiet });
+  assert.deepEqual(missing, { ok: false, error: 'Couldn’t start Claude Code. Spawn /nonexistent/claude ENOENT.' });
+  const silent = await runTurn({ bin: process.execPath, cwd: os.tmpdir(), args: ['-e', 'process.exit(3)'], prompt: '', emit: quiet });
+  assert.deepEqual(silent, { ok: false, text: '', usage: null, error: 'Claude Code stopped unexpectedly (exit code 3).' });
+});

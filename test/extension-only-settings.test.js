@@ -6,10 +6,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-const { memoryStorage } = require('../extension-only/lib/storage');
 const { EaselState } = require('../extension-only/lib/state');
-const { canvasFromInput } = require('../extension-only/lib/raw');
 const yourData = require('../extension-only/lib/your-data');
 const helperSetup = require('../extension-only/lib/helper-setup');
 
@@ -19,151 +16,8 @@ const PAGES = ['settings.html', 'privacy.html', 'syllabus.html', 'ai.html', 'dat
 // What a script made, as plain values (the scripts run in a scope of their own).
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
-// ----- a page to run the scripts in: elements, text, events, focus; no layout -----
-
-function fakePage({ hash = '', userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/153', platform = 'MacIntel' } = {}) {
-  const doc = { activeElement: null };
-  class Node {
-    constructor(tag, text) {
-      Object.assign(this, { nodeType: tag ? 1 : 3, tagName: tag ? tag.toUpperCase() : undefined, text, attrs: new Map(), kids: [], parent: null, listeners: {}, own: {} });
-    }
-    setAttribute(k, v) { this.attrs.set(k, String(v)); }
-    getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
-    hasAttribute(k) { return this.attrs.has(k); }
-    get id() { return this.getAttribute('id') || ''; }
-    get className() { return this.getAttribute('class') || ''; }
-    set className(v) { this.setAttribute('class', v); }
-    get disabled() { return this.hasAttribute('disabled'); }
-    get href() { return this.getAttribute('href'); }
-    get checked() { return 'checked' in this.own ? this.own.checked : this.hasAttribute('checked'); }
-    set checked(v) { this.own.checked = v; }
-    get open() { return 'open' in this.own ? this.own.open : this.hasAttribute('open'); }
-    set open(v) { this.own.open = v; }
-    get value() { return 'value' in this.own ? this.own.value : this.getAttribute('value') || ''; }
-    set value(v) { this.own.value = v; }
-    get isConnected() { return this === doc.body || Boolean(this.parent && this.parent.isConnected); }
-    append(...nodes) {
-      for (const n of nodes) {
-        const node = n instanceof Node ? n : new Node(null, String(n));
-        if (node.parent) node.remove();
-        node.parent = this;
-        this.kids.push(node);
-      }
-    }
-    replaceChildren(...nodes) {
-      if (doc.activeElement && doc.activeElement !== this && this.contains(doc.activeElement)) doc.activeElement = null; // as a browser does when the focused element leaves the page
-      for (const kid of this.kids) kid.parent = null;
-      this.kids = [];
-      this.append(...nodes);
-    }
-    remove() {
-      if (!this.parent) return;
-      this.parent.kids = this.parent.kids.filter((k) => k !== this);
-      this.parent = null;
-    }
-    contains(node) { for (let n = node; n; n = n.parent) if (n === this) return true; return false; }
-    addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
-    // An event at this element, heard here and by everything it is inside of.
-    fire(type, extra = {}) {
-      const event = { type, target: this, prevented: false, preventDefault() { this.prevented = true; }, ...extra };
-      for (let n = this; n; n = n.parent) for (const fn of n.listeners[type] || []) fn(event);
-      return event;
-    }
-    click() {
-      if (this.disabled) return;
-      this.fire('click');
-      if (this.tagName === 'BUTTON' && this.getAttribute('type') === 'submit') {
-        for (let n = this.parent; n; n = n.parent) if (n.tagName === 'FORM') return void n.fire('submit');
-      }
-    }
-    focus() { if (!this.disabled && this.isConnected) doc.activeElement = this; }
-    showModal() { this.open = true; }
-    scrollIntoView() { doc.scrolledTo = this.id; }
-    get textContent() { return this.nodeType === 3 ? this.text : this.kids.map((k) => k.textContent).join(''); }
-    set textContent(text) { this.replaceChildren(...(text === '' ? [] : [String(text)])); }
-    // A dialog closed with a value, or with Escape (no value): heard by its 'close' listeners.
-    close(value) { this.open = false; this.returnValue = value ?? ''; this.fire('close'); }
-    all(found = []) {
-      if (this.nodeType === 1) found.push(this);
-      for (const kid of this.kids) kid.all(found);
-      return found;
-    }
-  }
-  const el = (tag, attrs = {}, ...kids) => { const n = new Node(tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); n.append(...kids); return n; };
-  doc.body = el('body', {});
-  doc.createElement = (tag) => new Node(tag);
-  doc.createTextNode = (text) => new Node(null, text);
-  doc.getElementById = (id) => doc.body.all().find((n) => n.id === id) || null;
-  // The page as settings.html lays it out: four sections, three of them filled in by a script.
-  const html = read('pages/settings.html');
-  for (const part of ['canvas', 'ai', 'data', 'help']) {
-    assert.match(html, new RegExp(`<section id="${part}"`), part);
-    doc.body.append(el('section', { id: part }, ...(part === 'help' ? [] : [el('div', { id: `${part}-app` })])));
-  }
-  // The page's one status line, where what changed is said once.
-  assert.match(html, /<p id="say" class="sr" role="status"><\/p>/);
-  doc.body.append(el('p', { id: 'say', class: 'sr', role: 'status' }));
-  const heard = {};
-  const windowEvents = [];
-  const window = {
-    addEventListener: (type, fn) => (heard[type] ||= []).push(fn),
-    dispatchEvent: (event) => { windowEvents.push(event.type); for (const fn of heard[event.type] || []) fn(event); },
-    localStorage: (() => {
-      const held = new Map();
-      return { held, get length() { return held.size; }, key: (i) => [...held.keys()][i] ?? null, getItem: (k) => (held.has(k) ? held.get(k) : null), setItem: (k, v) => held.set(k, String(v)), removeItem: (k) => held.delete(k) };
-    })(),
-  };
-  // Time stands still until a test moves it: timers are kept and run when the test says so.
-  const clock = { now: Date.parse('2026-12-02T12:00:00Z'), timers: new Map(), next: 1 };
-  class FakeDate extends Date { static now() { return clock.now; } }
-  const setTimeout = (fn, ms) => { clock.timers.set(clock.next, { fn, at: clock.now + ms }); return clock.next++; };
-  const clearTimeout = (id) => clock.timers.delete(id);
-  // Lets `ms` pass, running each timer that comes due, in order, and whatever it starts.
-  const pass = async (ms) => {
-    const until = clock.now + ms;
-    for (;;) {
-      const due = [...clock.timers.entries()].filter(([, t]) => t.at <= until).sort((a, b) => a[1].at - b[1].at)[0];
-      if (!due) break;
-      clock.timers.delete(due[0]);
-      clock.now = due[1].at;
-      await due[1].fn();
-      await settle();
-    }
-    clock.now = until;
-  };
-  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve)); };
-
-  const sent = []; // every message a script sent to the background script
-  const copied = [];
-  const local = new Map(); // chrome.storage.local, for what the pages touch there directly
-  const chrome = {
-    answer: () => null, // the background script, as a test wants it to answer
-    runtime: { id: 'abcdefghijklmnopabcdefghijklmnop', sendMessage: async (message) => { sent.push(JSON.parse(JSON.stringify(message))); return chrome.answer(message); },
-      getManifest: () => JSON.parse(read('manifest.json')) },
-    // What Chrome was asked for and what it gave: a site (origins), or talking to the helper for Claude
-    // (permissions: 'nativeMessaging'). `allow` is the student's answer to Chrome's question.
-    permissions: { asked: [], removed: [], allow: true, granted: new Set(), contains: async (what) => (what.origins || what.permissions).every((o) => chrome.permissions.granted.has(o)),
-      request: async (what) => { const names = what.origins || what.permissions; chrome.permissions.asked.push(names); if (chrome.permissions.allow) for (const o of names) chrome.permissions.granted.add(o); return chrome.permissions.allow; },
-      remove: async (what) => { const names = what.origins || what.permissions; chrome.permissions.removed.push(names); for (const o of names) chrome.permissions.granted.delete(o); return true; } },
-    storage: { local: { held: local, get: async (keys) => (keys == null ? Object.fromEntries(local) : {}), remove: async (keys) => { for (const k of [].concat(keys)) local.delete(k); } } },
-    tabs: { onUpdated: { addListener() {} }, onRemoved: { addListener() {} }, create: async () => ({ id: 1 }), remove: async () => {}, getCurrent: async () => null, update: async () => {} },
-  };
-  const storage = memoryStorage();
-  const location = { hash, href: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/pages/settings.html' + hash };
-  const context = vm.createContext({ document: doc, window, chrome, location, navigator: { userAgent, platform, clipboard: { writeText: async (text) => { copied.push(text); } } },
-    Event: class { constructor(type) { this.type = type; } }, Date: FakeDate, setTimeout, clearTimeout, getSelection: () => ({ selectAllChildren() {} }), confirm: () => context.confirmAnswer !== false,
-    URL, Blob, TextEncoder, TextDecoder, console, easelStorage: () => storage, EaselState, canvasFromInput, looksLikeCanvas: async (address) => context.isCanvas(address), isCanvas: () => true, somethingAt: async (address) => context.isThere(address), isThere: () => true, ...yourData, ...helperSetup });
-  const run = (file) => vm.runInContext(read(`pages/${file}`), context, { filename: file });
-  const $ = (id) => doc.getElementById(id);
-  const textOf = (id) => ($(id) ? $(id).textContent.replace(/\s+/g, ' ').trim() : null);
-  return { doc, window, windowEvents, chrome, sent, copied, storage, location, context, clock, pass, settle, run, $, textOf };
-}
-
-// What the background script says about AI (see aiStatus() in worker.js).
-const NO_CHATGPT = { signedIn: false, planUse: false, email: null, known: false, signingIn: false, welcomed: false, models: null,
-  origins: ['https://auth.openai.com/*', 'https://api.openai.com/*', 'http://127.0.0.1/*'], usagePage: 'https://chatgpt.com/settings/usage' };
-const statusOf = (extra = {}) => ({ provider: 'claude', claudeCode: { installed: false, claude: false }, chatgpt: NO_CHATGPT, on: false, connected: false, models: { summary: 'haiku', grades: 'sonnet', chat: 'sonnet' }, ...extra });
-const READY = { installed: true, claude: true, signedIn: true, plan: 'pro' };
+// The stand-in page the Settings scripts run in, and what the background script says about AI.
+const { fakePage, statusOf, NO_CHATGPT, READY } = require('./support/settings-page');
 
 // ----- the pages as files -----
 
@@ -257,7 +111,7 @@ test('Settings, Canvas: the link Easel reads, and "Change" to connect a differen
   assert.deepEqual(plain(page.chrome.permissions.asked), []);
   // Chrome's question, answered no: nothing changes.
   page.chrome.permissions.allow = false;
-  assert.equal(await submit('canvas.other.edu'), 'Chrome didn’t allow Easel to read canvas.other.edu, so nothing was changed. Press Connect again to allow it.');
+  assert.equal(await submit('canvas.other.edu'), 'Chrome didn’t allow Easel to read canvas.other.edu, so nothing was changed. Press Connect again and choose Allow.');
   assert.deepEqual(plain(page.chrome.permissions.asked), [['https://canvas.other.edu/*']]);
   page.chrome.permissions.allow = true;
   // Nothing at that address (a typo, a username with a dot in it): said before Chrome is asked anything.
@@ -392,12 +246,12 @@ test('Settings, AI: "Set up Claude" says where the setup stands, and never that 
   assert.equal(card().kids[0].textContent, 'Setting up Claude');
   const steps = card().all().find((n) => n.tagName === 'OL');
   assert.equal(steps.kids.length, 2, 'two steps in Terminal');
-  assert.equal(steps.kids[0].textContent, 'Open Terminal: press ⌘ and Space, type Terminal, press Return.');
+  assert.equal(steps.kids[0].textContent, 'Open Terminal. Press ⌘ and Space, type Terminal, then press Return.');
   assert.match(steps.kids[1].textContent, /^Paste the setup command with ⌘V and press Return\./);
   assert.equal(page.textOf('setup-command'), page.copied[0]);
   assert.equal(page.textOf('copy'), 'Copied');
   assert.equal(page.doc.activeElement.id, 'copy', 'the keyboard goes on to the command');
-  assert.deepEqual([page.$('more-does').open, page.$('more-does').kids.map((k) => k.textContent)], [false, ['What does this do?', 'It downloads Easel’s setup script, checks that it is the one this version of Easel expects, and runs it. The script installs a small Easel helper and, if missing, Claude Code. No computer password is asked for.']]);
+  assert.deepEqual([page.$('more-does').open, page.$('more-does').kids.map((k) => k.textContent)], [false, ['What this command does', 'It downloads Easel’s setup script, checks that it’s the one this version of Easel expects, then runs it. The script installs Easel’s helper and, if it’s missing, Claude Code. It never asks for your computer’s password.']]);
   // Said once, from the page's status line; the card itself is not a live region.
   assert.deepEqual([page.textOf('cc-state'), page.$('cc-state').getAttribute('role')], ['Waiting for Terminal…', null]);
   await page.pass(100);
@@ -426,7 +280,7 @@ test('Settings, AI: "Set up Claude" says where the setup stands, and never that 
   // The setup command has done its work, and Claude Code is signed out: the checks say what is left.
   now = statusOf({ settingUp: true, claudeCode: { installed: true, claude: true, signedIn: false } });
   await page.pass(3000);
-  assert.equal(page.textOf('cc-state'), 'Claude Code is on this computer, but it is not signed in.');
+  assert.equal(page.textOf('cc-state'), 'Claude Code is on this computer, but it isn’t signed in.');
   assert.equal(page.textOf('sign-in'), 'Sign in with Claude');
   // Signed in: the background script has turned AI on, and the card is one switch that says so once.
   now = statusOf({ on: true, connected: true, claudeCode: READY });
@@ -466,7 +320,7 @@ test('Settings, AI: "Set up Claude" says where the setup stands, and never that 
 test('Settings, AI, on a computer the setup command is not for: one sentence, and ChatGPT one press away', async () => {
   for (const [system, sentence] of [
     [{ userAgent: 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) Chrome/153', platform: 'Linux x86_64' }, 'Claude needs a Mac or Linux computer. ChatGPT works on this Chromebook.'],
-    [{ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/153', platform: 'Win32' }, 'Claude setup is for Mac and Linux so far. ChatGPT works on Windows.']]) {
+    [{ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/153', platform: 'Win32' }, 'Claude needs a Mac or Linux computer. ChatGPT works on Windows.']]) {
     const page = fakePage(system);
     page.chrome.answer = (message) => statusOf(message.type === 'ai-provider' ? { provider: message.provider } : {});
     page.run('ai-page.js');
@@ -516,7 +370,7 @@ test('Settings, Your data: what is kept with its size, the export, and an erase 
   for (const file of ['settings-page.js', 'ai-page.js', 'data-page.js']) page.run(file);
   await page.settle();
   assert.match(page.textOf('state'), /^\d+ B kept in this browser$/);
-  assert.deepEqual([page.textOf('export'), page.textOf('erase')], ['Export my data', 'Erase everything']);
+  assert.deepEqual([page.textOf('export'), page.textOf('erase')], ['Export', 'Erase everything']);
   const kept = page.$('kept');
   assert.deepEqual([kept.tagName, kept.open, kept.kids[0].textContent], ['DETAILS', false, 'What is kept (4)']);
   const lines = page.$('inventory').kids.map((li) => li.textContent);
@@ -591,7 +445,7 @@ test('the syllabus page: the class as the heading, when it was saved, and the te
   for (const [answer, search, line] of [
     [{ status: 404, body: { error: 'No syllabus saved for this class yet.' } }, '?id=10', 'No syllabus saved for this class yet.'],
     [{ status: 404, body: { error: 'No syllabus saved for this class yet.' } }, '?id=../../x', 'No syllabus saved for this class yet.'],
-    [new Error('The database is closed.'), '?id=10', 'Couldn’t open the syllabus: The database is closed.']]) {
+    [new Error('The database is closed.'), '?id=10', 'Couldn’t open the syllabus. The database is closed.']]) {
     const empty = await show(answer, search);
     assert.deepEqual(empty.main.kids.map((k) => [k.tagName, k.textContent]), [['H1', 'Syllabus'], ['P', line]]);
     if (search !== '?id=10') assert.deepEqual(empty.asked, ['/syllabus/0'], 'only a number is ever asked for');
@@ -613,7 +467,7 @@ test('Settings, Canvas: the same link with its permission taken back asks Chrome
   await page.settle();
   page.$('canvas-change').click();
   // What was read from this Canvas is said to stay until it is erased.
-  assert.match(page.$('canvas-app').textContent, /Your marks and the items you added for canvas\.myschool\.edu stay in this browser and come back if you connect it again\. Everything else Easel read from canvas\.myschool\.edu is replaced once the new Canvas has been read, and its class files are removed\./);
+  assert.match(page.$('canvas-app').textContent, /Your marks and added items for canvas\.myschool\.edu stay in this browser and come back if you connect it again\. Everything else Easel read from canvas\.myschool\.edu is replaced once the new Canvas has been read\. Its class files are removed\./);
   assert.doesNotMatch(page.$('canvas-app').textContent, /What Easel read from canvas\.myschool\.edu stays/);
   page.$('canvas-link').value = 'https://canvas.myschool.edu/courses/1';
   page.$('canvas-connect').click();
@@ -698,7 +552,7 @@ test('Settings, AI: a failed answer keeps the chosen ChatGPT card and says why o
   page.chrome.answer = (message) => (message.type === 'ai-try' ? undefined : connected);
   page.$('try').click();
   await page.settle();
-  assert.deepEqual([page.$('provider-card').kids[0].textContent, page.textOf('ai-why')], ['ChatGPT', 'The extension did not answer. Reload this page.']);
+  assert.deepEqual([page.$('provider-card').kids[0].textContent, page.textOf('ai-why')], ['ChatGPT', 'Easel didn’t answer. Reload this page.']);
   // What is handed over names the class pages and files, for either choice.
   assert.match(page.$('more-sent').textContent, /syllabus text, the text of your class pages and files, and for questions your grades and due dates\) goes from Easel straight to OpenAI/);
   assert.match(read('pages/ai-page.js'), /syllabus text, the text of your class pages and files, and for questions your grades and due dates\) is handed to Claude Code/);
@@ -712,9 +566,9 @@ test('Settings, AI: when the browser will not copy the setup command, the page s
   await page.settle();
   page.$('copy').click();
   await page.settle();
-  assert.equal(page.textOf('copy-why'), 'Couldn’t copy it for you. The command is selected: press ⌘C.');
+  assert.equal(page.textOf('copy-why'), 'Couldn’t copy it for you. The command is selected. Press ⌘C.');
   await page.pass(100);
-  assert.equal(page.textOf('say'), 'Couldn’t copy it for you. The command is selected: press ⌘C.');
+  assert.equal(page.textOf('say'), 'Couldn’t copy it for you. The command is selected. Press ⌘C.');
 });
 
 test('Settings, Your data: erase goes through the background script, and says what it could not do', async () => {
@@ -740,12 +594,12 @@ test('Settings, Your data: erase goes through the background script, and says wh
   const first = await setUp();
   const text = first.$('data-app').textContent;
   assert.doesNotMatch(text, /Removing the extension in Chrome does the same|nothing is uploaded/);
-  assert.match(text, /Erasing asks the helper to delete that copy, and tells you if it couldn’t; removing the extension does not, so then delete the folder yourself\./);
+  assert.match(text, /Erasing asks the helper to delete that copy, and tells you if it couldn’t\. Removing Easel from Chrome does not delete it, so then delete the folder yourself\./);
   // The dialog promises only what Easel can do: ask the helper, and say if it could not.
   first.$('erase').click();
   await first.settle();
-  assert.match(first.textOf('erase-ask-text'), /If you use Claude, Easel also asks its helper to delete Claude’s copy of your class data, and tells you if it couldn’t\./);
-  assert.doesNotMatch(first.textOf('erase-ask-text'), /is deleted too/);
+  assert.match(first.textOf('erase-ask-more'), /If you use Claude, Easel asks its helper to delete Claude’s copy of your class data, and tells you if it couldn’t\./);
+  assert.doesNotMatch(`${first.textOf('erase-ask-text')} ${first.textOf('erase-ask-more')}`, /is deleted too/);
   first.$('erase-no').click();
   await first.settle();
 
@@ -762,16 +616,16 @@ test('Settings, Your data: erase goes through the background script, and says wh
   assert.equal(first.sent.filter((m) => m.type === 'erase').length, 1);
   await release();
   await first.settle();
-  assert.equal(first.textOf('note'), 'Everything is erased. Easel starts from its first page again. Signed out of ChatGPT here. ChatGPT couldn’t be told just now: to be sure, remove Easel under Settings, then Security and login, in ChatGPT. Claude still has a copy of your class data in the .easel folder in your home folder, because Easel couldn’t reach its helper. Delete that folder to remove it.');
+  assert.equal(first.textOf('note'), 'Everything is erased. Easel starts from its first page again. Signed out of ChatGPT here. Easel couldn’t tell ChatGPT just now. To be sure, remove Easel in ChatGPT, under Settings, then Security and login. Claude’s copy of your class data is still in the .easel folder in your home folder, because Easel couldn’t reach its helper. Delete that folder to remove it.');
   assert.deepEqual([...first.window.localStorage.held.keys()], ['other.key'], 'the page removes its own cm.* keys');
   assert.ok(first.windowEvents.includes('easel-erased'));
   assert.equal(first.doc.activeElement.id, 'export', 'the keyboard stays in the section');
 
   // Why the helper's copy is still there is said as what it was: it would not delete it, it is too old to, or it was not reached.
-  const COPY = 'Claude still has a copy of your class data in the .easel folder in your home folder, ';
+  const COPY = 'Claude’s copy of your class data is still in the .easel folder in your home folder, ';
   for (const [helper, claude, said] of [
-    ['refused', true, `${COPY}because Easel’s helper would not delete it. Delete that folder to remove it.`],
-    ['old', true, `${COPY}because the helper on this computer is an older one that cannot delete it. Delete that folder to remove it.`],
+    ['refused', true, `${COPY}because Easel’s helper wouldn’t delete it. Delete that folder to remove it.`],
+    ['old', true, `${COPY}because the helper on this computer is an older one that can’t delete it. Delete that folder to remove it.`],
     ['forgotten', true, ''],
     ['not-reached', false, ''], // Claude was never used here: there is no copy to speak of
   ]) {
@@ -786,12 +640,12 @@ test('Settings, Your data: erase goes through the background script, and says wh
   second.chrome.answer = (message) => { if (message.type === 'erase') throw new Error('Could not establish connection.'); return statusOf(); };
   await erase(second);
   assert.deepEqual([[...second.chrome.storage.local.held.keys()], await second.storage.kept.keys(), [...second.window.localStorage.held.keys()]], [['easel.canvas'], [], ['other.key']]);
-  assert.equal(second.textOf('note'), 'Everything Easel keeps in this browser is erased, but Easel’s background part didn’t answer. The ChatGPT sign-in was removed here, but OpenAI was not told: to be sure, remove Easel under Settings, then Security and login, in ChatGPT. If you used Claude, a copy of your class data may remain in the .easel folder in your home folder. Delete that folder to remove it.');
+  assert.equal(second.textOf('note'), 'Everything Easel keeps in this browser is erased. Easel couldn’t finish the rest. The ChatGPT sign-in was removed here, but OpenAI wasn’t told. To be sure, remove Easel in ChatGPT, under Settings, then Security and login. If you used Claude, a copy of your class data may remain in the .easel folder in your home folder. Delete that folder to remove it.');
   // An answer that says no is the same.
   const third = await setUp();
   third.chrome.answer = (message) => (message.type === 'erase' ? { ok: false, error: 'busy' } : statusOf());
   await erase(third);
-  assert.match(third.textOf('note'), /^Everything Easel keeps in this browser is erased, but Easel’s background part didn’t answer\./);
+  assert.match(third.textOf('note'), /^Everything Easel keeps in this browser is erased\. Easel couldn’t finish the rest\./);
   assert.ok(third.windowEvents.includes('easel-erased'));
 });
 
@@ -804,10 +658,10 @@ test('Settings, Your data: a failed export says so, and the keyboard stays on th
   page.$('export').focus();
   page.$('export').click();
   await page.settle();
-  assert.equal(page.textOf('note'), 'Couldn’t make the export: The disk is full. Try again.');
+  assert.equal(page.textOf('note'), 'Couldn’t make the export. The disk is full. Try again.');
   assert.equal(page.doc.activeElement.id, 'export');
   await page.pass(100);
-  assert.equal(page.textOf('say'), 'Couldn’t make the export: The disk is full. Try again.');
+  assert.equal(page.textOf('say'), 'Couldn’t make the export. The disk is full. Try again.');
 });
 
 test('the pages after the audit: no section is a live region', () => {
@@ -836,10 +690,10 @@ test('Settings, AI: "Set up Claude" has Chrome ask first; a no sets nothing up a
   await page.settle();
   assert.deepEqual(plain(page.chrome.permissions.asked), [['nativeMessaging']]);
   assert.ok(!page.sent.some((m) => m.type === 'ai-setup'), 'nothing was begun');
-  assert.equal(page.textOf('cc-why'), 'Chrome was not allowed to let Easel reach Claude Code, so nothing was set up. Press the button again and choose Allow.');
+  assert.equal(page.textOf('cc-why'), 'Chrome didn’t allow Easel to reach Claude Code, so nothing was set up. Press Set up Claude again and choose Allow.');
   assert.equal(page.textOf('connect'), 'Set up Claude');
   await page.pass(100);
-  assert.match(page.textOf('say'), /Chrome was not allowed to let Easel reach Claude Code/);
+  assert.match(page.textOf('say'), /Chrome didn’t allow Easel to reach Claude Code/);
 
   page.chrome.permissions.allow = true;
   page.$('connect').click();
@@ -859,10 +713,10 @@ test('Settings, AI: when Chrome no longer lets Easel reach the helper, one sente
   await page.settle();
   const card = () => page.$('provider-card');
   assert.equal(card().kids[0].textContent, 'Claude');
-  assert.equal(page.textOf('cc-state'), 'Chrome is not letting Easel reach Claude Code on this computer, so AI can’t run on Claude until you allow it.');
+  assert.equal(page.textOf('cc-state'), 'Chrome has stopped Easel from reaching Claude Code on this computer, so AI can’t run on Claude until you allow it.');
   assert.deepEqual([page.textOf('allow'), page.textOf('not-now')], ['Allow', 'Not now']);
   // Not said as something missing on this computer, and no steps in Terminal.
-  assert.doesNotMatch(card().textContent, /not installed|not on this computer|setup command|Terminal|Not connected|Set up Claude/);
+  assert.doesNotMatch(card().textContent, /not installed|not on this computer|isn’t on this computer|setup command|Terminal|Not connected|Set up Claude/);
   assert.deepEqual([page.$('connect'), page.$('setup-command'), page.$('checks')], [null, null, null]);
   assert.equal(page.clock.timers.size, 0, 'the page waits for the button, not for Terminal');
   await page.pass(100);
@@ -872,7 +726,7 @@ test('Settings, AI: when Chrome no longer lets Easel reach the helper, one sente
   page.$('allow').click();
   await page.settle();
   assert.deepEqual([plain(page.chrome.permissions.asked), page.sent.filter((m) => m.type !== 'ai-status')], [[['nativeMessaging']], []]);
-  assert.match(page.textOf('cc-why'), /Press the button again and choose Allow\./);
+  assert.match(page.textOf('cc-why'), /Press Allow again and choose Allow in Chrome’s prompt\./);
 
   // Chrome says yes: the background script is asked again, and Claude is back as it was.
   page.chrome.permissions.allow = true;
@@ -898,7 +752,7 @@ test('Settings, AI: when Chrome said yes but Easel has to start again, the page 
   page.chrome.answer = () => statusOf({ settingUp: true, claudeCode: { installed: false, claude: false, restart: true } });
   page.run('ai-page.js');
   await page.settle();
-  assert.equal(page.textOf('cc-state'), 'Chrome has allowed it. Easel has to start again once before it can reach Claude Code.');
+  assert.equal(page.textOf('cc-state'), 'Chrome has allowed Easel to reach Claude Code. Easel has to restart once for that to take effect.');
   assert.equal(page.textOf('restart'), 'Restart Easel');
   // What the press does is said before it is pressed, with what to do if Settings does not come back.
   assert.match(page.$('provider-card').textContent, /This page closes and comes back by itself\. If it does not, click Easel’s icon in the toolbar\.$/);
@@ -916,7 +770,7 @@ test('Settings, AI: when Chrome said yes but Easel has to start again, the page 
   };
   again.run('ai-page.js');
   await again.settle();
-  assert.equal(again.textOf('cc-state'), 'Chrome has allowed it, but starting Easel again was not enough. Quit Chrome completely and open it again, then come back to this page.');
+  assert.equal(again.textOf('cc-state'), 'Chrome has allowed Easel to reach Claude Code, but restarting Easel wasn’t enough. Quit Chrome completely and open it again, then come back to this page.');
   assert.deepEqual([again.$('restart'), again.$('connect'), again.$('setup-command'), again.clock.timers.size], [null, null, null, 0]);
   assert.doesNotMatch(again.$('provider-card').textContent, /Restart Easel|comes back by itself/);
   // "Not now" is the way out of either: the card is the start again, though nothing about Chrome has changed.

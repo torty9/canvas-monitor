@@ -27,9 +27,9 @@ async function dashboard(status) {
 
 test('fix-setup: Ask Easel says that Chrome has to allow Claude again, and its button asks Chrome', async () => {
   const page = await dashboard(SHUT);
-  assert.equal(page.log(), 'Chrome needs your OK again.AI is turned on, but Chrome is not letting Easel reach Claude Code on this computer.Allow');
+  assert.equal(page.log(), 'Chrome needs your permission again.AI is on, but Chrome has stopped Easel from reaching Claude Code on this computer.Allow');
   // Not said as Claude not answering, or as something to set up again.
-  assert.doesNotMatch(page.text(page.panel()), /not answering|setting up again|Check AI in Settings|is off|not installed/);
+  assert.doesNotMatch(page.text(page.panel()), /not answering|isn’t answering|setting up again|set up again|Check AI in Settings|is off|not installed/);
   assert.equal(page.panel().querySelector('form').hidden, true);
   const allow = () => page.find(page.panel(), 'button', 'Allow');
   assert.equal(allow().getAttribute('type'), 'button');
@@ -39,7 +39,7 @@ test('fix-setup: Ask Easel says that Chrome has to allow Claude again, and its b
   allow().click();
   await page.settle();
   assert.deepEqual(page.asked, ['nativeMessaging']);
-  assert.match(page.log(), /^Chrome needs your OK again\./);
+  assert.match(page.log(), /^Chrome needs your permission again\./);
 
   // And then yes: the background script is asked again, and the question field is back.
   page.allow = true;
@@ -50,12 +50,12 @@ test('fix-setup: Ask Easel says that Chrome has to allow Claude again, and its b
   assert.deepEqual(page.asked, ['nativeMessaging', 'nativeMessaging']);
   assert.equal(page.sent.filter((m) => m.type === 'ai-status').length, before + 1);
   assert.equal(page.panel().querySelector('form').hidden, false);
-  assert.doesNotMatch(page.log(), /Chrome needs your OK/);
+  assert.doesNotMatch(page.log(), /Chrome needs your permission/);
 });
 
 test('fix-setup: any other reason Claude cannot be reached is said as before', async () => {
   const page = await dashboard({ on: true, connected: false, provider: 'claude', claudeCode: { installed: false, claude: false } });
-  assert.match(page.log(), /^Easel can’t reach your AI right now\.AI is turned on, but Claude is not answering\. It may need signing in or setting up again\.Check AI in Settings$/);
+  assert.match(page.log(), /^Claude isn’t answering\.AI is on, but Easel can’t reach Claude right now\. It may need to be signed in or set up again\.Check AI in Settings$/);
   assert.equal(page.find(page.panel(), 'button', 'Allow'), null);
   assert.deepEqual(page.asked, []);
 });

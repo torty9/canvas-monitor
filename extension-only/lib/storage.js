@@ -84,8 +84,8 @@ function indexedArea(name = 'easel', factory = root.indexedDB) {
           db.onclose = () => { opening = null; };
           resolve(db);
         };
-        request.onerror = () => reject(request.error || new Error('Couldn’t open the browser’s storage.'));
-        request.onblocked = () => reject(new Error('The browser\'s storage is in use by an older copy of Easel. Close its other tabs.'));
+        request.onerror = () => reject(request.error || new Error('The browser couldn’t open what Easel keeps.'));
+        request.onblocked = () => reject(new Error('An older copy of Easel is open in another tab. Close Easel’s other tabs.'));
       }).catch((err) => {
         opening = null;
         throw err;
@@ -106,7 +106,7 @@ function indexedArea(name = 'easel', factory = root.indexedDB) {
       }
       const request = work(tx.objectStore(STORE));
       tx.oncomplete = () => resolve(request.result);
-      tx.onerror = tx.onabort = () => reject(tx.error || request.error || new Error('The browser\'s storage refused the request.'));
+      tx.onerror = tx.onabort = () => reject(tx.error || request.error || new Error('The browser refused the request.'));
     });
   };
   return {

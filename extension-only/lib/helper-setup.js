@@ -15,8 +15,8 @@
 // same site into bash, unchecked. That address keeps working, for them.
 (function (root) {
 const HELPER_PAGES = 'https://torty9.github.io/canvas-monitor';
-const HELPER_BUILD = '84137b330a14';
-const HELPER_SCRIPT_SHA256 = '7360024f166e52712b42a35a1f6aeac4b83f0e4b24b24834c9976e102f284b52';
+const HELPER_BUILD = 'd8c2930c73df';
+const HELPER_SCRIPT_SHA256 = '1c02160d52219ecc38a057f4f898263a9784239cc2949d45f06d226d93e57b8e';
 
 // One line for Terminal on a Mac or a Linux computer, in bash or zsh. It ends with the id of
 // this copy of Easel, so the helper answers this Easel only. A computer with neither of the

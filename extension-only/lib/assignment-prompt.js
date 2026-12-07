@@ -95,7 +95,7 @@ function foundLines(found, { max, quoteMax }) {
   let room = max;
   for (const p of list(found?.passages)) {
     if (room <= 0) break;
-    const quote = clip(text(p.quote), Math.min(quoteMax, room), 'Canvas, at the address above');
+    const quote = clip(text(p.quote), Math.min(quoteMax, room), 'Canvas, at the link above');
     // A calendar event or a module item names the assignment and has nothing to quote; the passages after it still count.
     if (!quote.trim()) {
       out.push('', `### Named in ${text(p.where)}`, ...(p.url ? [text(p.url)] : []));
@@ -113,15 +113,15 @@ function buildAssignmentPrompt({ item, course, raw = {}, packet, syllabus = '', 
   const a = packet?.assignment || raw;
   const resources = packet?.resources || [];
   const warnings = [...(packet?.warnings || [])];
-  if (!packet) warnings.push('The assignment’s files and full instructions have not been collected yet. Press Refresh files to collect them. Until then the instructions and rubric may be shortened.');
-  if (!text(a.description).trim()) warnings.push('Assignment instructions are unavailable or empty. Open Canvas to check for locked content or an outside assignment tool.');
-  if (!list(a.rubric).length) warnings.push('No rubric was returned by Canvas. Check the instructions and linked documents for grading criteria.');
+  if (!packet) warnings.push('The assignment’s files and full instructions haven’t been collected yet. Press Refresh files to collect them. Until then the instructions and rubric may be shortened.');
+  if (!text(a.description).trim()) warnings.push('Canvas has no instructions for this assignment. Open it in Canvas to check for locked content or an outside tool.');
+  if (!list(a.rubric).length) warnings.push('Canvas has no rubric for this assignment. Check the instructions and linked files for how it is graded.');
   if (a.locked_for_user) warnings.push(`Canvas reports this assignment is locked. ${text(a.lock_explanation)}`);
-  if (!syllabus) warnings.push('No syllabus text is available; confirm course policies and any additional requirements.');
-  for (const p of syllabusInfo?.problems || []) warnings.push(`Syllabus source couldn’t be read: ${p}`);
-  if (syncError) warnings.push(`The latest Canvas sync failed: ${syncError}`);
+  if (!syllabus) warnings.push('Easel has no syllabus text for this class. Check the class’s rules and any other requirements yourself.');
+  for (const p of syllabusInfo?.problems || []) warnings.push(`Part of the syllabus couldn’t be read: ${p}`);
+  if (syncError) warnings.push(`Easel’s last update from Canvas failed: ${syncError}`);
   const sourceDate = packet?.collectedAt || fetchedAt;
-  if (!sourceDate || Date.now() - Date.parse(sourceDate) > 24 * 3600e3) warnings.push('Assignment data is more than a day old or undated. Refresh before relying on it.');
+  if (!sourceDate || Date.now() - Date.parse(sourceDate) > 24 * 3600e3) warnings.push('What Easel has for this assignment is more than a day old or has no date. Press Refresh files before relying on it.');
   const missing = resources.filter((r) => r.status === 'missing');
   const due = a.due_at || (item.dueFrom || item.custom ? item.due : null);
   // A deadline the class states somewhere else counts only where Canvas has none on the assignment.
@@ -160,7 +160,7 @@ function buildAssignmentPrompt({ item, course, raw = {}, packet, syllabus = '', 
   for (const ann of announcements) context.push('', `### ${text(ann.title)} — ${date(ann.posted_at)}`, text(ann.html_url), '', text(ann.text));
   const manifest = ['# Materials checklist', '', 'Included files are candidates from assignment links and your prior submission. Read the instructions to decide which are templates, required readings, examples, or reference material.'];
   for (const r of resources) manifest.push('', `- [${r.status === 'missing' ? ' ' : 'x'}] ${r.name}`, `  Source: ${r.url}`,
-    r.path ? `  Attach: ${r.path} (${r.size} bytes)` : r.status === 'context' ? '  Text included in course-context.md.' : `  NOT INCLUDED: ${r.error || 'Download manually.'}`);
+    r.path ? `  Attach: ${r.path} (${r.size} bytes)` : r.status === 'context' ? '  Text included in course-context.md.' : `  NOT INCLUDED: ${r.error || 'Download it yourself.'}`);
   if (!resources.length) manifest.push('', 'No linked materials were collected. This does not prove no attachments are needed.');
   manifest.push('', '## Still check / supply', '', '- Personal information, original observations, course notes, prior work, assigned readings, datasets, or reports named in the instructions but not present above.',
     '- Content behind external tools, videos, quiz pages, and links inside downloaded documents is not automatically collected. Attach the relevant content or transcript.',

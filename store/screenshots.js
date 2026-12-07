@@ -218,7 +218,7 @@ function canvasServer(tls) {
     if ((m = /^\/api\/v1\/courses\/(\d+)\/assignments\/(\d+)$/.exec(p))) {
       const a = course(m[1]).as.find((x) => x.id === Number(m[2]));
       return json({ id: a.id, name: a.name, due_at: a.due, points_possible: a.pts, submission_types: a.types, description: a.description || '',
-        rubric: [{ description: 'Data and plot', points: 20, long_description: 'Complete table, labelled axes', ratings: [] }, { description: 'Discussion', points: 30, long_description: 'Interprets Km and Vmax', ratings: [] }] });
+        rubric: [{ description: 'Data and plot', points: 20, long_description: 'Complete table, labeled axes', ratings: [] }, { description: 'Discussion', points: 30, long_description: 'Interprets Km and Vmax', ratings: [] }] });
     }
     if (p === '/api/v1/announcements') return json(ANNOUNCEMENTS.map((a) => ({ id: a.id, context_code: `course_${a.c}`, title: a.title, posted_at: at(a.d, 10, 30), html_url: `${base}/courses/${a.c}/discussion_topics/${a.id}`, message: `<p>${a.text}</p>` })));
     if (p === '/api/v1/calendar_events') return json([{ id: 5, context_code: 'course_10', title: 'Final exam', start_at: at(13, 9, 0), html_url: `${base}/calendar?event_id=5` }, { id: 6, context_code: 'course_30', title: 'Final exam', start_at: at(11, 19, 0), html_url: `${base}/calendar?event_id=6` }]);
@@ -240,8 +240,8 @@ const SCHEMES = {
   'MATH 201': { found: true, basis: 'percent', categories: [{ name: 'Problem sets', weight: 30, groups: ['Problem sets'], dropLowest: 2 }, { name: 'Midterms', weight: 40, groups: ['Midterms'] }, { name: 'Final exam', weight: 30, groups: ['Final exam'] }], scale: [{ letter: 'B', min: 83 }, { letter: 'B-', min: 80 }, { letter: 'C+', min: 77 }, { letter: 'C', min: 73 }] },
   'ENG 150': { found: false },
 };
-const ASSIGNMENT = { summary: 'A written report on the enzyme kinetics lab, handed in as one file using the course template.', steps: ['Fill in the raw data table from your lab notebook', 'Make the Michaelis-Menten plot with labelled axes', 'Write the one-page discussion, interpreting Km and Vmax', 'Upload the finished report to Canvas'], headsUp: 'The discussion is worth 30 of the 50 points, and late reports lose 10% per day.' };
-const QUESTION = 'What is due before Friday?';
+const ASSIGNMENT = { summary: 'A written report on the enzyme kinetics lab, submitted as one file using the class template.', steps: ['Fill in the raw data table from your lab notebook', 'Make the Michaelis-Menten plot with labeled axes', 'Write the one-page discussion, interpreting Km and Vmax', 'Upload the finished report to Canvas'], headsUp: 'The discussion is worth 30 of the 50 points, and late reports lose 10% per day.' };
+const QUESTION = 'What’s due before Friday?';
 const ANSWER = 'Three things are due before Friday:\n\n- **Problem set 12** (MATH 201): tonight at 11:59 PM\n- **Reading response 12** (HIS 110): tomorrow at 9:00 AM\n- **Lab 9 report** (BIO 101): in 2 days at 11:59 PM\n\nReading response 11 for HIS 110 is overdue, and Canvas still accepts it.';
 
 function standInClaude(work, extensionId) {
@@ -279,11 +279,20 @@ process.stdin.on('end', () => {
 
 // ----- The promo tile -----
 
-function promoHtml(svg, slogan) {
-  return `<body style="margin:0;width:440px;height:280px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display',system-ui,sans-serif;color:#1d1d1f;-webkit-font-smoothing:antialiased">
+// The tile's own two lines. The tagline has Canvas's name in it and does not go beside the logo.
+const PROMO_LINES = ['See what’s due.', 'See where you stand.'];
+// Colors are copied from Easel's own tokens in extension-only/pages/dashboard.css (:root).
+const PROMO_BG = '#f5f5f7';      // --bg
+const PROMO_TEXT = '#1d1d1f';    // --text
+const PROMO_TEXT_2 = '#636366';  // --text-2
+const PROMO_ACCENT = '#0071e3';  // --accent
+
+function promoHtml(svg, lines) {
+  return `<body style='margin:0;width:440px;height:280px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:${PROMO_BG};font-family:"Helvetica Neue", Helvetica, Arial, sans-serif;color:${PROMO_TEXT};-webkit-font-smoothing:antialiased'>
 <img src="data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}" width="96" height="96" alt="">
 <div style="font-size:36px;font-weight:700;letter-spacing:-0.6px;margin-top:2px">Easel</div>
-<div style="font-size:16px;color:#6e6e73;text-align:center;line-height:1.35">${slogan}</div></body>`;
+<div style="width:28px;height:3px;border-radius:2px;background:${PROMO_ACCENT}"></div>
+<div style="font-size:16px;color:${PROMO_TEXT_2};text-align:center;line-height:1.35">${lines.join('<br>')}</div></body>`;
 }
 
 // ----- The run -----
@@ -298,7 +307,11 @@ async function main() {
     const ext = path.join(work, 'extension-only');
     fs.cpSync(path.join(ROOT, 'extension-only'), ext, { recursive: true });
     const manifest = JSON.parse(fs.readFileSync(path.join(ext, 'manifest.json'), 'utf8'));
-    if (manifest.key) { delete manifest.key; fs.writeFileSync(path.join(ext, 'manifest.json'), JSON.stringify(manifest, null, 2)); }
+    if (manifest.key) delete manifest.key;
+    // Headless Chrome cannot show the prompt for the optional "nativeMessaging" permission (a permissions.request
+    // never answers), so in this throwaway copy only it is granted at install. Nothing visible changes.
+    manifest.permissions = [...new Set([...manifest.permissions, 'nativeMessaging'])];
+    fs.writeFileSync(path.join(ext, 'manifest.json'), JSON.stringify(manifest, null, 2));
 
     execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', `/CN=${HOST}`,
       '-addext', `subjectAltName=DNS:${HOST}`, '-keyout', path.join(work, 'key.pem'), '-out', path.join(work, 'cert.pem')], { stdio: 'ignore' });
@@ -342,8 +355,8 @@ async function main() {
 
     await page.eval(`(location.hash = '#todo', 1)`);
     await sleep(400);
-    await page.eval(`(openAssignment(data.items.find((i) => i.id === 101 || String(i.id).endsWith(':101')) || data.items.find((i) => /Lab 9/.test(i.title || i.name)), data.courses.find((c) => c.code === 'BIO 101')), 1)`);
-    ready.sheet = await page.until(`Boolean(document.querySelector('dialog[open] .todo-summary')) && !/Loading|Checking/.test(document.querySelector('dialog[open] .sheet-status').textContent)`);
+    await page.eval(`(openAssignment(data.items.find((i) => i.id === 101 || String(i.id).endsWith(':101')) || data.items.find((i) => /Lab 9/.test(i.title || i.name)), (() => { const c = data.courses.find((x) => x.code === 'BIO 101'); return { ...c, color: classColors(data.courses.map((x) => x.id)).get(c.id) }; })()), 1)`);
+    ready.sheet = await page.until(`Boolean(document.querySelector('dialog[open] .todo-summary')) && !document.querySelector('dialog[open] .btn.busy') && !/^(Loading|Collecting)/.test(document.querySelector('dialog[open] .sheet-status').textContent)`);
     await page.eval(`(document.querySelector('dialog[open]').scrollTop = 0, document.activeElement && document.activeElement.blur(), 1)`);
     await shot('4-assignment.png');
     await page.eval(`(document.querySelector('dialog[open]').close(), 1)`);
@@ -356,10 +369,9 @@ async function main() {
     await shot('5-ask-easel.png');
 
     const errors = page.errors().filter((e) => !/401/.test(e));
-    const slogan = await page.eval('SLOGAN');
     const promo = await browser.open('about:blank', { width: 440, height: 280 });
     const svg = fs.readFileSync(path.join(ext, 'icons', 'easel.svg'), 'utf8');
-    await promo.eval(`(document.documentElement.innerHTML = ${JSON.stringify(promoHtml(svg, slogan.replace(/^The tool that holds up /, 'The tool that holds up<br>')))}, 1)`);
+    await promo.eval(`(document.documentElement.innerHTML = ${JSON.stringify(promoHtml(svg, PROMO_LINES))}, 1)`);
     await sleep(500);
     await promo.shot(path.join(OUT, 'promo-440x280.png'));
 

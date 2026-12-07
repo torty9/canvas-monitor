@@ -30,13 +30,13 @@ function kindOf(a, group, weightsActive) {
     return { kind: 'ungraded', why: 'Marked “not graded” in Canvas' };
   }
   if (a.omit_from_final_grade) {
-    return { kind: 'ungraded', why: 'Does not count toward the final grade' };
+    return { kind: 'ungraded', why: 'Doesn’t count toward the final grade' };
   }
   if (!a.points_possible) {
     return { kind: 'ungraded', why: 'Worth 0 points' };
   }
   if (weightsActive && group && !group.group_weight) {
-    return { kind: 'ungraded', why: `“${group.name}” group is 0% of the grade` };
+    return { kind: 'ungraded', why: `Its category, “${group.name}”, is 0% of the grade` };
   }
   return { kind: 'graded' };
 }

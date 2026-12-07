@@ -11,7 +11,7 @@ const { unzip } = require('../extension-only/lib/unzip');
 const NOW = new Date(2026, 11, 3, 10, 20).getTime();
 const show = async (page, tab) => { page.$('tab-' + tab).click(); await page.settle(); };
 
-test('"Export my data" says the number of files that are in the ZIP, README.txt included', async () => {
+test('"Export" says the number of files that are in the ZIP, README.txt included', async () => {
   const storage = memoryStorage();
   const empty = await exportData(storage);
   assert.equal(empty.count, unzip(empty.bytes).size);
@@ -49,7 +49,7 @@ test('Updates: a failure to write announcement summaries is said once, quietly, 
   let answer = { status: 200, body: { summaries: {}, error: 'Claude is overloaded right now. Wait a minute, then try again.' } };
   const { page, asked } = await withAi(() => answer);
   assert.equal(asked.filter((m) => m.path === '/api/summaries/announcements').length, 1);
-  assert.deepEqual(notes(page), ['Couldn’t write summaries: Claude is overloaded right now. Wait a minute, then try again. Try again']);
+  assert.deepEqual(notes(page), ['Couldn’t write summaries. Claude is overloaded right now. Wait a minute, then try again. Try again']);
   // Not an alert, not a banner, not a live region: it is there when the student looks.
   const note = page.$('app').querySelectorAll('.ai-note')[0];
   for (let n = note; n; n = n.parentNode) assert.ok(!n.getAttribute || (!n.getAttribute('role') && !n.getAttribute('aria-live')), 'quiet');
@@ -66,14 +66,14 @@ test('Updates: a failure to write announcement summaries is said once, quietly, 
   await page.settle(60);
   assert.equal(asked.filter((m) => m.path === '/api/summaries/announcements').length, 2);
   assert.match(page.text(page.$('app')), /Problem set 5 is due Friday at 5pm./);
-  assert.deepEqual(notes(page), ['Summaries are written by AI from the announcement text. Click one to read it in full.']);
+  assert.deepEqual(notes(page), ['Summaries are written by AI from each announcement. Click one to read it in Canvas.']);
 });
 
 test('Updates: summaries that were written but not kept show, and the reason is said once without a retry', async () => {
-  const { page } = await withAi(() => ({ status: 200, body: { summaries: { 5001: 'Due Friday at 5pm.' }, error: 'Easel couldn’t keep what the AI wrote in this browser: The disk is full.' } }));
+  const { page } = await withAi(() => ({ status: 200, body: { summaries: { 5001: 'Due Friday at 5pm.' }, error: 'Easel couldn’t keep what AI wrote in this browser. The disk is full.' } }));
   assert.match(page.text(page.$('app')), /Due Friday at 5pm./);
-  assert.deepEqual(notes(page), ['Summaries are written by AI from the announcement text. Click one to read it in full.',
-    'Easel couldn’t keep what the AI wrote in this browser: The disk is full.']);
+  assert.deepEqual(notes(page), ['Summaries are written by AI from each announcement. Click one to read it in Canvas.',
+    'Easel couldn’t keep what AI wrote in this browser. The disk is full.']);
   assert.equal(page.$('app').querySelectorAll('.ai-note button').length, 0);
 });
 

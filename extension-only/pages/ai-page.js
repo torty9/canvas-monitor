@@ -70,7 +70,7 @@
     busy = button || 'status';
     timedOut = false;
     render();
-    const silent = { ok: false, error: 'The extension did not answer. Reload this page.' };
+    const silent = { ok: false, error: 'Easel didn’t answer. Reload this page.' };
     let answer;
     try {
       answer = (await chrome.runtime.sendMessage(message)) || silent;
@@ -194,16 +194,16 @@
     if (!busy) render();
     say(copied ? 'Copied.' : refused());
   }
-  const refused = () => `Couldn’t copy it for you. The command is selected: press ${SYSTEM === 'mac' ? '⌘C' : 'Ctrl+C'}.`;
+  const refused = () => `Couldn’t copy it for you. The command is selected. Press ${SYSTEM === 'mac' ? '⌘C' : 'Ctrl+C'}.`;
   const commandBox = () => [
     h('div', { class: 'cmd' },
       h('code', { id: 'setup-command' }, COMMAND),
       h('button', { class: 'btn', type: 'button', id: 'copy', onclick: copy }, copied ? 'Copied' : 'Copy')),
     copied === false && h('p', { class: 'fine', id: 'copy-why' }, refused()),
-    more('does', 'What does this do?', h('p', {}, 'It downloads Easel’s setup script, checks that it is the one this version of Easel expects, and runs it. The script installs a small Easel helper and, if missing, Claude Code. No computer password is asked for.'))];
+    more('does', 'What this command does', h('p', {}, 'It downloads Easel’s setup script, checks that it’s the one this version of Easel expects, then runs it. The script installs Easel’s helper and, if it’s missing, Claude Code. It never asks for your computer’s password.'))];
   // What is left to do, in Terminal.
   const inTerminal = () => h('ol', { class: 'steps' },
-    h('li', {}, SYSTEM === 'mac' ? 'Open Terminal: press ⌘ and Space, type Terminal, press Return.' : 'Open a terminal.'),
+    h('li', {}, SYSTEM === 'mac' ? 'Open Terminal. Press ⌘ and Space, type Terminal, then press Return.' : 'Open a terminal.'),
     h('li', {}, h('p', {}, SYSTEM === 'mac' ? 'Paste the setup command with ⌘V and press Return.' : 'Paste the setup command with Ctrl+Shift+V and press Return.'), commandBox()));
   // Where the Terminal step stands, as far as this page can tell.
   const terminalState = () => (timedOut
@@ -214,7 +214,7 @@
   const otherSystem = () => [
     h('p', { id: 'no-system' }, SYSTEM === 'chromebook'
       ? 'Claude needs a Mac or Linux computer. ChatGPT works on this Chromebook.'
-      : 'Claude setup is for Mac and Linux so far. ChatGPT works on Windows.'),
+      : 'Claude needs a Mac or Linux computer. ChatGPT works on Windows.'),
     h('div', { class: 'actions' }, useChatGPT())];
 
   // Chrome's own question: may Easel talk to a program on this computer? Only a page can ask
@@ -228,7 +228,10 @@
     }
     return !chromeSaidNo;
   }
-  const notAllowed = () => chromeSaidNo && h('p', { class: 'why', id: 'cc-why' }, 'Chrome was not allowed to let Easel reach Claude Code, so nothing was set up. Press the button again and choose Allow.');
+  // Said under whichever button was pressed: the start of setup, or the Allow that asks again.
+  const notAllowed = (again) => chromeSaidNo && h('p', { class: 'why', id: 'cc-why' }, again
+    ? 'Chrome didn’t allow Easel to reach Claude Code. Press Allow again and choose Allow in Chrome’s prompt.'
+    : 'Chrome didn’t allow Easel to reach Claude Code, so nothing was set up. Press Set up Claude again and choose Allow.');
   const notNow = () => h('button', { class: 'btn', type: 'button', id: 'not-now', disabled: Boolean(busy), onclick: () => { chromeSaidNo = false; ask({ type: 'ai-setup', start: false }, 'not-now'); } }, 'Not now');
 
   function claudeCard() {
@@ -246,25 +249,25 @@
     if (stale && cc.restarted) {
       // Easel has been started again once and still cannot reach the helper: the button is not offered a second time.
       kids.push(
-        h('p', { id: 'cc-state' }, 'Chrome has allowed it, but starting Easel again was not enough. Quit Chrome completely and open it again, then come back to this page.'),
+        h('p', { id: 'cc-state' }, 'Chrome has allowed Easel to reach Claude Code, but restarting Easel wasn’t enough. Quit Chrome completely and open it again, then come back to this page.'),
         h('div', { class: 'actions' }, notNow()));
     } else if (stale) {
       // Chrome said yes while Easel's background part was already running, and gives the yes only to one started after it.
       kids.push(
-        h('p', { id: 'cc-state' }, 'Chrome has allowed it. Easel has to start again once before it can reach Claude Code.'),
+        h('p', { id: 'cc-state' }, 'Chrome has allowed Easel to reach Claude Code. Easel has to restart once for that to take effect.'),
         h('div', { class: 'actions' },
           h('button', { class: 'btn primary', type: 'button', id: 'restart', disabled: Boolean(busy), onclick: () => ask({ type: 'ai-restart' }, 'restart') }, 'Restart Easel'), notNow()),
         h('p', { class: 'fine' }, 'This page closes and comes back by itself. If it does not, click Easel’s icon in the toolbar.'));
     } else if (shut) {
       kids.push(
-        h('p', { id: 'cc-state' }, 'Chrome is not letting Easel reach Claude Code on this computer, so AI can’t run on Claude until you allow it.'),
+        h('p', { id: 'cc-state' }, 'Chrome has stopped Easel from reaching Claude Code on this computer, so AI can’t run on Claude until you allow it.'),
         h('div', { class: 'actions' },
           h('button', { class: 'btn primary', type: 'button', id: 'allow', disabled: Boolean(busy), onclick: async () => {
             if (await allowHelper()) ask({ type: 'ai-status' }, 'allow');
             else render();
           } }, 'Allow'),
           notNow()),
-        notAllowed());
+        notAllowed(true));
     } else if (!started) {
       // The start: one button. It copies the setup command, has Chrome ask its question, and shows the steps.
       if (HAS_COMMAND) {
@@ -286,14 +289,14 @@
       kids.push(
         inTerminal(),
         terminalState(),
-        h('p', { class: 'fine' }, 'This page carries on by itself. If Claude Code is not signed in, Claude’s sign-in page opens in your browser on the way.'),
+        h('p', { class: 'fine' }, 'This page continues by itself. If Claude Code isn’t signed in, Claude’s sign-in page opens in your browser along the way.'),
         h('div', { class: 'actions' },
           timedOut ? again() : null,
           notNow()));
     } else if (!cc.claude) {
       kids.push(
         checks(cc),
-        h('p', {}, 'Claude Code is not on this computer yet.'),
+        h('p', {}, 'Claude Code isn’t on this computer yet.'),
         HAS_COMMAND
           ? [h('p', {}, 'The setup command installs it. Run it once more in Terminal:'), commandBox(), terminalState()]
           : h('p', { id: 'cc-state' }, h('a', { href: 'https://claude.com/claude-code', target: '_blank', rel: 'noopener' }, 'Install Claude Code'), ', then press Check again.'),
@@ -301,13 +304,13 @@
     } else if (status.signingIn) {
       kids.push(
         checks(cc),
-        h('p', { id: 'cc-state' }, 'Claude’s sign-in page has opened in your browser. Sign in there with your Claude account. This page carries on by itself when you are done.'),
+        h('p', { id: 'cc-state' }, 'Claude’s sign-in page has opened in your browser. Sign in there with your Claude account. This page continues by itself when you’re done.'),
         h('div', { class: 'actions' },
           h('button', { class: 'btn', type: 'button', id: 'stop-sign-in', disabled: Boolean(busy), onclick: () => ask({ type: 'ai-sign-in', stop: true }, 'stop') }, 'Cancel')));
     } else if (cc.signedIn === false) {
       kids.push(
         checks(cc),
-        h('p', { id: 'cc-state' }, 'Claude Code is on this computer, but it is not signed in.'),
+        h('p', { id: 'cc-state' }, 'Claude Code is on this computer, but it isn’t signed in.'),
         h('p', {}, 'Sign in with the Claude account you want Easel to use, your school’s if it gave you one. The page that opens is Claude’s own, and Claude Code keeps the sign-in. Easel is only told that it worked.'),
         h('div', { class: 'actions' },
           h('button', { class: 'btn primary', type: 'button', id: 'sign-in', disabled: Boolean(busy), onclick: () => ask({ type: 'ai-sign-in' }, 'sign-in') }, busy === 'sign-in' ? 'Opening Claude…' : 'Sign in with Claude')),
@@ -321,7 +324,7 @@
         tested('Claude'),
         more('can', 'What it can and can’t do',
           h('p', {}, 'With AI on, Easel asks Claude Code for summaries, for how a syllabus builds the grade, and for answers in Ask Easel. Each of these counts against your Claude plan, like anything else you ask Claude Code. With AI off, Easel asks it for nothing.'),
-          h('p', {}, 'It is started with no tools for summaries, and for questions it may only read the copy of your Canvas data that Easel hands it. It cannot change Canvas or anything on this computer.')));
+          h('p', {}, 'It is started with no tools for summaries, and for questions it may only read the copy of your class data that Easel hands it. It cannot change Canvas or anything on this computer.')));
     }
     // An older helper goes on working; the same command brings the current one. Said here and nowhere else.
     if (cc.installed && cc.old && HAS_COMMAND) kids.push(h('p', { id: 'cc-old' }, 'The helper on this computer is an older one. Running the setup command again updates it.'), cc.claude ? commandBox() : null);
@@ -352,7 +355,7 @@
       allowed = false;
     }
     if (!allowed) {
-      gptNote = 'Chrome was not allowed to reach OpenAI, so nothing was connected. Press the button again and choose Allow.';
+      gptNote = 'Chrome didn’t allow Easel to reach OpenAI, so nothing was connected. Press Continue with ChatGPT again and choose Allow.';
       return render();
     }
     busy = 'gpt-connect';
@@ -360,14 +363,14 @@
     const begun = await tell({ type: 'chatgpt-begin', ...options });
     busy = null;
     if (!begun || !begun.ok) {
-      gptNote = (begun && begun.error) || 'The extension did not answer. Reload this page.';
+      gptNote = (begun && begun.error) || 'Easel didn’t answer. Reload this page.';
       return render();
     }
     try {
       const tab = await chrome.tabs.create({ url: begun.url });
       flow = { tabId: tab.id, redirect: begun.redirect };
     } catch {
-      gptNote = 'The sign-in page couldn’t be opened. Press the button to try again.';
+      gptNote = 'The sign-in page couldn’t be opened. Press Continue with ChatGPT to try again.';
       await tell({ type: 'chatgpt-cancel' });
     }
     render();
@@ -382,7 +385,7 @@
     const answer = await tell({ type: 'chatgpt-finish', url: change.url });
     busy = null;
     if (answer && answer.chatgpt) status = answer;
-    gptNote = !answer ? 'The extension did not answer. Reload this page.' : answer.chatgptSignIn && !answer.chatgptSignIn.ok ? answer.chatgptSignIn.error : '';
+    gptNote = !answer ? 'Easel didn’t answer. Reload this page.' : answer.chatgptSignIn && !answer.chatgptSignIn.ok ? answer.chatgptSignIn.error : '';
     // The tab has done its work: close it and come back to this page.
     chrome.tabs.remove(tabId).catch(() => {});
     chrome.tabs.getCurrent().then((me) => me && chrome.tabs.update(me.id, { active: true })).catch(() => {});
@@ -405,7 +408,7 @@
   async function signOutChatGPT() {
     await ask({ type: 'chatgpt-sign-out' }, 'gpt-sign-out');
     const out = status && status.chatgptSignedOut;
-    gptNote = out && out.revoked === false ? 'Signed out here. ChatGPT couldn’t be told just now: to be sure, remove Easel under Settings, then Security and login, in ChatGPT.' : '';
+    gptNote = out && out.revoked === false ? 'Signed out here. Easel couldn’t tell ChatGPT just now. To be sure, remove Easel in ChatGPT, under Settings, then Security and login.' : '';
     render();
   }
 
@@ -418,7 +421,7 @@
     if (flow || busy === 'gpt-finish') {
       return card(
         h('p', { class: 'status-line', id: 'gpt-state' }, h('span', { class: 'pulse', 'aria-hidden': 'true' }),
-          busy === 'gpt-finish' ? 'Finishing the sign-in…' : 'ChatGPT’s sign-in page is open in another tab. Sign in there and allow Easel to use your plan. This page carries on by itself when you are done.'),
+          busy === 'gpt-finish' ? 'Finishing the sign-in…' : 'ChatGPT’s sign-in page is open in another tab. Sign in there and allow Easel to use your plan. This page continues by itself when you’re done.'),
         flow && h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', id: 'gpt-cancel', onclick: cancelChatGPT }, 'Cancel')));
     }
     if (!g.signedIn) {
@@ -433,10 +436,10 @@
     }
     if (!g.planUse) {
       return card(
-        h('p', { id: 'gpt-state' }, `You are signed in to ChatGPT${who}, but Easel was not allowed to use your plan, so AI cannot run on it yet.`),
+        h('p', { id: 'gpt-state' }, `You’re signed in to ChatGPT${who}, but Easel wasn’t allowed to use your plan, so AI can’t run on it yet.`),
         h('div', { class: 'actions' },
           h('button', { class: 'btn primary', type: 'button', id: 'gpt-allow', disabled: Boolean(busy), onclick: () => connectChatGPT({ consent: true }) }, 'Continue with ChatGPT'), signOut()),
-        h('p', { class: 'fine' }, 'ChatGPT’s page asks again whether Easel may use your plan. If it does not offer that, your account or your school’s settings may not allow it.'),
+        h('p', { class: 'fine' }, 'ChatGPT’s page asks again whether Easel may use your plan. If it doesn’t offer that, your account or your school’s settings may not allow it.'),
         note());
     }
     // Connected: one switch, as with Claude.
@@ -448,7 +451,7 @@
       note(),
       more('can', 'What it can and can’t do',
         h('p', {}, 'With AI on, Easel asks ChatGPT for summaries, for how a syllabus builds the grade, and for answers in Ask Easel. Each of these counts toward your ChatGPT plan’s limits. With AI off, Easel asks it for nothing.'),
-        h('p', {}, 'For a summary it is handed the text and can only answer. For a question it may look things up in the copy of your Canvas data that Easel holds, and in nothing else. It cannot change Canvas, and it reaches nothing on this computer.')));
+        h('p', {}, 'For a summary it is handed the text and can only answer. For a question it may look things up in the copy of your class data that Easel holds, and in nothing else. It cannot change Canvas, and it reaches nothing on this computer.')));
   }
 
   // Shown once, the first time Easel may use the student's plan (OpenAI asks apps to say so).
@@ -461,9 +464,9 @@
     }
     if (open) return;
     const box = h('dialog', { id: 'gpt-welcome', 'aria-labelledby': 'gpt-welcome-title' },
-      h('h2', { id: 'gpt-welcome-title' }, 'You’re using your ChatGPT plan'),
-      h('p', {}, 'Summaries, calculated grades and Ask Easel now use what is included in your ChatGPT plan. You can see what Easel has used, and set a limit for it, in ChatGPT’s settings.'),
-      h('form', { method: 'dialog', class: 'actions' }, h('button', { class: 'btn primary', type: 'submit', id: 'gpt-got-it', autofocus: true }, 'Got it')));
+      h('h2', { id: 'gpt-welcome-title' }, 'Easel now uses your ChatGPT plan'),
+      h('p', {}, 'Summaries, calculated grades and Ask Easel use what is included in your ChatGPT plan. You can see what Easel has used, and set a limit for it, in ChatGPT’s settings.'),
+      h('form', { method: 'dialog', class: 'actions' }, h('button', { class: 'btn primary', type: 'submit', id: 'gpt-got-it', autofocus: true }, 'OK')));
     // Closed with the button or with Escape: either way it has been seen.
     box.addEventListener('close', () => {
       box.remove();
@@ -500,9 +503,9 @@
       : 'With Claude, AI runs on Claude Code on this computer and nothing else: the text being summarized or asked about (announcements, assignment instructions, syllabus text, the text of your class pages and files, and for questions your grades and due dates) is handed to Claude Code, which sends it to Anthropic under your own Claude account, as it does with anything you ask it. Easel itself sends nothing anywhere, and nothing is handed over while AI is off.'),
     h('p', {}, provider === 'chatgpt'
       ? 'Easel never sees your password: you sign in on ChatGPT’s own page and allow Easel to use your plan. What Easel asks counts toward your ChatGPT plan’s limits, and Easel bills nothing.'
-      : 'Easel never sees your password: you sign in on Claude’s own page. Many universities give students a Claude account. Easel bills nothing.'),
-    h('p', {}, 'Easel works without AI. Looking at this page asks the AI for nothing. With AI on, a summary or a calculated grade is written once and kept, and written again only when its text changes in Canvas. ',
-      h('a', { href: 'privacy.html' }, 'Privacy'), ' says the same at more length.')];
+      : 'Easel never sees your password: you sign in on Claude’s own page. Your school may give you a Claude account. Easel bills nothing.'),
+    h('p', {}, 'Easel works without AI. Looking at this page asks AI for nothing. With AI on, a summary or a calculated grade is written once and kept, and written again only when its text changes in Canvas. ',
+      h('a', { href: 'privacy.html' }, 'The privacy policy'), ' says this in full.')];
 
   let drawn = false;
   function render() {

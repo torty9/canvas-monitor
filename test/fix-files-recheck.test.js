@@ -140,7 +140,7 @@ test('a file is marked as tried before it is read, so one that stops the backgro
   assert.deepEqual(next.wanted([10]), []);
 });
 
-test('storage that refuses the text: said on the entry and in the reading log, the run stops, and the file is not downloaded every run', async () => {
+test('storage that refuses the text: said on the entry and in Easel activity, the run stops, and the file is not downloaded every run', async () => {
   const { cache } = memoryStorage();
   const set = cache.set;
   cache.set = async (key, value) => { if (key.startsWith('material-text.')) throw new Error('QuotaExceededError'); return set(key, value); };
@@ -157,11 +157,11 @@ test('storage that refuses the text: said on the entry and in the reading log, t
   for (let run = 0; run < 6; run++) await readMaterials(CANVAS, [course], await new MaterialsLog(cache, { now: () => now }).load(), deps).catch(() => {});
   assert.equal(downloads, 3); // three tries, then it waits for the file to change or the next look at the class
   const entry = (await cache.get('materials.10')).files[0];
-  assert.match(entry.error, /storage refused/);
-  assert.match(notes.at(-1).message, /^BIO 101: 1 couldn’t be read, because the browser’s storage refused/);
+  assert.match(entry.error, /couldn’t keep the text in this browser/);
+  assert.match(notes.at(-1).message, /^BIO 101: 1 couldn’t be read, because the browser couldn’t keep its text/);
   // The run itself ends with the reason, so the dashboard does not ask again at once.
   now += 13 * 3600e3;
-  await assert.rejects(readMaterials(CANVAS, [{ ...course, id: 11 }], log, deps), /storage refused/);
+  await assert.rejects(readMaterials(CANVAS, [{ ...course, id: 11 }], log, deps), /couldn’t keep the text in this browser/);
 });
 
 test('what belongs to a class no longer in the list is removed, and only the current classes\' texts are loaded', async () => {

@@ -17,7 +17,7 @@ function todoBucket(i, now, marked) {
     if (!future) return null;
     return i.key ? { list: 'upcoming' } : { hidden: 'Calendar event, not an assignment' };
   }
-  if (i.reminderFor) return future ? { hidden: `Date placeholder; the date is shown on “${i.reminderFor}”` } : null;
+  if (i.reminderFor) return future ? { hidden: `Date placeholder. The date is shown on “${i.reminderFor}”` } : null;
   if (i.kind === 'ungraded') {
     if (future || (due == null && !canvasDone && !i.inPerson && !closed)) return { hidden: i.why };
     return null;

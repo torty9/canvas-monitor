@@ -527,6 +527,8 @@ a:not([class]), .linkish { text-decoration: underline; text-underline-offset: 2p
 .hero-title { font-size: 34px; line-height: 1.12; font-weight: 700; letter-spacing: -.022em; margin: 2px 0 6px; text-wrap: balance; }
 .hero-sub { font-size: 17px; color: var(--text-2); line-height: 1.4; overflow-wrap: anywhere; }
 .hero-sub b { color: var(--text); font-weight: 600; }
+/* "due in 8 hours", "due Wednesday": one phrase, kept on one line. */
+.hero-sub .due { white-space: nowrap; }
 
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
 .stat {
@@ -612,6 +614,8 @@ button.check.on .tick { background: var(--c); color: #fff; }
 .title { font-size: 15px; font-weight: 600; letter-spacing: -.005em; overflow-wrap: anywhere; }
 .meta { color: var(--text-2); font-size: 13px; margin-top: 1px; overflow-wrap: anywhere; }
 .meta .code { font-weight: 600; }
+/* Each " · part" moves to the next line whole, its dot with it; one wider than the line wraps inside itself. */
+.meta .part, .promise .part { display: inline-block; max-width: 100%; }
 .note { color: var(--text-2); font-size: 13px; margin-top: 3px; overflow-wrap: anywhere; }
 .badge {
   display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; letter-spacing: 0; border-radius: var(--r-full);
@@ -720,7 +724,7 @@ footer { color: var(--text-2); font-size: 13px; margin-top: 40px; text-align: ce
 .verdict { display: flex; gap: 7px; align-items: flex-start; font-size: 13px; margin-top: 10px; color: var(--text-2); overflow-wrap: anywhere; }
 .verdict .ic { width: 14px; height: 14px; margin-top: 2px; }
 .verdict.same { color: var(--green); }
-.verdict.differs { color: var(--orange); font-weight: 600; }
+.verdict.differs { color: var(--orange); }
 .card details.calc { margin-top: 8px; font-size: 13px; color: var(--text-2); }
 .calc-rows { list-style: none; margin: 8px 0; padding: 0; color: var(--text); font-size: 14px; }
 .calc-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 1px 12px; padding: 6px 0; border-top: 1px solid var(--sep); }
@@ -1116,7 +1120,8 @@ details.disclose > .inner .sheet-actions { margin-top: 4px; }
   .field input, .field select, .need .other input, .wi-in input, .setup .connect input, .chat-form textarea, .sheet textarea.prompt, details.disclose, .need .targets { border: 1px solid CanvasText; }
   .tabs::before, .seg-thumb { forced-color-adjust: none; background: Highlight; box-shadow: none; }
   .tabs button[aria-selected="true"], .seg button[aria-pressed="true"], .seg button[aria-selected="true"] { forced-color-adjust: none; color: HighlightText; }
-  .tabs button[aria-selected="true"] .n { color: inherit; }
+  /* Both forms: the plain count is given its own colour by a rule with one more class than the first. */
+  .tabs button[aria-selected="true"] .n, .tabs button[aria-selected="true"] .n:not(.new) { color: inherit; }
   .stat.on { outline: 3px solid Highlight; outline-offset: -3px; }
   button.check .tick { forced-color-adjust: none; border: 2px solid ButtonText; box-shadow: none; background: Canvas; color: transparent; }
   button.check:hover .tick { background: Canvas; color: ButtonText; }

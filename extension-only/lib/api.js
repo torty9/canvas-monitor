@@ -109,7 +109,7 @@ class EaselApi {
         const files = await keptFiles(this.storage.kept, ['grade-schemes', 'summaries']);
         this.keptFiles = files;
         const ask = (prompt, opts) => {
-          if (!this.aiReady() || !this.options.ai.ask) throw new Error('AI is not set up on this computer.');
+          if (!this.aiReady() || !this.options.ai.ask) throw new Error('AI is off, or Easel can’t reach it right now.');
           return this.options.ai.ask(prompt, opts);
         };
         this.grades = new Grades({ file: 'grade-schemes', load: files.load, save: files.save, model: 'sonnet', ask });
@@ -126,7 +126,10 @@ class EaselApi {
       await this.keptFiles.written();
       return null;
     } catch (err) {
-      return `Easel couldn’t keep what the AI wrote in this browser: ${(err && err.message) || err}`;
+      // The browser's reason is a sentence of its own: a capital, and a stop where it has none.
+      const why = String((err && err.message) || (typeof err === 'string' ? err : '')).trim();
+      return why ? `Easel couldn’t keep what AI wrote in this browser. ${why.charAt(0).toUpperCase()}${why.slice(1)}${/[.!?…][”’"')]?$/.test(why) ? '' : '.'}`
+        : 'Easel couldn’t keep what AI wrote in this browser.';
     }
   }
 
@@ -331,7 +334,7 @@ class EaselApi {
     // Reads one class's grading scheme from its syllabus (the first time, or after a change) and answers with the calculation.
     if (method === 'POST' && path === '/api/grades') {
       const course = ((state.data && state.data.courses) || []).find((c) => c.id === Number(body.id));
-      if (!course) throw new Refused(404, 'Class not found. Refresh the dashboard.');
+      if (!course) throw new Refused(404, 'Easel can’t find this class. Press Refresh.');
       if (!this.aiReady()) return { body: { calculated: this.calculated(course.id), unavailable: true } };
       try {
         const calculated = await this.grades.read(course.id, course.code, state.gradebookEntry(course.id), this.syllabi.text(course.id), this.syllabi.version(course.id));
@@ -366,7 +369,7 @@ class EaselApi {
     const summaryRoute = /^\/api\/assignments\/([a-zA-Z0-9-]+)\/summary$/.exec(path);
     if (summaryRoute && method === 'POST') {
       const input = await this.assignmentInput(summaryRoute[1]);
-      if (!input) throw new Refused(404, 'Assignment not found. Refresh the dashboard.');
+      if (!input) throw new Refused(404, 'Easel can’t find this assignment. Press Refresh, then open it again.');
       const { source, key, hasInstructions } = buildAssignmentPrompt(input, { attachments: false });
       // Nothing to summarise: added by hand, or Canvas holds no instructions for it.
       if (input.item.custom || !hasInstructions) return { body: { empty: true } };
@@ -388,14 +391,14 @@ class EaselApi {
     if (whatIfRoute && method === 'POST') {
       const item = ((state.data && state.data.items) || []).find((i) => String(i.id) === whatIfRoute[1]);
       const course = item && state.data.courses.find((c) => c.id === item.courseId);
-      if (!course) throw new Refused(404, 'Assignment not found. Refresh the dashboard.');
+      if (!course) throw new Refused(404, 'Easel can’t find this assignment. Press Refresh, then open it again.');
       const score = typeof body.score === 'number' && body.score >= 0 && body.score <= 1e6 ? body.score : null;
       return { body: { whatIf: this.grades.whatIf(course.id, state.gradebookEntry(course.id), this.syllabi.text(course.id), this.syllabi.version(course.id), item.id, score, course.score) } };
     }
     const assignmentRoute = /^\/api\/assignments\/([a-zA-Z0-9-]+)\/(prompt|package)$/.exec(path);
     if (assignmentRoute && method === 'GET') {
       const input = await this.assignmentInput(assignmentRoute[1]);
-      if (!input) throw new Refused(404, 'Assignment not found. Refresh the dashboard.');
+      if (!input) throw new Refused(404, 'Easel can’t find this assignment. Press Refresh, then open it again.');
       const wantsFiles = assignmentRoute[2] === 'package';
       const result = buildAssignmentPrompt(input, { attachments: wantsFiles });
       if (wantsFiles) return { bytes: zip(result.files), filename: result.filename };

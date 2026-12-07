@@ -419,14 +419,14 @@ async function collectSyllabus(base, want, options = {}) {
     const chosen = new Set([...tried.filter(([, c]) => c.named), ...tried.filter(([, c]) => !c.named)].slice(0, 5).map(([fid]) => fid));
     tried = tried.filter(([fid]) => chosen.has(fid));
   }
-  const NO_ADDRESS = 'Canvas gave no address for it';
+  const NO_ADDRESS = 'Canvas gave no link for it';
   // One file from one address, as bytes. Throws with `why` in a few words, or `tooLarge`.
   const download = async (address, name) => {
     const fail = (why, more) => Object.assign(new Error(why), { why }, more);
     if (!address) throw fail(NO_ADDRESS);
     // Same rule as for assignment files: only Canvas itself or its file servers.
     const from = new URL(address, base);
-    if (from.protocol !== 'https:' || !(from.origin === base || from.hostname.endsWith('.inscloudgate.net'))) throw fail('it is stored outside Canvas');
+    if (from.protocol !== 'https:' || !(from.origin === base || from.hostname.endsWith('.inscloudgate.net'))) throw fail('it’s stored outside Canvas');
     // A whole file may take longer than one answer of Canvas.
     const res = await fetch(from.href, { credentials: 'include', signal: AbortSignal.timeout(3 * CANVAS_WAIT_MS) });
     if (!res.ok) throw fail(`Canvas answered ${res.status}`);
@@ -471,10 +471,10 @@ async function collectSyllabus(base, want, options = {}) {
       files.push(entry); // unchanged; the dashboard keeps the text it already has
       continue;
     }
-    if (!READABLE.test(entry.name)) entry.error = 'Not a document type this can read.';
-    else if (meta.size > MAX_BYTES) entry.error = 'File is larger than 15 MB.';
+    if (!READABLE.test(entry.name)) entry.error = 'Not a document type Easel can read.';
+    else if (meta.size > MAX_BYTES) entry.error = 'The file is larger than 15 MB.';
     // Locked for this student in Canvas (by a date, or until a module is done): no address is given for it.
-    else if (meta.locked_for_user && !meta.url) entry.error = 'Canvas has this file locked.';
+    else if (meta.locked_for_user && !meta.url) entry.error = 'The file is locked in Canvas.';
     else {
       // Three ways to the same file, tried in turn until one hands it over: the address Canvas gives
       // with the file, the one behind Canvas's own Download button, and the one it makes for previews.
@@ -502,10 +502,10 @@ async function collectSyllabus(base, want, options = {}) {
         }
       }
       if (!entry.bytes && !entry.data) {
-        if (whys.includes('too large')) entry.error = 'File is larger than 15 MB.';
+        if (whys.includes('too large')) entry.error = 'The file is larger than 15 MB.';
         else {
           // Why, in a few words, so a file that will not come can be told from one that is not there.
-          entry.error = `Could not download the file (${whys.find((w) => w !== NO_ADDRESS) || NO_ADDRESS}).`;
+          entry.error = `Couldn’t download the file (${whys.find((w) => w !== NO_ADDRESS) || NO_ADDRESS}).`;
           entry.retry = true; // tried again soon, not only with the daily check (see syllabusWanted)
         }
       }

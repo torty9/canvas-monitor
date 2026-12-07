@@ -46,7 +46,7 @@ test('a background script that was stopped mid-read is asked once more; only a r
   page.$('refresh').click();
   await page.settle();
   assert.equal(syncs(page) - before, 2);
-  assert.equal(page.text(page.$('banners')), 'Couldn’t refresh: Easel was interrupted. Press Refresh again.');
+  assert.equal(page.text(page.$('banners')), 'Couldn’t refresh. Easel was interrupted. Press Refresh again.');
   assert.equal(page.$('refresh').disabled, false);
 
   // The extension itself was replaced under the page: asking again cannot help, and a reload does.
@@ -56,20 +56,20 @@ test('a background script that was stopped mid-read is asked once more; only a r
   page.$('refresh').click();
   await page.settle();
   assert.equal(syncs(page) - before, 1);
-  assert.equal(page.text(page.$('banners')), 'Couldn’t refresh: Easel was updated. Reload this page.');
+  assert.equal(page.text(page.$('banners')), 'Couldn’t refresh. Easel was updated. Reload this page.');
 });
 
 test('banners: how old what is shown is, a way to sign in, and nothing about a Canvas that is no longer connected', async () => {
   const fail = (page, message, signedOut) => page.run('(async (m, out) => { await new EaselState(easelStorage()).fail(m, out); })')(message, signedOut);
   let page = await opened(one(), { now: NOW, before: (p) => fail(p, 'Canvas answered 500', false) });
   page.worker = async (m) => (m.type === 'sync' ? { ok: false, error: 'Canvas answered 500' } : others(m));
-  assert.equal(page.text(page.$('banners')), 'Canvas isn’t responding right now. Showing what was read just now.Details Error 500Try again');
+  assert.equal(page.text(page.$('banners')), 'Canvas isn’t responding right now.Details Error 500Try again');
 
   page = await opened(one(), { now: NOW, before: async (p) => {
     await fail(p, 'signed_out', true);
     p.worker = async (m) => (m.type === 'sync' ? { ok: false, error: 'signed_out' } : others(m));
   } });
-  assert.match(page.text(page.$('banners')), /^You’re signed out of Canvas\. Showing what was read just now\.Sign in to Canvas$/);
+  assert.match(page.text(page.$('banners')), /^You’re signed out of Canvas\.Sign in to Canvas$/);
   assert.equal(page.$('banners').querySelector('a').href, 'https://school.instructure.com/');
 
   // "Use a different Canvas link": back on the first page, where that Canvas is no longer the subject.
@@ -83,7 +83,7 @@ test('banners: how old what is shown is, a way to sign in, and nothing about a C
   const data = await page.data();
   assert.deepEqual([data.needsSetup, data.baseUrl, data.signedOut], [true, '', false], 'the status went with the link it was about');
   assert.equal(page.text(page.$('banners')), '');
-  assert.match(page.text(page.$('app')), /^Connect your Canvas/);
+  assert.match(page.text(page.$('app')), /^Welcome to EaselConnect your Canvas/);
   for (const a of page.doc.querySelectorAll('.bar a, .wrap a')) assert.ok(a.href, `a link without an address: ${page.text(a)}`);
   // The bar holds only the name here, so it is spelled out at every width.
   assert.ok(page.doc.documentElement.classList.contains('unconnected'));
@@ -168,7 +168,7 @@ test('a Canvas that did not answer in time is called that, not "signed out"', as
     await fail(p, 'Canvas did not answer in time.');
     p.worker = async (m) => (m.type === 'sync' ? { ok: false, error: 'Canvas did not answer in time.' } : others(m));
   } });
-  assert.equal(page.text(page.$('banners')), 'Canvas didn’t answer in time. Showing what was read just now.Try again');
+  assert.equal(page.text(page.$('banners')), 'Canvas didn’t answer in time.Try again');
   assert.doesNotMatch(page.text(page.$('banners')), /signed out|reach Canvas/);
   // Try again reads Canvas again.
   const before = syncs(page);

@@ -259,7 +259,7 @@ test('summaries: the prompts, what is kept and the batching, with who answers pa
   const off = new (require('../extension-only/lib/summaries').Summaries)({ file: 'summaries', load: () => plain(kept), save() {} });
   assert.equal(off.available(), false);
   assert.equal(off.announcement(announcements[0]), 'Kept on file.');
-  assert.deepEqual(await off.announcements([{ id: 99, title: 'New', text: 'Not summarised yet.' }]), { summaries: {}, error: 'AI is not set up on this computer.' });
+  assert.deepEqual(await off.announcements([{ id: 99, title: 'New', text: 'Not summarised yet.' }]), { summaries: {}, error: 'AI is off, or Easel can’t reach it right now.' });
   // An answer that is not an object is refused, not shown.
   const odd = new (require('../extension-only/lib/summaries').Summaries)({ file: 'x', load: () => null, save() {}, ask: async () => 'Sure! Here is a summary.' });
   await assert.rejects(odd.assignmentSummary(1, 'text'), /couldn’t be read/);

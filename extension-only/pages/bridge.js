@@ -75,13 +75,13 @@ async function easelFetch(path, options = {}) {
   if (path === '/api/data' && Date.now() - EASEL_AI_CHECKED > 60000) await easelAiCheck();
   let answer;
   if (method === 'POST' && EASEL_AI_PATHS.test(path) && EASEL_AI_ON) {
-    answer = (await chrome.runtime.sendMessage({ type: 'api', path, body })) || { status: 400, body: { error: 'The extension did not answer. Reload this page.' } };
+    answer = (await chrome.runtime.sendMessage({ type: 'api', path, body })) || { status: 400, body: { error: 'Easel didn’t answer. Reload this page.' } };
   } else {
     answer = await EASEL_API.request(path, { method, body });
   }
   const ok = answer.status >= 200 && answer.status < 300;
   // The page cannot draw anything without its data: that failing is an error, not an answer.
-  if (!ok && path === '/api/data') throw new Error((answer.body && answer.body.error) || 'Easel couldn’t read its storage.');
+  if (!ok && path === '/api/data') throw new Error((answer.body && answer.body.error) || 'Easel couldn’t read what it keeps.');
   return {
     ok,
     status: answer.status,

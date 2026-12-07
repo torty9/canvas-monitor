@@ -1,5 +1,5 @@
 // Everything Easel keeps in this browser, as something the student can take away or throw
-// away: the "Export my data" and "Erase everything" of "Your data" in Settings. (Erasing is
+// away: the "Export" and "Erase everything" of "Your data" in Settings. (Erasing is
 // the background script's job, so that nothing it is still reading comes back: see worker.js.)
 //
 // Two places are looked at. `storage` is where Easel keeps what it read and what the student
@@ -14,14 +14,14 @@ const { zip } = typeof module !== 'undefined' ? require('./zip') : root;
 
 const WHAT = {
   canvas: 'Your Canvas link',
-  classes: 'Every class Easel has seen, so a new one can be recognised',
+  classes: 'Every class Easel has seen, so a new one can be recognized',
   activity: 'The log shown under Updates',
   custom: 'Items you added',
   overrides: 'Assignments you marked done',
   status: 'How the last Refresh went',
   ai: 'Whether you turned AI on, and whether it runs on Claude or ChatGPT',
-  'grade-schemes': 'How each syllabus builds the grade, as the AI read it',
-  summaries: 'Summaries the AI wrote',
+  'grade-schemes': 'How each syllabus builds the grade, as AI read it',
+  summaries: 'Summaries AI wrote',
   usage: 'What AI has used',
   raw: 'The last thing Canvas said: your classes, assignments, scores, announcements, calendar',
 };

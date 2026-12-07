@@ -175,13 +175,13 @@ function exportFiles(files) {
   const out = new Map();
   let size = 0;
   for (const [name, content] of Object.entries(files && typeof files === 'object' ? files : {})) {
-    if (!SAFE_PATH.test(name) || name.split('/').includes('..') || typeof content !== 'string') throw new Error('The export from the extension is not in the expected form.');
+    if (!SAFE_PATH.test(name) || name.split('/').includes('..') || typeof content !== 'string') throw new Error('What Easel sent is not in the expected form.');
     if (name.split('/').some((part) => part.toLowerCase() === 'claude.md')) continue;
     size += content.length;
-    if (out.size >= 5000 || size > MAX_EXPORT) throw new Error('The export from the extension is too large.');
+    if (out.size >= 5000 || size > MAX_EXPORT) throw new Error('What Easel sent is too large.');
     out.set(name, content);
   }
-  if (!out.size) throw new Error('The extension sent no data to ask about.');
+  if (!out.size) throw new Error('Easel sent nothing to ask about.');
   return out;
 }
 
@@ -202,7 +202,7 @@ async function handle(msg) {
     done();
     const now = await signIn(bin);
     if (now.signedIn) return send({ id, ok: true, ...now });
-    return send({ id, ok: false, ...now, error: stop.signal.aborted ? 'The sign-in was stopped.' : 'The sign-in was not finished. Press the button to try again.' });
+    return send({ id, ok: false, ...now, error: stop.signal.aborted ? 'The sign-in was stopped.' : 'The sign-in was not finished. Press Sign in with Claude to try again.' });
   }
   if (msg.cmd === 'ask') {
     const stop = new AbortController();

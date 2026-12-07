@@ -7,7 +7,7 @@ Store ([the listing](https://chromewebstore.google.com/detail/easel-coursework-d
 - It has no `key` in its manifest, so Chrome gives a copy loaded from here an id of its
   own. It cannot stand in for the Easel from the store and cannot write to its data.
 - What it reads is kept in this browser, under this extension: the small things in
-  `chrome.storage.local`, the last sync and the syllabi in IndexedDB.
+  `chrome.storage.local`, the last read of Canvas and the syllabi in IndexedDB.
 
 ## Load it
 
@@ -21,7 +21,7 @@ Store ([the listing](https://chromewebstore.google.com/detail/easel-coursework-d
 
 Its tab is titled "Easel" and its address starts with `chrome-extension://`.
 
-To take it out again, click "Remove" on its card. Everything it kept goes with it, except what Claude's helper keeps in `.easel` in your home folder (see Your data).
+To take it out again, click "Remove" on its card. Everything it kept goes with it, except what Easel's helper keeps in `.easel` in your home folder (see Your data).
 
 ## What works, and what does not yet
 
@@ -35,7 +35,7 @@ announcement of the term, and the text of the documents they link to (PDF, `.doc
 `.pptx`, web pages and text; not recordings, not files over 25 MB, at most 200 files a
 class). `materials.js` reads them from Canvas, `lib/materials-store.js` keeps the outline
 and each file's text in IndexedDB (the files themselves are let go), and they are
-re-checked every half day. This is far more to read than a sync, so the dashboard asks
+re-checked every half day. This is far more to read than the rest of Canvas, so the dashboard asks
 for it a stretch at a time (`read-materials`, 40 seconds each) after the syllabi, for as
 long as it is open: nothing is read once it is closed. What was read is searched for
 "Found elsewhere in Canvas" on the assignment sheet, with no AI, and is part of what Ask
@@ -97,8 +97,8 @@ on Windows, so ask it by hand once: on Settings, open the developer tools' conso
 `chrome.permissions.request({ permissions: ['nativeMessaging'] })`, choose Allow, and
 reload the page.
 
-From then on the dashboard asks Claude Code, on your own Claude plan, for summaries, the
-grading scheme and Ask Easel's answers. The AI switch stops that at once. "Test it" is one small
+From then on the dashboard asks Claude Code, on your own Claude plan, for summaries, how
+each grade is built and Ask Easel's answers. The AI switch stops that at once. "Test it" is one small
 real run.
 
 On a computer where the helper and Claude Code are already there and signed in, and Chrome
@@ -139,12 +139,12 @@ student. It also writes the privacy policy as it is published, standing alone.
   from storage (the page asks by method and path, as it would ask a server).
 - `pages/dashboard.html`, `dashboard.js` and `assignment-panel.js` are the dashboard and
   the assignment sheet; their requests go through `pages/bridge.js`.
-- `../host/` and `../lib/` are the helper for Claude Code, which `../helper/build.js`
+- `../host/` and `../lib/` are Easel's helper, which `../helper/build.js`
   packs for the setup command. `summaries.js` exists in both places: the one here runs in
   the browser, the one there in Node on the student's computer. `chat-context.js` here
   builds the export Ask Easel answers from; the one in `../lib/` only writes it to disk.
 - `pages/settings.html` is drawn by `settings-page.js` (Canvas), `ai-page.js` (AI) and
   `data-page.js` (Your data). `pages/todo.css` is the stylesheet of every page but the
-  dashboard, with the dashboard's colours and controls; `syllabus.html` shows one class's
+  dashboard, with the dashboard's colors and controls; `syllabus.html` shows one class's
   saved syllabus (`syllabus.html?id=<course id>`).
 - The tests are in `../test/` and run with `npm test`.

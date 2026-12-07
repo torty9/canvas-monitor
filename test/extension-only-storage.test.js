@@ -284,7 +284,7 @@ test('state: before the first sync the dashboard is told to set up', async () =>
   assert.equal(state.payload().needsSetup, true);
   await assert.rejects(state.accept({ snapshot: 'nope' }), /bad snapshot/);
   await assert.rejects(state.mark(100, true), /Unknown assignment/);
-  await assert.rejects(state.addCustom({ name: 'x', courseId: 10 }), /Pick a class/);
+  await assert.rejects(state.addCustom({ name: 'x', courseId: 10 }), /Choose a class/);
 });
 
 test('state: a sync turns into the dashboard view', async () => {
@@ -351,9 +351,9 @@ test('state: marking done and hand-added items', async () => {
   await assert.rejects(state.mark(424242, true), /Unknown assignment/);
   await assert.rejects(state.mark('c-nothing', true), /Unknown assignment/);
 
-  await assert.rejects(state.addCustom({ name: '', courseId: 10 }), /Give it a name/);
-  await assert.rejects(state.addCustom({ name: 'x', courseId: 999 }), /Pick a class/);
-  await assert.rejects(state.addCustom({ name: 'x', courseId: 10, due: 'never' }), /That date does not look right/);
+  await assert.rejects(state.addCustom({ name: '', courseId: 10 }), /Enter a name/);
+  await assert.rejects(state.addCustom({ name: 'x', courseId: 999 }), /Choose a class/);
+  await assert.rejects(state.addCustom({ name: 'x', courseId: 10, due: 'never' }), /That date doesn’t look right\. Choose it again\./);
   await state.addCustom({ name: '  Buy lab coat ', courseId: 10, due: soon, kind: 'extra', note: 'bookstore', url: 'https://evil.example/x' });
   const mine = state.payload().items.find((i) => i.custom);
   // A link is only ever to the school's Canvas.

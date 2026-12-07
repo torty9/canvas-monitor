@@ -51,6 +51,8 @@
         : h('p', { class: 'syllabus-empty' }, 'Canvas has no syllabus text for this class.'),
     ].flat().filter(Boolean));
   } catch (err) {
-    only(`Couldn’t open the syllabus: ${(err && err.message) || 'no reason given.'}`);
+    // The reason is a sentence of its own: a capital, and a stop where it has none. With none, the opening stands alone.
+    const why = String((err && err.message) || '').trim();
+    only(why ? `Couldn’t open the syllabus. ${why.charAt(0).toUpperCase()}${why.slice(1)}${/[.!?…][”’"')]?$/.test(why) ? '' : '.'}` : 'Couldn’t open the syllabus.');
   }
 })();

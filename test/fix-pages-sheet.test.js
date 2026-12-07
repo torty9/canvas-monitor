@@ -105,7 +105,7 @@ function fakeDashboard({ packet = null, worker = async () => ({ ok: true }), mar
   });
   page.mark = async (i, done) => {
     // As dashboard.js sends it: the whole sentence for the student.
-    if (page.failWith) { doc.dispatchEvent(new context.CustomEvent('easel-marks', { detail: { id: i.id, error: `Couldn’t save that: ${page.failWith}` } })); return false; }
+    if (page.failWith) { doc.dispatchEvent(new context.CustomEvent('easel-marks', { detail: { id: i.id, error: `Couldn’t save that. ${page.failWith}` } })); return false; }
     if (done) manualDone.add(i.id); else manualDone.delete(i.id);
     doc.dispatchEvent(new context.CustomEvent('easel-marks', { detail: { id: i.id, error: null } }));
     return true;
@@ -145,10 +145,10 @@ test('the sheet\'s mark button follows every mark of its item, the toast\'s Undo
   page.button('Undo').click();
   await page.settle();
   const note = page.dialog().all().find((n) => n.getAttribute('role') === 'alert');
-  assert.deepEqual([note.hidden, note.textContent], [false, 'Couldn’t save that: Storage is full.']);
+  assert.deepEqual([note.hidden, note.textContent], [false, 'Couldn’t save that. Storage is full.']);
   // Marks of other items leave it alone; closing the sheet stops listening.
   page.doc.dispatchEvent({ type: 'easel-marks', detail: { id: 12, error: 'other' } });
-  assert.equal(note.textContent, 'Couldn’t save that: Storage is full.');
+  assert.equal(note.textContent, 'Couldn’t save that. Storage is full.');
   page.dialog().close();
   assert.equal((page.doc.listeners['easel-marks'] || []).length, 0);
 });
@@ -225,12 +225,12 @@ test('a press that begins inside the sheet and ends outside it does not close it
 
 test('a failed message to the background script says "updated" only when the extension was', async () => {
   for (const [message, said] of [['Extension context invalidated.', 'Easel was updated. Reload this page, then press Refresh files.'],
-    ['Could not establish connection. Receiving end does not exist.', 'Easel’s background part didn’t answer. Press Refresh files to try again.']]) {
+    ['Could not establish connection. Receiving end does not exist.', 'Easel didn’t answer. Press Refresh files to try again.']]) {
     const page = fakeDashboard({ packet: packetOf(), worker: async () => { throw new Error(message); } });
     page.open(ITEM);
     await page.settle();
     const status = page.dialog().all().find((n) => n.className === 'sheet-status');
-    assert.ok(status.textContent.startsWith(`Couldn’t collect the files: ${said}`), status.textContent);
+    assert.ok(status.textContent.startsWith(`Couldn’t collect the files. ${said}`), status.textContent);
   }
 });
 

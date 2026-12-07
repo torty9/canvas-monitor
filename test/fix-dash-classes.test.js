@@ -69,8 +69,8 @@ test('a calculated grade that goes out of date is read again while the page stay
   for (let i = 0; i < 3; i++) await page.minute();
   assert.equal(ai.asked, 3);
   assert.equal(await stateOnFile(page), 'stale');
-  assert.match(card(), /The syllabus or gradebook has changed since, so this may be out of date\./);
-  assert.doesNotMatch(card(), /it is being read again/);
+  assert.match(card(), /The syllabus or gradebook has changed since this was calculated, so it may be out of date\./);
+  assert.doesNotMatch(card(), /Easel is calculating it again/);
 });
 
 test('the grades are worked out as soon as the page has looked at Canvas, whichever tab is open', async () => {
@@ -104,7 +104,7 @@ test('a class card says one thing about its syllabus, and it agrees with what th
   const missing = /Canvas has no syllabus text for this class/g;
 
   // A syllabus of ordinary length, AI off.
-  assert.match(page.text(bioCard), /Easel can work out this grade from the syllabus when AI is on\. Turn on AI/);
+  assert.match(page.text(bioCard), /Easel can calculate this grade from the syllabus when AI is on\. Turn on AI/);
   assert.deepEqual(links(bioCard)[1], 'Syllabus -> syllabus.html?id=1101');
   assert.doesNotMatch(page.text(bioCard), /syllabus text/);
 
@@ -113,7 +113,7 @@ test('a class card says one thing about its syllabus, and it agrees with what th
   assert.match(page.text(his), /Dates and grading in the syllabus \(2\)Grading: essays are 50% of the grade/);
   assert.doesNotMatch(page.text(his), missing);
   assert.doesNotMatch(page.text(his), /almost no syllabus text/);
-  assert.match(page.text(his), /The syllabus in Canvas is short\. If it does not say how the grade is built, the full one may be handed out somewhere else\./);
+  assert.match(page.text(his), /The syllabus in Canvas is short\. The full one may be handed out somewhere else\./);
   // Once a grade has been worked out from a short syllabus, the card has nothing to add about its length.
   const notes = (calculated) => page.run('classNotes')({ id: 5, syllabus: { chars: 281, problems: [] }, calculated });
   assert.equal(notes({ state: 'ready', percent: 88 }), null);

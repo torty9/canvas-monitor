@@ -83,7 +83,7 @@ test('api: the view, marks and hand-added items', async () => {
   assert.deepEqual((await post('/api/mark', { id: 100, done: true })).body.manualDone, [100]);
   assert.deepEqual(plain(await post('/api/mark', { id: 424242, done: true })), { status: 400, body: { error: 'Unknown assignment.' } });
   assert.deepEqual(plain(await post('/api/mark', { id: '100', done: true })), { status: 400, body: { error: 'Unknown assignment.' } });
-  for (const [item, error] of [[{ name: '', courseId: 10 }, 'Give it a name.'], [{ name: 'x', courseId: 999 }, 'Pick a class.'], [{ name: 'x', courseId: 10, due: 'never' }, 'That date does not look right.']]) {
+  for (const [item, error] of [[{ name: '', courseId: 10 }, 'Enter a name.'], [{ name: 'x', courseId: 999 }, 'Choose a class.'], [{ name: 'x', courseId: 10, due: 'never' }, 'That date doesn’t look right. Choose it again.']]) {
     assert.deepEqual(plain(await post('/api/custom', item)), { status: 400, body: { error } });
   }
   const added = await post('/api/custom', { name: '  Buy lab coat ', courseId: 10, due: soon, kind: 'extra', note: 'bookstore', url: 'https://evil.example/x' });
@@ -100,7 +100,7 @@ test('api: without AI everything is answered and nothing is summarised', async (
   await api.syllabi.save({ id: 10, code: 'BIO 101', name: 'Intro Biology' }, { bodyText: 'Homework is 40% of the grade and the final exam is 60%. '.repeat(10), pages: [], files: [] });
   assert.deepEqual((await get('/api/data')).body.courses[0].calculated, { state: 'none' });
   assert.deepEqual(plain(await post('/api/grades', { id: 10 })).body, { calculated: { state: 'none' }, unavailable: true });
-  assert.deepEqual(plain(await post('/api/grades', { id: 999 })), { status: 404, body: { error: 'Class not found. Refresh the dashboard.' } });
+  assert.deepEqual(plain(await post('/api/grades', { id: 999 })), { status: 404, body: { error: 'Easel can’t find this class. Press Refresh.' } });
   assert.deepEqual((await post('/api/summaries/announcements', { ids: [1] })).body, { summaries: {}, unavailable: true });
   assert.deepEqual((await post('/api/assignments/100/summary', {})).body, { unavailable: true });
   assert.deepEqual((await post('/api/assignments/100/summary', { cachedOnly: true })).body, { pending: true });
@@ -180,7 +180,7 @@ test('api: what a score on one assignment would do to the grade, with no AI', as
   const redo = (await post('/api/assignments/101/what-if', { score: 5 })).body.whatIf;
   assert.deepEqual([redo.score, redo.graded, redo.canvas.then], [9, true, 51.5]);
   assert.equal((await post('/api/assignments/100/what-if', { score: 'full' })).body.whatIf.canvas.then, null);
-  assert.deepEqual(plain(await post('/api/assignments/999/what-if', { score: 5 })), { status: 404, body: { error: 'Assignment not found. Refresh the dashboard.' } });
+  assert.deepEqual(plain(await post('/api/assignments/999/what-if', { score: 5 })), { status: 404, body: { error: 'Easel can’t find this assignment. Press Refresh, then open it again.' } });
 });
 
 test('api: two schemes read at the same moment on a fresh start are both kept', async () => {
@@ -227,7 +227,7 @@ test('api: an assignment\'s prompt from the snapshot, then from what the backgro
 
   const snapshotOnly = (await get('/api/assignments/100/prompt')).body;
   assert.match(snapshotOnly.prompt, /# Lab report[\s\S]*Write up the enzyme lab\./);
-  assert.ok(snapshotOnly.warnings.some((w) => w.includes('have not been collected yet')));
+  assert.ok(snapshotOnly.warnings.some((w) => w.includes('haven’t been collected yet')));
   assert.equal(snapshotOnly.files, undefined);
 
   const bytes = Buffer.from([0, 1, 2, 255, 254, 128]);

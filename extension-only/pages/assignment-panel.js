@@ -1,14 +1,22 @@
 // The assignment sheet: its requests are answered from this browser's storage (easelFetch),
 // and the collecting of materials is asked of the background script by message.
 async function collectAssignmentViaExtension(item) {
-  const timeout = new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: 'Collecting took too long. Check that Chrome is signed in to Canvas, then press Refresh files.' }), 140000));
+  const timeout = new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: 'It took too long. Check that you’re signed in to Canvas, then press Refresh files.' }), 140000));
   const asked = chrome.runtime.sendMessage({ type: 'assignment-materials', courseId: item.courseId, assignmentId: item.id })
     .then((result) => result || { ok: false, error: 'Easel didn’t answer. Reload this page and try again.' },
       // Only a page left over from before an update is cut off from the extension for good.
       (err) => ({ ok: false, error: /context invalidated/i.test(String(err && err.message))
         ? 'Easel was updated. Reload this page, then press Refresh files.'
-        : 'Easel’s background part didn’t answer. Press Refresh files to try again.' }));
+        : 'Easel didn’t answer. Press Refresh files to try again.' }));
   return Promise.race([asked, timeout]);
+}
+
+// "Couldn’t …" with the reason after it as a sentence of its own: a capital, and a stop where it has none.
+// With no reason the opening stands alone.
+function sheetReason(opening, reason) {
+  const why = String(reason || '').trim();
+  if (!why) return opening;
+  return `${opening} ${why.charAt(0).toUpperCase()}${why.slice(1)}${/[.!?…][”’"')]?$/.test(why) ? '' : '.'}`;
 }
 
 // Collections under way, by assignment: a sheet opened again while one runs waits for that one.
@@ -104,11 +112,11 @@ async function openAssignment(item, course) {
   // and, where the syllabus has been read, Easel's own calculation. For work that is graded the
   // number takes the place of the real score. Nothing is saved, and nothing goes to Canvas.
   const whatIf = h('div', { class: 'whatif' });
-  const whatIfBox = disclosure('cm.sheet.whatIf', 'calendar', 'What would a score do to my grade?', null, whatIf);
+  const whatIfBox = disclosure('cm.sheet.whatIf', 'calendar', 'Try a score', `See what it would do to your grade in ${course.code}.`, whatIf);
   async function askWhatIf(score) {
     const res = await easelFetch(`/api/assignments/${encodeURIComponent(item.id)}/what-if`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ score }) });
     const body = await res.json();
-    if (!res.ok) throw new Error(body.error || 'Easel couldn’t do that.');
+    if (!res.ok) throw new Error(body.error || '');
     return body.whatIf;
   }
   async function loadWhatIf() {
@@ -123,7 +131,7 @@ async function openAssignment(item, course) {
     const points = (n) => (full > 0 ? `${amount(n)} of ${amount(full)} ${full === 1 ? 'point' : 'points'}` : `${amount(n)} bonus ${n === 1 ? 'point' : 'points'}`);
     if (!base.counts) {
       return whatIf.replaceChildren(h('p', { class: 'hint' }, 'No score on this one would move your grade in ', h('b', {}, course.code),
-        ' right now: it is not counted, or it would be dropped as one of the lowest scores.'));
+        ' right now. It isn’t counted, or it would be dropped as one of the lowest scores.'));
     }
     // The grades to show: Canvas's (or, where Canvas shows none, its scores added up the way Canvas does), then Easel's own.
     const grades = [
@@ -148,7 +156,7 @@ async function openAssignment(item, course) {
     };
     const note = (...kids) => h('p', { class: 'wi-note' }, ...kids);
     const estimate = () => (base.canvas.shown && !base.canvas.exact
-      ? note('Canvas’s grade is not simply the scores it lists (some may be hidden, or it counts by grading period), so its line is an estimate.') : null);
+      ? note('The grade in Canvas isn’t only the scores it lists. Some may be hidden, or it may count by grading period. So that line is an estimate.') : null);
     // Before a score is typed: how far this one piece of work can move each grade.
     function showRange() {
       out.replaceChildren(...[
@@ -175,8 +183,8 @@ async function openAssignment(item, course) {
       out.replaceChildren(...[
         h('ul', { class: 'wi-rows' }, rows),
         note(full > 0 ? `${points(score)} is ${percent((score / full) * 100)}.` : `${points(score)}.`,
-          base.graded ? ` It is graded at ${amount(base.score)} now; this is your grade with your number in its place.` : ''),
-        typed.bare && full > 0 && score > full * 1.5 ? note(`That is more than the ${amount(full)} ${full === 1 ? 'point' : 'points'} this is worth. For a percentage, type it with the sign, like ${amount(Math.min(score, 100))}%.`) : null,
+          base.graded ? ` It’s graded at ${amount(base.score)} now. The grades shown use your score in its place.` : ''),
+        typed.bare && full > 0 && score > full * 1.5 ? note(`That’s more than the ${amount(full)} ${full === 1 ? 'point' : 'points'} this is worth. For a percentage, type it with the sign, like ${amount(Math.min(score, 100))}%.`) : null,
         estimate()].filter(Boolean));
       say(spoken.join(' '));
     }
@@ -190,7 +198,7 @@ async function openAssignment(item, course) {
         const then = await askWhatIf(typed.score);
         if (mine === turn && then && dialog.open) showResult(typed.score, then, typed);
       } catch (e) {
-        if (mine === turn) { const why = `Couldn’t work that out: ${e.message}`; say(why); out.replaceChildren(note(why)); }
+        if (mine === turn) { const why = sheetReason('Couldn’t calculate that.', e.message); say(why); out.replaceChildren(note(why)); }
       }
     }
     let timer;
@@ -198,7 +206,7 @@ async function openAssignment(item, course) {
       'aria-label': `A score for ${item.name}, in points or as a percentage`, oninput: () => { clearTimeout(timer); timer = setTimeout(update, 160); } });
     const quick = (label, value) => h('button', { class: 'btn small', type: 'button', onclick: () => { input.value = value; clearTimeout(timer); update(); } }, label);
     whatIf.replaceChildren(
-      h('p', { class: 'hint' }, base.graded ? 'See what a different score here would have meant for your grade in ' : 'Try a score to see where it would put your grade in ', h('b', {}, course.code), '. Nothing is saved or sent to Canvas.'),
+      h('p', { class: 'hint' }, `${full > 0 ? 'Type a score in points or as a percentage.' : 'Type a score in points.'} Nothing is saved or sent to Canvas.`),
       h('div', { class: 'wi-in' }, input, h('span', { class: 'unit' }, full > 0 ? `of ${amount(full)} ${full === 1 ? 'point' : 'points'}, or a %` : 'bonus points'),
         full > 0 ? [quick('100%', '100%'), quick('90%', '90%'), quick('80%', '80%'), quick('70%', '70%'), quick('0', '0')] : null),
       out);
@@ -227,13 +235,13 @@ async function openAssignment(item, course) {
       h('div', { class: 'found-list' }, passages.map((p) => {
         const long = p.quote.length > 420;
         const quote = h('p', { class: 'found-quote' }, long ? p.quote.slice(0, 420).replace(/\s+\S*$/, '') + ' …' : p.quote);
-        const from = capital(p.where) + (p.level === 'family' ? ' · about all of its kind' : '');
+        const from = capital(p.where) + (p.level === 'family' ? ' · about work like this' : '');
         // A link only to a place on the student's own Canvas, like every other link to Canvas here.
         const url = onOwnCanvas(p.url);
         return h('div', { class: 'found' },
           h('div', { class: 'found-src' }, url ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, from, icon('out')) : from),
           quote,
-          long ? h('button', { class: 'linkish', type: 'button', onclick: (e) => { quote.textContent = p.quote; e.currentTarget.remove(); } }, 'Show all of it') : null);
+          long ? h('button', { class: 'linkish', type: 'button', onclick: (e) => { quote.textContent = p.quote; e.currentTarget.remove(); } }, 'Show all') : null);
       })),
       c.links?.length ? h('div', { class: 'found-links' },
         h('div', { class: 'k' }, 'Links those passages point to'),
@@ -261,7 +269,7 @@ async function openAssignment(item, course) {
     try {
       const res = await easelFetch(`/api/assignments/${encodeURIComponent(item.id)}/summary`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       s = await res.json();
-      if (!res.ok) s = { error: s.error || 'Easel couldn’t do that.' };
+      if (!res.ok) s = { error: s.error || '' };
     } catch { s = { error: 'Easel didn’t answer. Reload this page.' }; }
     if (!dialog.open) return;
     if (s.summary) {
@@ -281,7 +289,7 @@ async function openAssignment(item, course) {
     } else if (s.empty) showPlain();
     else if (s.unavailable) showPlain(aiLink('Turn on AI for a short summary'));
     else {
-      const why = `Couldn’t write a summary: ${s.error || 'no answer.'}`;
+      const why = sheetReason('Couldn’t write a summary.', s.error);
       say(why);
       showPlain(why, true);
     }
@@ -293,8 +301,8 @@ async function openAssignment(item, course) {
   const materials = h('div', {});
   const prompt = h('textarea', { class: 'prompt', readonly: true, 'aria-label': 'Prompt for your own AI', spellcheck: 'false' });
   const copy = h('button', { class: 'btn primary', type: 'button', disabled: true, onclick: async () => {
-    try { await navigator.clipboard.writeText(prompt.value); status.textContent = 'Copied. Paste it into your AI and attach the files below.'; }
-    catch { prompt.focus(); prompt.select(); status.textContent = 'Couldn’t copy it for you. The prompt is selected: press ⌘C or Ctrl+C.'; }
+    try { await navigator.clipboard.writeText(prompt.value); status.textContent = 'Copied. Paste it into your own AI and attach the files listed here.'; }
+    catch { prompt.focus(); prompt.select(); status.textContent = 'Couldn’t copy it for you. The prompt is selected. Press ⌘C or Ctrl+C.'; }
   } }, icon('copy'), 'Copy prompt');
   const download = h('button', { class: 'btn', type: 'button', disabled: true, title: 'Prompt and collected files as a .zip', onclick: async () => {
     download.disabled = true;
@@ -305,7 +313,7 @@ async function openAssignment(item, course) {
       const anchor = h('a', { href: url, download: packet.filename });
       document.body.append(anchor); anchor.click(); anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-      status.textContent = 'Downloaded. Unzip it, open the folder in your AI tool, and ask it to follow PROMPT.md.';
+      status.textContent = 'Downloaded. Unzip it, open the folder in your own AI tool and ask it to follow PROMPT.md.';
     } catch (e) { status.textContent = e.message; }
     finally { download.disabled = busy || !packet; }
   } }, icon('download'), 'Download .zip');
@@ -434,13 +442,13 @@ async function openAssignment(item, course) {
       }
       const result = await run;
       if (!dialog.open) return;
-      if (!result.ok) throw new Error(result.error || 'no answer.');
+      if (!result.ok) throw new Error(result.error || '');
       await loadPacket();
-      status.textContent = `Files collected ${fmtShortTime.format(new Date(packet.collectedAt))}.${packet.missingCount ? ' Some couldn’t be attached: see below.' : ''}`;
+      status.textContent = `Files collected ${fmtShortTime.format(new Date(packet.collectedAt))}.`;
       // The full instructions may say more than the snapshot did; this answers from the file when they do not.
       loadSummary();
     } catch (e) {
-      if (dialog.open) status.textContent = `Couldn’t collect the files: ${e.message}${packet ? ' The prompt still uses what was collected before.' : ''}`;
+      if (dialog.open) status.textContent = `${sheetReason('Couldn’t collect the files.', e.message)}${packet ? ' The prompt still uses what was collected before.' : ''}`;
     } finally {
       busy = false;
       refresh.disabled = false;

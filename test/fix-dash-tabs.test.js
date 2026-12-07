@@ -31,7 +31,7 @@ test('the three tabs draw from a term of Canvas, each with its way to Settings',
   assert.deepEqual(under(page, 'Not in Canvas'), ['Exams']);
   assert.deepEqual(under(page, 'Not shown above (2)'), ['Museum visit (extra credit)Extra credit', 'Office hours']);
   assert.equal(page.text(page.$('count-todo')), '4');
-  assert.equal(page.$('tab-todo').getAttribute('aria-label'), 'To Do, 4 to do');
+  assert.equal(page.$('tab-todo').getAttribute('aria-label'), 'To Do, 4 left');
   // An exam for the whole of today is on today's list all day, and is not called late.
   const exam = rowOf(page, 'Exam 2');
   assert.equal(page.text(exam.querySelector('.when')), 'All daytoday');
@@ -104,7 +104,7 @@ test('sparse and odd answers from Canvas: every tab and every sheet still draws'
   assert.equal(sheets, 6);
   for (const tab of ['classes', 'updates', 'todo']) {
     await show(page, tab);
-    assert.doesNotMatch(page.text(page.$('app')), /couldn’t draw|undefined|\bnull\b|NaN/, tab);
+    assert.doesNotMatch(page.text(page.$('app')), /couldn’t draw|can’t be shown|undefined|\bnull\b|NaN/, tab);
     assert.ok(page.$('app').querySelector('footer'), tab);
   }
   assert.equal(page.text(page.$('banners')), 'Couldn’t read announcements this time.Details Error 403Try againCouldn’t read BIO and a class this time. Their lists may be out of date.Details BIO: Error 500 · a class: odd warning without a colonTry again');
@@ -149,7 +149,7 @@ test('a hand-added item whose class has left Canvas: To Do still draws, the item
   assert.deepEqual(page.rows(), ['Homework 11', 'Term paperNot in Canvas']);
   // The other tabs were never in question.
   await show(page, 'classes');
-  assert.match(page.text(page.$('app')), /^ClassesThe grade Canvas reports/);
+  assert.match(page.text(page.$('app')), /^ClassesThe grade in Canvas, beside/);
   await show(page, 'todo');
   assert.deepEqual(page.rows(), ['Homework 11', 'Term paperNot in Canvas']);
 });
@@ -187,7 +187,7 @@ test('one tab that cannot be drawn says so and leaves the others working; the fi
   const page = await opened(term(NOW), { now: NOW });
   page.run('viewClasses = () => { throw new Error("boom"); }');
   await show(page, 'classes');
-  assert.match(page.text(page.$('app')), /^Easel couldn’t draw this tabThe other tabs still work\..*boom$/);
+  assert.match(page.text(page.$('app')), /^This tab can’t be shown right nowThe other tabs still work\..*boom$/);
   assert.equal(page.$('app').getAttribute('aria-busy'), 'false');
   await show(page, 'updates');
   assert.match(page.text(page.$('app')), /^Updates/);
@@ -232,7 +232,7 @@ test('Add item offers every class, also one with nothing graded in Canvas; with 
   const none = await opened({ snapshot: [], ...quiet }, { now: NOW });
   assert.equal(none.$('add').hidden, true);
   const text = none.text(none.$('app'));
-  assert.match(text, /Canvas lists no classes for you right now\.No classes in CanvasCanvas lists no current classes for this login\./);
+  assert.match(text, /Canvas lists no classes for you right now\.No classes right nowCanvas lists no current classes for this account\./);
   assert.doesNotMatch(text, /all caught up|Nothing due/);
   assert.equal(none.$('app').querySelector('.empty a').href, 'settings.html#canvas');
 });
@@ -301,8 +301,8 @@ test('what was sound stays sound: marks, hidden classes, finished work and the b
   // A mark that cannot be kept: the same word goes out, with the sentence the student is shown.
   await page.run('setMark(999, true)');
   await page.settle();
-  assert.deepEqual(marks[2], { id: 999, error: 'Couldn’t save that: Unknown assignment.' });
-  assert.match(page.text(page.$('banners')), /Couldn’t save that: Unknown assignment\./);
+  assert.deepEqual(marks[2], { id: 999, error: 'Couldn’t save that. Unknown assignment.' });
+  assert.match(page.text(page.$('banners')), /Couldn’t save that\. Unknown assignment\./);
 
   // Hide a class: its rows go, the choice is kept.
   page.find(page.$('app'), '.chip', 'HIS 315K').click();
@@ -324,6 +324,55 @@ test('what was sound stays sound: marks, hidden classes, finished work and the b
   assert.match(page.text(page.$('app')), /Only showing: overdue/);
   // A box and a row are buttons: they hold words, not blocks.
   assert.equal(page.$('app').querySelectorAll('button div').length, 0);
+});
+
+test('"Show done (N)" counts every done item on the page: an overdue item marked done too, the same with the switch on or off, and not the classes switched off', async () => {
+  const two = { snapshot: [
+    course(1, 'BIO 110C', [hw(11, -2), hw(12, 2)]),
+    course(2, 'HIS 315K', [hw(21, 3), hw(22, 4, { submission: { workflow_state: 'submitted', submitted_at: iso(NOW - HOUR) } })]),
+  ], ...quiet };
+  const page = await opened(two, { now: NOW });
+  const label = () => page.text(page.$('app').querySelector('.switch'));
+  const flip = async (on) => { const box = page.$('app').querySelector('.switch input'); box.checked = on; box.fire('change'); await page.settle(); };
+  // Only the item handed in so far.
+  assert.equal(label(), 'Show done (1)');
+  // An overdue item marked done leaves Upcoming alone and goes to Marked done: it is counted all the same.
+  rowOf(page, 'Homework 11').querySelector('button.check').click();
+  await page.settle();
+  assert.deepEqual(under(page, 'Marked done'), ['Homework 11Marked done']);
+  assert.equal(label(), 'Show done (2)');
+  // One in Upcoming marked by hand: counted once, wherever the switch puts it.
+  rowOf(page, 'Homework 12').querySelector('button.check').click();
+  await page.settle();
+  assert.equal(label(), 'Show done (3)');
+  await flip(false);
+  assert.deepEqual(under(page, 'Marked done'), ['Homework 11Marked done', 'Homework 12Marked done']);
+  assert.equal(label(), 'Show done (3)');
+  await flip(true);
+  assert.equal(label(), 'Show done (3)');
+  // A class switched off takes its done items out of the number.
+  page.find(page.$('app'), '.chip', 'BIO 110C').click();
+  await page.settle();
+  assert.equal(label(), 'Show done (1)');
+  page.find(page.$('app'), '.chip', 'HIS 315K').click();
+  page.find(page.$('app'), '.chip', 'BIO 110C').click();
+  await page.settle();
+  assert.equal(label(), 'Show done (2)');
+});
+
+test('an overdue item marked done is the only done thing on the page: the switch reads "Show done (1)", switch on or off', async () => {
+  const one = { snapshot: [course(1, 'BIO 110C', [hw(11, -2), hw(12, 2)])], ...quiet };
+  const page = await opened(one, { now: NOW });
+  const label = () => page.text(page.$('app').querySelector('.switch'));
+  assert.equal(label(), 'Show done (0)');
+  rowOf(page, 'Homework 11').querySelector('button.check').click();
+  await page.settle();
+  assert.equal(label(), 'Show done (1)');
+  const box = page.$('app').querySelector('.switch input');
+  box.checked = false;
+  box.fire('change');
+  await page.settle();
+  assert.equal(label(), 'Show done (1)');
 });
 
 test('the bin takes a hand-added item off file at once, and Undo puts it back as it was', async () => {
@@ -376,11 +425,11 @@ test('a mark that could not be kept is said once: the banner goes with the next 
   const page = await opened(term(NOW), { now: NOW });
   await page.run('setMark(999, true)');
   await page.settle();
-  assert.match(page.text(page.$('banners')), /Couldn’t save that: Unknown assignment\./);
+  assert.match(page.text(page.$('banners')), /Couldn’t save that\. Unknown assignment\./);
   // Still there when the page only draws itself again.
   page.$('tab-classes').click();
   await page.settle();
-  assert.match(page.text(page.$('banners')), /Couldn’t save that: Unknown assignment\./);
+  assert.match(page.text(page.$('banners')), /Couldn’t save that\. Unknown assignment\./);
   // Gone after the page's next look at what is kept, and after a Refresh.
   await page.minute();
   assert.equal(page.text(page.$('banners')), '');

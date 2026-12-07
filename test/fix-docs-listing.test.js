@@ -46,10 +46,10 @@ test('the manifest, package.json and the listing guide agree on the version', ()
   assert.equal(named.at(-1), version, 'store/listing.md names the manifest\'s version last');
 });
 
-test('package.json names the licence of the LICENSE file', () => {
+test('package.json names the license of the LICENSE file', () => {
   assert.match(read('LICENSE'), /^MIT License/);
   assert.equal(JSON.parse(read('package.json')).license, 'MIT');
-  assert.match(read('README.md'), /MIT licence/);
+  assert.match(read('README.md'), /MIT license/);
 });
 
 test('the test helper lives where the runner does not run it as a test', () => {

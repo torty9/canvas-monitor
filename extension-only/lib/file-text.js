@@ -80,13 +80,13 @@ async function fileText(name, bytes, type) {
     else if (kind === 'pptx') text = await pptxText(bytes);
     else if (kind === 'html' || kind === 'htm') text = htmlToText(decode(bytes.subarray(0, HTML_IN_MAX)));
     else if (kind === 'txt') text = decode(bytes.subarray(0, TEXT_IN_MAX));
-    else return { text: null, error: 'Not a document type this can read.' };
+    else return { text: null, error: 'Not a document type Easel can read.' };
   } catch (err) {
     if (/password/i.test((err && err.message) || '')) return { text: null, error: 'The PDF is protected by a password, so Easel cannot read it. Open it in Canvas.' };
     return { text: null, error: 'Couldn’t read the text out of this file.' };
   }
   text = tidyText(String(text || '').slice(0, TEXT_IN_MAX));
-  return text ? { text, error: null } : { text: null, error: 'No readable text in the file (it may be a scan).' };
+  return text ? { text, error: null } : { text: null, error: 'No readable text in the file. It may be a scan.' };
 }
 
 const api = { fileText, fileKind, fileGivenUp };

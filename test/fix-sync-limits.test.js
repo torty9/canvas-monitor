@@ -86,7 +86,7 @@ test('limits: what the AI wrote that the browser would not keep is said by the r
   });
   await api.syllabi.save({ id: 10, code: 'BIO 101', name: 'Intro Biology' }, { bodyText: 'Homework is all of the grade. '.repeat(20), pages: [], files: [] });
   const post = async (path, body) => (await api.request(path, { method: 'POST', body })).body;
-  const said = /^Easel couldn’t keep what the AI wrote in this browser: QUOTA_BYTES quota exceeded$/;
+  const said = /^Easel couldn’t keep what AI wrote in this browser\. QUOTA_BYTES quota exceeded\.$/;
 
   const grades = await post('/api/grades', { id: 10 });
   assert.equal(grades.calculated.state, 'ready');

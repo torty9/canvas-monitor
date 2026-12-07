@@ -90,7 +90,7 @@
       // Chrome only asks in answer to a click, which this still is.
       allowed = await chrome.permissions.request({ origins }).catch(() => false);
     }
-    if (!allowed) return say(`Chrome didn’t allow Easel to read ${host}, so nothing was changed. Press Connect again to allow it.`);
+    if (!allowed) return say(`Chrome didn’t allow Easel to read ${host}, so nothing was changed. Press Connect again and choose Allow.`);
     say(`Checking ${host}…`, true);
     const isCanvas = await looksLikeCanvas(address);
     if (isCanvas === null) return say(unreachable);
@@ -145,14 +145,14 @@
         h('div', { class: 'set-text' },
           h('span', { class: 'set-name', id: 'canvas-host' }, host || 'Not connected'),
           h('span', { class: 'set-note' }, canvas
-            ? 'Easel reads your classes here, with the login this Chrome already has. It never changes anything in Canvas.'
+            ? 'Easel reads your classes here, using the login this browser already has. It never changes anything in Canvas.'
             : 'Paste the link to your Canvas to start.')),
         canvas && !open && h('button', { class: 'btn', type: 'button', id: 'canvas-change', onclick: () => {
           changing = true;
           render();
           document.getElementById('canvas-link').focus();
         } }, 'Change')),
-      open && canvas && h('p', {}, 'Connect a different Canvas link. Your settings stay. Your marks and the items you added for ', h('b', {}, host), ' stay in this browser and come back if you connect it again. Everything else Easel read from ', h('b', {}, host), ' is replaced once the new Canvas has been read, and its class files are removed.'),
+      open && canvas && h('p', {}, 'Connect a different Canvas link. Your settings stay. Your marks and added items for ', h('b', {}, host), ' stay in this browser and come back if you connect it again. Everything else Easel read from ', h('b', {}, host), ' is replaced once the new Canvas has been read. Its class files are removed.'),
       open && form()));
     const again = keep && document.getElementById(keep);
     if (again && !again.disabled && document.activeElement !== again) again.focus();

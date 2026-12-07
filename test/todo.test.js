@@ -46,7 +46,7 @@ test('to do: every item lands on the list the dashboard would put it on', () => 
     ['Never dated column', 'Gradebook column with no date and nothing to submit online'],
     ['Office hours', 'Calendar event, not an assignment'],
     ['Optional reading', 'Worth 0 points'],
-    ['Lab 4 due', 'Date placeholder; the date is shown on “Lab 4”'],
+    ['Lab 4 due', 'Date placeholder. The date is shown on “Lab 4”'],
   ]);
   // Counted: what is still left to do. Not the exam on the calendar, not what is handed in.
   assert.deepEqual(view.counts, { overdue: 1, todo: 2, dueToday: 0, dueWeek: 2, extraCredit: 1 });

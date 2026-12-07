@@ -9,8 +9,8 @@ const KEEP = 5000; // runs remembered, unless options.keep says otherwise
 const KINDS = {
   announcements: 'Announcement summaries',
   assignment: 'Assignment summaries',
-  grades: 'Grading schemes read from a syllabus',
-  chat: 'Chat questions',
+  grades: 'Grade breakdowns read from a syllabus',
+  chat: 'Ask Easel questions',
 };
 
 const DAY = 24 * 3600 * 1000;
@@ -64,7 +64,7 @@ class Usage {
   text(now = Date.now()) {
     const report = this.report(now);
     const n = (v) => Math.round(v).toLocaleString('en-US');
-    const lines = ['Easel: what the AI features have used', ''];
+    const lines = ['Easel: what AI has used', ''];
     if (!report.since) return lines.concat('Nothing yet. A line appears here after the first summary, grade calculation or chat question.', '').join('\n');
     const block = (title, span) => {
       lines.push(`${title}: ${n(span.runs)} runs, ${n(span.input)} tokens in, ${n(span.output)} out, about $${span.cost.toFixed(2)} at API prices`);
@@ -78,7 +78,7 @@ class Usage {
     block('Last 7 days', report.week);
     block(`Since ${new Date(report.since).toDateString()}`, report.all);
     lines.push('The dollar figure is what these tokens cost at API prices. On a Claude plan you are not billed per run;',
-      'the same tokens count against your plan\'s limits. Summaries and grading schemes are written once and kept,',
+      'the same tokens count against your plan’s limits. Summaries and grade breakdowns are written once and kept,',
       'so most of what you see here over time is chat.', '');
     return lines.join('\n');
   }

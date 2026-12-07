@@ -51,13 +51,13 @@ assistant's included, read or click on Web Store pages. Everything below is read
 | Field | What to enter |
 |---|---|
 | Title | From the manifest: `name` in `listing.json` |
-| Summary | From the manifest: `summary` in `listing.json` (129 characters; 132 allowed) |
+| Summary | From the manifest: `summary` in `listing.json` (128 characters; 132 allowed) |
 | Description | `description` in `listing.json`; the packaging script also writes it as plain text to `store/build/description.txt`, ready to paste |
 | Category | Education |
 | Language | English |
 | Store icon | `store/store-icon-128.png`: the same logo with the 16-pixel transparent margin the store's image guidelines ask for (a 96-pixel tile). The extension's own icons are edge to edge so they do not look shrunk in the toolbar; this one is only for the listing. Made with `scripts/make-icons.js` (`png(128, raster(128, { pad: 16 }))`) |
 | Screenshots | `store/screenshots/1-to-do.png` to `5-ask-easel.png`, 1280×800, taken from the extension itself running against made-up classes: no real names or grades, no Canvas logo. Pictures 2, 4 and 5 show the optional AI features turned on (the calculated grade, an assignment's summary, Ask Easel); the sentences in them were written for the pictures. Picture 3 is taken with AI off, and 1 shows nothing written by AI (only the Ask Easel button), so if you would rather show only what works without AI, use 1 and 3. Retaken on 2026-12-02 for `1.0.2` (the reworked pages and the final logo) with `node store/screenshots.js`, which makes all six again; see the top of that file for what it needs |
-| Small promo tile | `store/screenshots/promo-440x280.png` (optional), made by the same script from `extension-only/icons/easel.svg` and the slogan |
+| Small promo tile | `store/screenshots/promo-440x280.png` (optional), made by the same script from `extension-only/icons/easel.svg` and two lines of its own (See what's due. / See where you stand.) |
 | Homepage URL | The repository, or leave empty |
 | Support URL | The repository's issue page, or leave empty |
 

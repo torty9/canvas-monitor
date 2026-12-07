@@ -86,7 +86,7 @@ function sync() {
     const state = await new EaselState(storage).load();
     if (!state.canvas) return { ok: false, error: 'Easel does not know which Canvas to read yet.' };
     if (!(await mayRead(state.canvas))) {
-      await state.fail(`Chrome has not allowed Easel to read ${new URL(state.canvas).host} yet. Open Settings and connect your Canvas link again to allow it.`);
+      await state.fail(`Chrome hasn’t allowed Easel to read ${new URL(state.canvas).host} yet. Open Settings, connect your Canvas link again and choose Allow.`);
       return { ok: false, error: state.status.error };
     }
     try {
@@ -176,7 +176,7 @@ async function assignmentMaterials(courseId, assignmentId) {
   try {
     const api = await new EaselApi(fencedStorage()).refresh();
     const canvas = api.state.canvas;
-    if (!canvas || !(await mayRead(canvas))) throw new Error('Easel cannot read Canvas yet. Refresh the dashboard first.');
+    if (!canvas || !(await mayRead(canvas))) throw new Error('Easel can’t read Canvas yet. Press Refresh on the dashboard first.');
     await api.savePacket(await collectAssignment(canvas, courseId, assignmentId));
     return { ok: true };
   } catch (err) {
@@ -244,7 +244,7 @@ async function helperTry() {
   try {
     answer = await chrome.runtime.sendNativeMessage(AI_HELPER, { id: 'try', cmd: 'ask', model: AI_HELPER_MODELS.summary, system: TRY_SYSTEM, prompt: TRY_PROMPT });
   } catch (err) {
-    return { ok: false, error: 'The helper did not answer. Run the setup command again, then reload this page.' };
+    return { ok: false, error: 'Easel’s helper didn’t answer. Run the setup command again, then reload this page.' };
   }
   const text = answer && answer.ok && answer.json && typeof answer.json[1] === 'string' ? answer.json[1].slice(0, 500) : null;
   return text ? { ok: true, text } : { ok: false, error: String((answer && answer.error) || 'Claude Code gave no answer.').slice(0, 400) };
@@ -262,7 +262,7 @@ const aiTry = async () => ((await aiChoice()).provider === 'chatgpt' ? chatgptTr
 // ----- AI: the student's ChatGPT plan, with nothing installed (lib/chatgpt.js) -----
 // The student signs in on OpenAI's own page and allows Easel to use their plan. What comes
 // back is kept apart from everything else Easel keeps (its own names in the browser's
-// storage), so "Export my data" never holds it; a sign-in that is still open is kept only
+// storage), so "Export" never holds it; a sign-in that is still open is kept only
 // until the browser closes. With ChatGPT chosen, the text to summarise or the question goes
 // from here to OpenAI under that account, and nowhere else.
 const chatgpt = new ChatGPT({
@@ -398,7 +398,7 @@ function startSignIn() {
   try {
     port = chrome.runtime.connectNative(AI_HELPER);
   } catch {
-    signInFailed = 'The helper did not answer. Run the setup command again, then reload this page.';
+    signInFailed = 'Easel’s helper didn’t answer. Run the setup command again, then reload this page.';
     return;
   }
   signingIn = port;
@@ -411,9 +411,9 @@ function startSignIn() {
   };
   port.onMessage.addListener((answer) => {
     if (!answer || answer.id !== 'login' || !('ok' in answer)) return;
-    over(answer.ok ? '' : String(answer.error || 'The sign-in was not finished. Press the button to try again.').slice(0, 400));
+    over(answer.ok ? '' : String(answer.error || 'The sign-in was not finished. Press Sign in with Claude to try again.').slice(0, 400));
   });
-  port.onDisconnect.addListener(() => over('The helper stopped before the sign-in was finished. Press the button to try again.'));
+  port.onDisconnect.addListener(() => over('Easel’s helper stopped before the sign-in was finished. Press Sign in with Claude to try again.'));
   port.postMessage({ id: 'login', cmd: 'login' });
 }
 function stopSignIn() {
@@ -453,7 +453,7 @@ async function helperAsk(prompt, { system, model, think, kind }) {
     answer = await chrome.runtime.sendNativeMessage(AI_HELPER, { id: kind || 'ask', cmd: 'ask', prompt, system, model, think: Boolean(think), kind });
   } catch {
     lastHelper.at = 0;
-    throw new Error('The helper for Claude Code did not answer. Open Settings to see what is set up.');
+    throw new Error('Easel’s helper didn’t answer. Open Settings to see what is set up.');
   }
   if (!answer || !answer.ok || !answer.json) throw new Error(String((answer && answer.error) || 'Claude Code gave no answer.').slice(0, 400));
   return answer.json;
@@ -466,21 +466,21 @@ async function chatBlocked() {
     const gpt = await chatgpt.status();
     if (gpt.planUse) return on ? null : 'Ask Easel is off. Open Settings to turn on AI.';
     if (!on) return 'Ask Easel is off. Open Settings and connect ChatGPT to turn it on.';
-    if (gpt.signedIn) return 'ChatGPT did not allow Easel to use your plan. Open Settings and connect ChatGPT again.';
+    if (gpt.signedIn) return 'ChatGPT didn’t allow Easel to use your plan. Open Settings and connect ChatGPT again.';
     if (gpt.known) return 'The ChatGPT sign-in has run out. Open Settings and sign in to ChatGPT again.';
     return 'ChatGPT is not connected. Open Settings and connect ChatGPT.';
   }
   if (!on) return 'Ask Easel is off. Open Settings to turn on AI.';
   // Looked at each time: it costs nothing, and without it the helper cannot even be asked.
-  if (!(await helperAllowed())) return 'Chrome is not letting Easel reach Claude Code on this computer. Open Settings and press Allow under AI.';
+  if (!(await helperAllowed())) return 'Chrome has stopped Easel from reaching Claude Code on this computer. Open Settings and press Allow under AI.';
   if (!helperInReach()) {
     await resuming;
-    return restarted ? 'Chrome has to be quit and opened again before Easel can reach Claude Code. AI in Settings says the same.'
+    return restarted ? 'Easel can’t reach Claude Code until Chrome is quit and opened again.'
       : 'Easel has to start again before it can reach Claude Code. Open Settings and press Restart Easel under AI.';
   }
   if (Date.now() - lastHelper.at > 60000 || lastHelper.status.allowed === false || lastHelper.status.restart) lastHelper = { at: Date.now(), status: await helperStatus() };
   const helper = lastHelper.status;
-  if (!helper.installed) return 'Easel’s helper for Claude Code is not set up on this computer. Open Settings and run the setup command again.';
+  if (!helper.installed) return 'Easel’s helper isn’t set up on this computer. Open Settings and run the setup command again.';
   if (!helper.claude) return 'Claude Code was not found on this computer. Open Settings to set it up again.';
   if (helper.signedIn === false) return 'Claude Code is signed out. Open Settings and sign in to Claude again.';
   return null;
@@ -490,9 +490,9 @@ async function chatBlocked() {
 // Each prompt is looked at just before it goes: one request can hold many (one per class), and
 // none of the rest is sent once AI is turned off or everything is erased.
 const aiAsk = async (prompt, options, since = era) => {
-  if (era !== since) throw new Error('Everything Easel kept was just erased, so nothing more was sent to the AI.');
+  if (era !== since) throw new Error('Everything Easel kept was just erased, so nothing more was sent.');
   const { on, provider } = await aiChoice();
-  if (!on) throw new Error('AI was turned off, so nothing more was sent to it.');
+  if (!on) throw new Error('AI was turned off, so nothing more was sent.');
   return provider === 'chatgpt' ? chatgpt.ask(prompt, options) : helperAsk(prompt, options);
 };
 
@@ -554,7 +554,7 @@ chrome.runtime.onConnect.addListener((port) => {
       const blocked = await chatBlocked();
       if (blocked) return fail(blocked);
       const api = await new EaselApi(fencedStorage()).refresh();
-      if (!api.state.data) return fail('There is nothing from Canvas to ask about yet. Press Refresh first.');
+      if (!api.state.data) return fail('There’s nothing from Canvas to ask about yet. Press Refresh first.');
       await api.loadPackets(); // the full instructions of assignments whose materials were collected
       const { files, overview } = api.chatExport();
       if (over) return;
@@ -571,7 +571,7 @@ chrome.runtime.onConnect.addListener((port) => {
         if (answer && answer.event && !over) port.postMessage(answer.event);
         if (answer && answer.closed) finish();
       });
-      native.onDisconnect.addListener(() => fail('The helper for Claude Code stopped before the answer was finished.'));
+      native.onDisconnect.addListener(() => fail('Easel’s helper stopped before the answer was finished.'));
       native.postMessage({ id: 'chat', cmd: 'chat', model: AI_HELPER_MODELS.chat, message: String((msg && msg.message) || '').slice(0, 6000),
         sessionId: msg && msg.sessionId, history: msg && msg.history, files: Object.fromEntries(files), overview });
     } catch (err) {

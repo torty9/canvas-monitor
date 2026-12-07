@@ -85,9 +85,9 @@ function newCustomItem(body, { courses, canvas, now, id }) {
   const name = String((body && body.name) || '').trim().slice(0, 200);
   const courseId = Number(body && body.courseId);
   const due = body && body.due ? new Date(body.due) : null;
-  if (!name) throw new Error('Give it a name.');
-  if (!courses.some((c) => c.id === courseId)) throw new Error('Pick a class.');
-  if (due && Number.isNaN(due.getTime())) throw new Error('That date does not look right.');
+  if (!name) throw new Error('Enter a name.');
+  if (!courses.some((c) => c.id === courseId)) throw new Error('Choose a class.');
+  if (due && Number.isNaN(due.getTime())) throw new Error('That date doesn’t look right. Choose it again.');
   // A link is only ever to the school's Canvas.
   const url = typeof body.url === 'string' && body.url.startsWith(canvas + '/') ? body.url : `${canvas}/courses/${courseId}`;
   return {

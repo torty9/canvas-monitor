@@ -88,14 +88,14 @@ async function collectAssignment(base, courseId, assignmentId) {
   const signal = () => AbortSignal.timeout(Math.max(1, Math.min(20000, 110000 - (Date.now() - started))));
   const get = async (pathname) => {
     const res = await fetch(base + pathname, { credentials: 'include', headers: { Accept: 'application/json' }, signal: signal() });
-    if (!res.ok || (res.url && new URL(res.url).origin !== base)) throw new Error(`Canvas couldn’t read this resource (${res.status}). Check your Canvas login and access.`);
+    if (!res.ok || (res.url && new URL(res.url).origin !== base)) throw new Error(`Canvas didn’t send this (${res.status}). Check that you’re signed in to Canvas and can open it there.`);
     return res.json();
   };
   const a = await get(`/api/v1/courses/${courseId}/assignments/${assignmentId}?include[]=submission&include[]=checkpoints`);
   if (a.id !== assignmentId) throw new Error('Canvas returned a different assignment.');
   const warnings = [];
   const capText = (text, label) => {
-    if (text.length > 200000) warnings.push(`${label} exceeds 200,000 characters; the text is incomplete. Open the original.`);
+    if (text.length > 200000) warnings.push(`${label}: only the first 200,000 characters were kept. Open it in Canvas for the rest.`);
     return text.slice(0, 200000);
   };
   const rawSources = [a.description || ''];
@@ -134,7 +134,7 @@ async function collectAssignment(base, courseId, assignmentId) {
   const resources = [], pages = [], seen = new Set();
   let total = 0, fileCount = 0;
   for (const link of queue) {
-    if (resources.length >= 100) { warnings.push('More than 100 resources were linked; additional links were not collected. Review the original instructions.'); break; }
+    if (resources.length >= 100) { warnings.push('The instructions link to more than 100 things. Only the first 100 were collected. Check the rest in Canvas.'); break; }
     const url = new URL(link.url);
     const file = url.origin === base && /\/(?:files)\/(\d+)(?:\/|$)/.exec(url.pathname);
     const page = url.origin === base && /^\/(?:api\/v1\/)?courses\/(\d+)\/pages\/([^/]+)\/?$/.exec(url.pathname);
@@ -143,9 +143,9 @@ async function collectAssignment(base, courseId, assignmentId) {
     seen.add(key);
     const resource = { name: link.name, url: link.url, status: 'missing' };
     resources.push(resource);
-    if (Date.now() - started > 105000) { resource.error = 'Collection time limit reached. Download manually.'; continue; }
+    if (Date.now() - started > 105000) { resource.error = 'Time ran out before this one was collected. Download it yourself.'; continue; }
     if (file) {
-      if (++fileCount > 20) { resource.error = 'More than 20 linked files; download this one manually.'; continue; }
+      if (++fileCount > 20) { resource.error = 'More than 20 files are linked, and only 20 are collected. Download this one yourself.'; continue; }
       try {
         // A link in the text is asked for through this class, as the course materials reader does, so it
         // cannot reach another class's files. Files Canvas itself names for this assignment (the student's
@@ -153,19 +153,19 @@ async function collectAssignment(base, courseId, assignmentId) {
         const meta = await get(link.named ? `/api/v1/files/${file[1]}` : `/api/v1/courses/${courseId}/files/${file[1]}`);
         resource.name = meta.display_name || meta.filename || link.name;
         resource.id = file[1];
-        if (meta.locked_for_user || meta.hidden_for_user) throw new Error('File is locked or unavailable to your account.');
-        if (meta.size > 15 * 1024 * 1024 || total + meta.size > 30 * 1024 * 1024) throw new Error('Download limit: 15 MB per file, 30 MB per package. Download manually.');
+        if (meta.locked_for_user || meta.hidden_for_user) throw new Error('This file is locked, or your account can’t open it.');
+        if (meta.size > 15 * 1024 * 1024 || total + meta.size > 30 * 1024 * 1024) throw new Error('Too large to attach. The limit is 15 MB a file and 30 MB in all. Download it yourself.');
         const download = new URL(meta.url);
-        if (download.protocol !== 'https:' || !(download.origin === base || download.hostname.endsWith('.inscloudgate.net'))) throw new Error('File is hosted outside the permitted Canvas file servers. Download manually.');
+        if (download.protocol !== 'https:' || !(download.origin === base || download.hostname.endsWith('.inscloudgate.net'))) throw new Error('This file isn’t on a file server Canvas uses, so Easel doesn’t collect it. Download it yourself.');
         const res = await fetch(download.href, { credentials: 'include', signal: signal() });
-        if (!res.ok || /text\/html/i.test(res.headers.get('content-type') || '') && !/\.html?$/i.test(resource.name)) throw new Error('Canvas returned an error or login page instead of the file.');
+        if (!res.ok || /text\/html/i.test(res.headers.get('content-type') || '') && !/\.html?$/i.test(resource.name)) throw new Error('Canvas sent an error or a sign-in page instead of the file.');
         const reader = res.body.getReader(), chunks = [];
         let size = 0;
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
           size += value.length;
-          if (size > 15 * 1024 * 1024 || total + size > 30 * 1024 * 1024) { await reader.cancel(); throw new Error('Download size limit reached. Download manually.'); }
+          if (size > 15 * 1024 * 1024 || total + size > 30 * 1024 * 1024) { await reader.cancel(); throw new Error('Too large to attach. Download it yourself.'); }
           chunks.push(value);
         }
         const bytes = new Uint8Array(size);
@@ -179,7 +179,7 @@ async function collectAssignment(base, courseId, assignmentId) {
         total += size;
       } catch (e) { resource.error = e.message; }
     } else if (page) {
-      if (pages.length >= 12 || link.depth >= 3) { resource.error = 'Linked-page depth or count limit reached. Open manually.'; continue; }
+      if (pages.length >= 12 || link.depth >= 3) { resource.error = 'Easel follows up to 12 linked pages, 3 links deep. Open this one yourself.'; continue; }
       if (page[1] !== String(courseId)) { resource.error = 'This page belongs to another class. Open it in Canvas.'; continue; }
       try {
         const p = await get(`/api/v1/courses/${courseId}/pages/${page[2]}`);
@@ -190,7 +190,7 @@ async function collectAssignment(base, courseId, assignmentId) {
         queue.push(...assignmentLinks(p.body, base).map((x) => ({ ...x, depth: link.depth + 1 })));
       } catch (e) { resource.error = e.message; }
     } else {
-      resource.error = url.origin === base ? 'Open this Canvas resource and attach any needed content manually.' : 'External resource: open it and attach any required document, data, or transcript manually.';
+      resource.error = url.origin === base ? 'Open it in Canvas and attach what you need yourself.' : 'Outside Canvas. Open it and attach any document, data or transcript you need yourself.';
     }
   }
   return { courseId, assignmentId, collectedAt: new Date().toISOString(), assignment, resources, pages, warnings };
