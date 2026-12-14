@@ -706,7 +706,8 @@ test('AI on ChatGPT instead: chosen and signed in on the settings page, and then
   // The overview in a message of its own, apart from the student's question.
   assert.match(first.input[1].content, /## Upcoming[\s\S]*Lab report[\s\S]*<\/context>$/);
   assert.deepEqual(first.input[2], { role: 'user', content: 'When is the final?' });
-  assert.doesNotMatch(JSON.stringify(first), /evil\.md|December 14/, 'the page chooses neither the files nor the model, and a file is sent only when asked for');
+  // The syllabus's own sentence, not its bare date: on a December 14 the overview's "It is now …" line has that date too.
+  assert.doesNotMatch(JSON.stringify(first), /evil\.md|The final exam is on/, 'the page chooses neither the files nor the model, and a file is sent only when asked for');
   assert.match(second.input.at(-1).output, /The final exam is on December 14 at 9 am\./);
   // Stop, or the tab going away, drops the request where it stands.
   let dropped = null;
