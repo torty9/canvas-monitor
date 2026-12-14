@@ -119,7 +119,8 @@ function fakeDashboard({ packet = null, worker = async () => ({ ok: true }), mar
   return page;
 }
 
-const ITEM = { id: 11, courseId: 10, name: 'Homework 11', status: 'todo', points: 10, due: '2026-12-10T12:00:00Z', url: `${BASE}/courses/10/assignments/11` };
+// Due three days from whenever the test runs: a fixed date goes by, and the item then reads "Overdue".
+const ITEM = { id: 11, courseId: 10, name: 'Homework 11', status: 'todo', points: 10, due: new Date(Date.now() + 3 * 86400000).toISOString(), url: `${BASE}/courses/10/assignments/11` };
 const packetOf = (extra = {}) => ({ prompt: 'Do it.', warnings: [], resources: [], missingCount: 0, facts: {}, connections: { passages: [], links: [] }, collectedAt: null, filename: 'hw.zip', ...extra });
 const factOf = (page, label) => {
   const tile = page.dialog().all().find((n) => n.className === 'fact' && n.kids[0].textContent === label);
