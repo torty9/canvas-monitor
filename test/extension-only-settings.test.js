@@ -44,6 +44,10 @@ test('every page besides the dashboard: one header, one main heading, script fil
     [['canvas', 'Canvas'], ['ai', 'AI'], ['data', 'Your data'], ['help', 'Help']]);
   assert.match(settings, /<a class="btn" id="tour" href="dashboard\.html#tour">Take the tour<\/a>/);
   assert.match(settings, /<a class="btn" id="privacy" href="privacy\.html">/);
+  // Help also leads to Easel's page in the Chrome Web Store, by its item id, in a tab of its own: to rate it there.
+  assert.match(settings, /<a class="btn" id="rate" href="https:\/\/chromewebstore\.google\.com\/detail\/ifibpaanljflbcnfpdohkpmcmoaofpek\/reviews" target="_blank" rel="noopener">Rate Easel<\/a>/);
+  // The dashboard's own link to it is the same address.
+  assert.match(read('pages/dashboard.js'), /const STORE_PAGE = 'https:\/\/chromewebstore\.google\.com\/detail\/ifibpaanljflbcnfpdohkpmcmoaofpek';/);
   assert.deepEqual([...settings.matchAll(/<script src="([^"]+)">/g)].map((m) => m[1]).slice(-3), ['settings-page.js', 'ai-page.js', 'data-page.js']);
   // The sections are drawn by scripts, with h3 at most: the page keeps one h1 and its four h2.
   for (const file of ['settings-page.js', 'ai-page.js', 'data-page.js', 'syllabus-page.js']) {
@@ -151,6 +155,32 @@ test('Settings, Canvas: the link Easel reads, and "Change" to connect a differen
   fresh.run('settings-page.js');
   await fresh.settle();
   assert.deepEqual([fresh.textOf('canvas-host'), Boolean(fresh.$('canvas-form')), fresh.$('canvas-cancel')], ['Not connected', true, null]);
+});
+
+test('Settings, Help: "Copy link" copies Easel\'s address in the Chrome Web Store, says so, and shows the address if Chrome will not copy', async () => {
+  const STORE = 'https://chromewebstore.google.com/detail/ifibpaanljflbcnfpdohkpmcmoaofpek';
+  const page = fakePage();
+  page.run('settings-page.js');
+  await page.settle();
+  assert.equal(page.textOf('share-note'), 'The link to Easel on the Chrome Web Store, to send to a classmate.');
+  page.$('share').click();
+  await page.settle();
+  assert.deepEqual(page.copied, [STORE]);
+  assert.equal(page.textOf('share'), 'Copied');
+  await page.pass(100);
+  assert.equal(page.textOf('say'), 'Link copied.');
+  await page.pass(2000);
+  assert.equal(page.textOf('share'), 'Copy link');
+
+  // Chrome refuses: nothing is said to be copied, and the address is there to select by hand.
+  const refused = fakePage();
+  refused.context.navigator.clipboard.writeText = async () => { throw new Error('not allowed'); };
+  refused.run('settings-page.js');
+  await refused.settle();
+  refused.$('share').click();
+  await refused.settle();
+  assert.deepEqual([refused.copied, refused.textOf('share')], [[], 'Copy link']);
+  assert.equal(refused.textOf('share-note'), `Couldn’t copy the link. It’s ${STORE}`);
 });
 
 test('Settings goes to the part its address names, once that part has been drawn', async () => {

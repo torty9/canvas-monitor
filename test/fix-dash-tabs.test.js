@@ -57,13 +57,16 @@ test('the three tabs draw from a term of Canvas, each with its way to Settings',
   assert.deepEqual(app.querySelectorAll('.row .title').map((t) => page.text(t)), ['Problem set 5']);
   assert.match(page.text(app), /“Problem set 5 is due Friday at 5pm\.”/);
 
-  // On every tab: the foot of the page, with Settings and Privacy (a narrow window has no gear in the bar)
+  // On every tab: the foot of the page, with Settings and Privacy (a narrow window has no gear in the bar),
+  // the way to rate Easel in the Chrome Web Store, in a tab of its own,
   // and when Canvas was last read (a narrow window has only a coloured dot for it).
   for (const tab of ['todo', 'classes', 'updates']) {
     await show(page, tab);
     const foot = app.querySelector('footer');
     assert.ok(foot, tab);
-    assert.deepEqual(foot.querySelectorAll('a').map((a) => a.href), ['settings.html', 'privacy.html'], tab);
+    assert.deepEqual(foot.querySelectorAll('a').map((a) => a.href), ['settings.html', 'privacy.html', 'https://chromewebstore.google.com/detail/ifibpaanljflbcnfpdohkpmcmoaofpek/reviews'], tab);
+    const rate = foot.querySelectorAll('a')[2];
+    assert.deepEqual([page.text(rate), rate.getAttribute('target'), rate.getAttribute('rel')], ['Rate Easel', '_blank', 'noopener'], tab);
     assert.equal(page.text(foot.querySelector('.read')), 'Updated just now', tab);
   }
 });

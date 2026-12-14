@@ -21,14 +21,19 @@ assistant's included, read or click on Web Store pages. Everything below is read
    serves that branch. If the policy changes, see "When the privacy policy changes" at
    the end.
 3. Search the store for "Easel" once more. If the name is taken in a way that would
-   confuse, change `name` in `listing.json` and run the script again.
+   confuse, change `name` in `listing.json` and run the script again. Seen on 2026-12-13:
+   another extension, "Easel - your Canvas dashboard in every new tab" (1.0.0, updated
+   2026-09-23), comes up beside this one for "easel". Nothing was changed for it; give
+   people the direct link (below, under "Found in search") rather than "search for Easel".
 
 ## Decisions that are yours
 
-- **The name.** Decided on 2026-12-01: "Easel: Coursework Dashboard for Canvas", as in
-  `listing.json`. Naming what an extension works with is common in the store, but
-  "Canvas" is Instructure's trademark; if that is ever objected to, "Easel: Coursework
-  Dashboard" is the fallback, and the summary and description still say what it works with.
+- **The name.** Since 2026-12-13: "Easel: To-do list and grades dashboard for Canvas", as in
+  `listing.json` (from 2026-12-01 until then, "Easel: Coursework Dashboard for Canvas"; why
+  it changed is under "Found in search"). Naming what an extension works with is common in
+  the store, but "Canvas" is Instructure's trademark; if that is ever objected to, "Easel:
+  To-do list and grades dashboard" is the fallback, and the summary and description still
+  say what it works with.
 - **The version.** The first upload was `1.0.0`, and the store only takes a later upload
   with a higher number: `1.0.1` is the second (the welcome and tour, Mark done on each row,
   and a fix for a calculated grade lost on a fresh install), and `1.0.2` the third (ChatGPT
@@ -40,7 +45,11 @@ assistant's included, read or click on Web Store pages. Everything below is read
   new look (glass over a quiet colour field), every word in one voice with the tagline "Put
   your Canvas where you can see it.", the line under the greeting that knows the day, and
   the Claude helper in the same words (helper build `d8c2930c73df`, published on gh-pages).
-  Change it in `extension-only/manifest.json` before each new upload.
+  The fifth changes how Easel is found and nothing about what it reads: the name, summary
+  and description in the words students type into the store's search, "Rate Easel" at the
+  foot of each tab, on the Nothing due card and in Settings, and "Copy link" in Settings
+  (2026-12-13). It is `1.1.1`.
+  Change it in `extension-only/manifest.json` and `package.json` before each new upload.
 - **Contact.** The privacy policy names the repository's issue page. The dashboard also
   requires a support email on your account, which is shown publicly on the listing. Use
   one you are content to publish.
@@ -55,7 +64,7 @@ assistant's included, read or click on Web Store pages. Everything below is read
 | Field | What to enter |
 |---|---|
 | Title | From the manifest: `name` in `listing.json` |
-| Summary | From the manifest: `summary` in `listing.json` (128 characters; 132 allowed) |
+| Summary | From the manifest: `summary` in `listing.json` (127 characters; 132 allowed) |
 | Description | `description` in `listing.json`; the packaging script also writes it as plain text to `store/build/description.txt`, ready to paste |
 | Category | Education |
 | Language | English |
@@ -64,6 +73,32 @@ assistant's included, read or click on Web Store pages. Everything below is read
 | Small promo tile | `store/screenshots/promo-440x280.png` (optional), made by the same script from `extension-only/icons/easel.svg` and two lines of its own (See what's due. / See where you stand.) |
 | Homepage URL | The repository, or leave empty |
 | Support URL | The repository's issue page, or leave empty |
+
+## Found in search
+
+Looked at on 2026-12-13, with 7 users and 2 ratings: Easel was first for "coursework
+dashboard", 19th for "canvas dashboard", 74th for "canvas grades", 77th for "canvas due
+dates", and not among the 150 or so the store returns for "canvas", "canvas to do list",
+"canvas student" or "canvas grade calculator". Two causes, and what was done about each:
+
+- **The words.** For the smaller searches the store puts the extensions whose name and
+  summary hold the words first, even with a handful of users. So the name and summary now
+  carry what a student types (to-do list, grades, dashboard, assignments, due dates,
+  students), and the description says once each, where it is true: homework, missing,
+  deadline, what-if grade calculator, Chrome extension, Canvas LMS. A test keeps each at
+  five or fewer, the store's own line for keyword spam, and keeps out what Easel is not (a
+  planner, a tracker, a reminder, a GPA).
+- **Ratings and users.** Google's pages say the order also follows the number and average
+  of ratings and installs against uninstalls. Easel now asks, as a link and nowhere as a
+  pop-up: "Rate Easel" at the foot of each tab, on the Nothing due card and in Settings,
+  and "Copy link" in Settings for a classmate.
+
+The link to give out, which holds whatever the listing is called:
+<https://chromewebstore.google.com/detail/ifibpaanljflbcnfpdohkpmcmoaofpek>
+
+The name and the summary are in the package, so they change with the upload of `1.1.1`.
+The description does not: paste `store/build/description.txt` into the Store listing tab
+again. The Featured badge is not worth a request: Google closed nominations on 2026-08-20.
 
 ## Privacy tab
 

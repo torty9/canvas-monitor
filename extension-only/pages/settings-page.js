@@ -1,6 +1,7 @@
 // Settings (settings.html): Canvas, AI, Your data, Help, on one page. This file draws the
 // Canvas section and takes the page to the part a link names (settings.html#ai, #data, …).
-// The AI section is ai-page.js and Your data is data-page.js; Help is plain links in the page.
+// The AI section is ai-page.js and Your data is data-page.js; Help is plain links in the page,
+// and one button that copies Easel's address in the Chrome Web Store.
 (() => {
   const app = document.getElementById('canvas-app');
   const storage = easelStorage();
@@ -182,6 +183,27 @@
   }
   window.addEventListener('easel-drawn', () => { if (!settled) goToPart(); });
   window.addEventListener('hashchange', goToPart);
+
+  // ----- Help: the link to pass on -----
+  // The same address the page's Rate Easel link leads to, without its last part. If Chrome will not
+  // copy it, the address is put where it can be selected by hand.
+  const share = document.getElementById('share');
+  if (share) {
+    const page = document.getElementById('rate').getAttribute('href').replace(/\/reviews$/, '');
+    let back = 0;
+    share.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(page);
+        share.textContent = 'Copied';
+        announce('Link copied.');
+        clearTimeout(back);
+        back = setTimeout(() => { share.textContent = 'Copy link'; }, 2000);
+      } catch {
+        document.getElementById('share-note').textContent = `Couldn’t copy the link. It’s ${page}`;
+        announce('Couldn’t copy the link.');
+      }
+    });
+  }
 
   // "Erase everything", further down the page, removes the Canvas link too.
   window.addEventListener('easel-erased', () => {

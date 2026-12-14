@@ -88,12 +88,25 @@ test('the listing: within the store\'s limits, and saying what the extension doe
   assert.match(description, /not affiliated with or endorsed by Instructure/);
   // What is promised is what is so: read-only, kept on the computer, AI off until turned on.
   for (const claim of [/only reads/, /never sees your password/, /reads only while Easel is open, never when it's closed/, /stays in your browser, on your computer/, /No Easel account, no ads, no tracking/, /off until you turn it on/]) assert.match(description, claim);
-  // It opens on the student's trouble and on what Easel does about it, not with the slogan the summary already has;
-  // that it is free and how to start come right after.
-  const [hook, what, free] = description.split('\n\n');
+  // The name and the summary are what the store's search reads first, so they carry the words a student types
+  // there (2026-12-13: "coursework" was typed by no one): a to-do list, grades, a dashboard, assignments, due dates.
+  // One plain phrase each, and what Easel works with named after "for", never as its own name.
+  assert.equal(name, 'Easel: To-do list and grades dashboard for Canvas');
+  assert.match(summary, /^For students: assignments, due dates and grades from all your Canvas classes on one calm page\. Read-only, kept in your browser\.$/);
+  // It opens on the student's trouble and on what Easel does about it; then the tagline, which the summary
+  // no longer has room for; that it is free, how to start and who made it come right after.
+  const [hook, what, tagline, free] = description.split('\n\n');
   assert.match(hook, /^Your due dates are in Canvas\. Somewhere\./);
   assert.match(what, /^Easel pulls it together: what's due, what's overdue.*Ask Easel, the AI chat/);
-  assert.equal(free, 'Free, and set up in one step.');
+  assert.equal(tagline, 'Put your Canvas where you can see it.');
+  assert.equal(free, 'Free, and set up in one step. Made by a student, for students in high school, college and university.');
+  // The words students search for, each where it is true of Easel and none more than the store's own line for
+  // keyword spam allows (five). Not there, because Easel is not one: a planner, a tracker, a reminder, a GPA.
+  for (const word of [/to-do list/g, /homework/g, /missing/g, /deadline/g, /what-if grade calculator/g, /Chrome extension/g, /Canvas LMS/g, /students/g, /dashboard/g]) {
+    const said = (description.match(word) || []).length;
+    assert.ok(said >= 1 && said <= 5, `${word} is said ${said} times`);
+  }
+  assert.doesNotMatch(name + summary + description, /planner|tracker|reminder|GPA/i);
   assert.match(description, /paste your school's Canvas link/);
   // What it says Easel reads is what the code reads: modules as pages and documents, not as recordings,
   // the announcements of the term on an assignment and three weeks of them under Updates.

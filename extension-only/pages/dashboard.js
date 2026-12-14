@@ -446,7 +446,7 @@ function showBanners(staleMs) {
 }
 
 function emptyState(title, text, neutral, action) {
-  return h('div', { class: 'empty' }, h('div', { class: 'orb' + (neutral ? ' neutral' : '') }, icon(neutral ? 'megaphone' : 'check')), h('b', {}, title), text, action ? h('div', {}, action) : null);
+  return h('div', { class: 'empty' }, h('div', { class: 'orb' + (neutral ? ' neutral' : '') }, icon(neutral ? 'megaphone' : 'check')), h('b', {}, title), text, action ? h('div', { class: 'empty-acts' }, action) : null);
 }
 
 function courseChips(m) {
@@ -655,7 +655,7 @@ function viewTodo(m) {
     // "In all 4 classes" only when every class Canvas lists was read this time and none is switched off.
     const all = data.fetchedAt && data.courses.length >= 2 && !(data.warnings || []).length && !anyOff ? `In all ${data.courses.length} classes. ` : '';
     out.push(h('section', {}, emptyState('Nothing due', `${all}${data.fetchedAt ? `Updated ${ago(data.fetchedAt, true)}. ` : ''}${NEW_WORK_NOTE}`, false,
-      h('button', { class: 'btn tint', type: 'button', 'aria-haspopup': 'dialog', onclick: () => openAdd() }, icon('plus'), 'Add item'))));
+      [h('button', { class: 'btn tint', type: 'button', 'aria-haspopup': 'dialog', onclick: () => openAdd() }, icon('plus'), 'Add item'), RATE_LINK('btn')])));
   } else {
     const up = h('section', {}, pick
       ? h('h2', {}, pick.label, h('span', { class: 'count' }, `${upcomingShown.length} to do`))
@@ -1193,7 +1193,11 @@ const aiButton = (label) => h('a', { class: 'btn primary', href: 'settings.html#
 // How old a read may get, what the page says about new work and AI, and where its footer leads, in one place.
 const STALE_AFTER = () => STALE_MS;
 const NEW_WORK_NOTE = 'New work shows up when you open Easel or press Refresh.';
-const FOOTER_LINKS = (dot) => [h('a', { href: 'settings.html' }, 'Settings'), dot(), h('a', { href: 'privacy.html' }, 'Privacy')];
+// Easel's page in the Chrome Web Store, by its item id: the address holds whatever the listing is called.
+// The one thing Easel asks for, and only as a link: at the foot of each tab and when nothing is due.
+const STORE_PAGE = 'https://chromewebstore.google.com/detail/ifibpaanljflbcnfpdohkpmcmoaofpek';
+const RATE_LINK = (cls) => h('a', { class: cls, href: `${STORE_PAGE}/reviews`, target: '_blank', rel: 'noopener' }, 'Rate Easel');
+const FOOTER_LINKS = (dot) => [h('a', { href: 'settings.html' }, 'Settings'), dot(), h('a', { href: 'privacy.html' }, 'Privacy'), dot(), RATE_LINK()];
 const CHAT_OFF_NOTE = 'It answers questions about your classes using your own Claude or ChatGPT account.';
 // No word from Canvas for a while: this page reads Canvas itself, so Refresh is always there.
 const BANNER_STALE = (since) => ['stale', 'warn', ['Last updated ', since(), '.'], [['Refresh', () => load(true)]]];

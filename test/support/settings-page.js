@@ -89,11 +89,19 @@ function fakePage({ hash = '', userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS
   doc.createElement = (tag) => new Node(tag);
   doc.createTextNode = (text) => new Node(null, text);
   doc.getElementById = (id) => doc.body.all().find((n) => n.id === id) || null;
+  // Help is plain links, and one button a script answers: the link to rate Easel, as the page has it,
+  // and the button that copies the same address without its last part.
+  const helpControls = (page) => {
+    const rate = /<a class="btn" id="rate" href="([^"]+)" target="_blank" rel="noopener">Rate Easel<\/a>/.exec(page);
+    const note = /<span class="set-note" id="share-note">([^<]+)<\/span>/.exec(page);
+    assert.ok(rate && note && /<button class="btn" id="share" type="button" aria-describedby="share-note">Copy link<\/button>/.test(page), 'Help has its Rate Easel link and its Copy link button');
+    return [el('a', { id: 'rate', href: rate[1] }, 'Rate Easel'), el('span', { id: 'share-note' }, note[1]), el('button', { id: 'share', type: 'button' }, 'Copy link')];
+  };
   // The page as settings.html lays it out: four sections, three of them filled in by a script.
   const html = read('pages/settings.html');
   for (const part of ['canvas', 'ai', 'data', 'help']) {
     assert.match(html, new RegExp(`<section id="${part}"`), part);
-    doc.body.append(el('section', { id: part }, ...(part === 'help' ? [] : [el('div', { id: `${part}-app` })])));
+    doc.body.append(el('section', { id: part }, ...(part === 'help' ? helpControls(html) : [el('div', { id: `${part}-app` })])));
   }
   // The page's one status line, where what changed is said once.
   assert.match(html, /<p id="say" class="sr" role="status"><\/p>/);

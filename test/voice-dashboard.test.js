@@ -86,24 +86,24 @@ test('the all-clear says how many classes it counted, only when every class was 
   const card = (page) => page.text(page.$('app').querySelector('.empty'));
   let page = await opened(term(four), { now: NOW });
   assert.equal(hero(page), 'You’re all caught up.');
-  assert.equal(card(page), 'Nothing dueIn all 4 classes. Updated just now. New work shows up when you open Easel or press Refresh.Add item');
+  assert.equal(card(page), 'Nothing dueIn all 4 classes. Updated just now. New work shows up when you open Easel or press Refresh.Add itemRate Easel');
   await page.advance(5 * MIN);
   await page.minute();
-  assert.equal(card(page), 'Nothing dueIn all 4 classes. Updated 5 minutes ago. New work shows up when you open Easel or press Refresh.Add item');
+  assert.equal(card(page), 'Nothing dueIn all 4 classes. Updated 5 minutes ago. New work shows up when you open Easel or press Refresh.Add itemRate Easel');
 
   // One class: nothing to count.
   page = await opened(term([course(1, 'BIO 101', [], { score: 90 })]), { now: NOW });
-  assert.equal(card(page), 'Nothing dueUpdated just now. New work shows up when you open Easel or press Refresh.Add item');
+  assert.equal(card(page), 'Nothing dueUpdated just now. New work shows up when you open Easel or press Refresh.Add itemRate Easel');
   // Part of Canvas could not be read this time.
   page = await opened(term(four, { warnings: ['Calendar: Canvas answered 500'] }), { now: NOW });
-  assert.equal(card(page), 'Nothing dueUpdated just now. New work shows up when you open Easel or press Refresh.Add item');
+  assert.equal(card(page), 'Nothing dueUpdated just now. New work shows up when you open Easel or press Refresh.Add itemRate Easel');
   // A class switched off.
   page = await opened(term(four), { now: NOW, before: (p) => p.localStorage.setItem('cm.hiddenCourses', '[2]') });
-  assert.equal(card(page), 'Nothing dueUpdated just now. New work shows up when you open Easel or press Refresh.Add item');
+  assert.equal(card(page), 'Nothing dueUpdated just now. New work shows up when you open Easel or press Refresh.Add itemRate Easel');
   // Never updated: the note alone.
   page = await opened(term(four), { now: NOW });
   page.run('data.fetchedAt = null; render()');
-  assert.equal(card(page), 'Nothing dueNew work shows up when you open Easel or press Refresh.Add item');
+  assert.equal(card(page), 'Nothing dueNew work shows up when you open Easel or press Refresh.Add itemRate Easel');
 });
 
 // ----- Banners -----
