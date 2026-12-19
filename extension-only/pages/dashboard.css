@@ -1097,7 +1097,8 @@ details.disclose > .inner .sheet-actions { margin-top: 4px; }
 .setup .found { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 18px; padding: 14px 16px; border-radius: var(--r-l); background: var(--accent-soft); font-weight: 500; }
 .setup .found + .lede { margin-top: 14px; }
 .setup.first ~ .points { max-width: 560px; margin: 12px auto 28px; }
-.chat-plan { flex: none; padding: 0 14px 10px; font-size: 12px; color: var(--text-2); text-align: center; }
+/* Two lines of about the same length, so that no word is left alone on the second. */
+.chat-plan { flex: none; padding: 0 14px 10px; font-size: 12px; color: var(--text-2); text-align: center; text-wrap: balance; }
 .chat-plan a { color: var(--link); }
 @media (max-width: 560px) {
   .setup.first { margin-top: 20px; padding: 22px; }

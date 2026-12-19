@@ -376,6 +376,11 @@ async function main() {
     await page.eval(`(document.querySelector('dialog[open]').scrollTop = 0, document.activeElement && document.activeElement.blur(), 1)`);
     await shot('4-assignment.png');
     await page.eval(`(document.querySelector('dialog[open]').close(), 1)`);
+    // Closing the sheet hands the keyboard back to the row that opened it, which can scroll the list
+    // to that row. The last picture starts from the top, like the first.
+    await sleep(400);
+    await page.eval(`(document.activeElement && document.activeElement.blur(), window.scrollTo(0, 0), 1)`);
+    await sleep(300);
 
     await page.click('#ask');
     await sleep(600);
