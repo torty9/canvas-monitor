@@ -1,5 +1,7 @@
 # Easel: voice and style guide
 
+> **2026-12-19.** `APPLE.md` is the second pass. It holds every rule here against Apple's own guides, read at the source, and changes some of them: the serial comma, click and press, quotation marks around a control's name, and the others in its section 3. Where the two files differ, `APPLE.md` is right. The rules below have been brought into line; the worked examples in sections 5 and 6 still show the words of 2026-12-07, and some of those strings have changed since.
+
 For every writer on the rewrite. This is the brief. If two of you working apart would write a line differently, the answer should be in here; if it is not, ask the lead rather than guess.
 
 Read with it: `RULINGS.md` (the owner's decisions, a ruling on every vocabulary question the inventory raised, the keep-list of sentences nobody rewords, the AI-facing text, the final words for the moments being built, and the format you hand in), `MESSAGING.md` (what we say about Easel), `MOMENTS.md` (the few places where the words are the feature). `DECISIONS.md` is the record of what was put to the owner; the answers are in `RULINGS.md` 0.
@@ -96,9 +98,9 @@ Proper names, capitalised wherever they appear, including mid-sentence:
 - Easel's places and features: **To Do**, **Classes**, **Updates**, **Ask Easel**, **Settings**. (In running text: "the To Do tab", "under AI in Settings".)
 - Other people's names, exactly as their owners write them: **Canvas**, **Claude**, **Claude Code**, **ChatGPT**, **Anthropic**, **OpenAI**, **Chrome**, **Chrome Web Store**, **Terminal**, **Mac**, **Linux**, **Instructure**.
 - **AI** is always two capitals.
-- A control referred to in a sentence is written exactly as it appears on screen, without quotation marks: "Press Refresh", "choose Allow", "Erase everything in Settings". (The privacy policy puts two names in quotation marks. It is not being edited in this pass; leave them.)
+- A control referred to in a sentence is written exactly as it appears on screen. A name of one word, or a capitalized name, takes no quotation marks: "Click Refresh", "choose Allow", "under AI in Settings". A name of two or more words in sentence case takes curly ones: "Click “Erase everything” in Settings". (`APPLE.md` 3.3.)
 
-Never all capitals in the interface. The single exception is the section heads of the Chrome Web Store description, which is a plain-text field with no other emphasis (and two of those heads are checked by tests).
+Never all capitals, in the interface or anywhere else. The section heads of the Chrome Web Store description are in sentence case, each on a line of its own (`APPLE.md` 3.12).
 
 > Decided by the owner on 2026-12-07: sentence case everywhere, names as names.
 
@@ -111,11 +113,11 @@ Never all capitals in the interface. The single exception is the section heads o
 | Exclamation mark | Never. Anywhere. |
 | Ellipsis | The single character `…`, and only for something in progress: `Refreshing…`, `Checking canvas.school.edu…`, `Waiting for Terminal…`. Not in placeholders, not on buttons that open something, not for suspense. |
 | Colon | Introduces a name or a list: `Marked done: Lab 9 report`, `Next up: Problem set 12`. It does not join two sentences; use a full stop. Lower case after a colon unless a name follows. |
-| Comma | No serial comma: `assignments, grades and announcements`. Use one only where the sentence misreads without it. |
+| Comma | The serial comma, always: `assignments, grades, and announcements`. A list of two takes none. (`APPLE.md` 3.1.) |
 | Middle dot | ` · ` (with spaces) separates short facts on one line: `HIS 110 · Essays (50% of grade) · 100 pts`. Never a pipe, slash or bullet. |
 | Dashes | No em dash and no spaced hyphen in the interface. Use a full stop or a colon. An en dash only in a numeric range (`80–90%`). |
 | Semicolon | Not in the interface. Two sentences. |
-| Quotation marks | Curly: `“ ”` and `’`. Only around words quoted from Canvas (an assignment's own title in a sentence, a passage from a syllabus). Never around a button's name. In `store/listing.json` and the manifest use straight `'` and `"`: they are plain-text fields, and the tests match straight marks. |
+| Quotation marks | Curly: `“ ”` and `’`. Around words quoted from Canvas (an assignment's own title in a sentence, a passage from a syllabus), and around a control's name of two or more words in sentence case (`APPLE.md` 3.3). A full stop or comma after a control's name goes inside the closing mark. In `store/listing.json` and the manifest use straight `'` and `"`: they are plain-text fields, and the tests match straight marks. |
 | Parentheses | For a count after a label, `Show done (3)`, and a unit after a name, `A (93%)`. Not for asides. |
 | Contractions | Yes, throughout the interface: can’t, couldn’t, doesn’t, isn’t, it’s, you’re, what’s, there’s. Not with nouns ("Canvas’s down"), not "it’d", "should’ve". **Exception:** in the privacy policy, and wherever one of the four promises is being made, write the negative in full: `It does not sell your data.` `Easel never changes anything in Canvas.` The full form is how Easel sounds when it is giving its word. |
 
@@ -153,7 +155,7 @@ Never all capitals in the interface. The single exception is the section heads o
 ### 3.5 Telling someone what to do
 
 - Best: do not describe the action at all. Put a button there and name it for its result: `Try again`, `Sign in to Canvas`, `Open Settings`.
-- When a sentence must name the action: buttons and keys are **pressed** (`Press Refresh`, `press Return`); rows, links, circles and icons are **clicked** (`Click a row`); an option in a prompt of Chrome's is **chosen** (`choose Allow`); text is **pasted** or **typed**.
+- When a sentence must name the action: anything on screen is **clicked** (`Click Refresh`, `Click a row`); keys are **pressed** (`press Return`); an option in a prompt of Chrome's is **chosen** (`choose Allow`); information is **entered**, text is **pasted**, and **typed** only where the keys are the point (`APPLE.md` 3.2).
 - Name the control. Never "the button", "the link above", "here". (`Press the button…` appears eight times, in `ai-page.js`, `worker.js` and `lib/chatgpt.js`; each becomes the button's own name: `Press Continue with ChatGPT again`, `Press Sign in with Claude to try again`.)
 - Never say where something is on the screen ("on the right", "below", "above") unless it is true at every width. `listed below` is safe in a sheet that only scrolls down; `on the right` is not.
 - Keys: `Return`, `Space`, `⌘C`, `Ctrl+C`. Give the Mac form and the other form where both apply, as the code already does.
@@ -616,7 +618,7 @@ The last pass got these right. Leave them unless a rule above names them.
     - A test requires these exact phrases to remain: `never sees, asks for or stores your password` · `It only ever reads` · `when you open its dashboard, when you open an assignment in it, when you press Refresh` · `never once its pages are closed` · `files you have already submitted` · `the .easel folder in your home folder` · `receive nothing` · `off until you turn them on` · `holds no API key` · `not your scores` · `Erase everything` · `not affiliated with or endorsed by Instructure` · and the link text `Your data`.
     - If a button named in the policy is renamed (decision 3 renames none that the policy names), the policy must be changed with it.
 11. **The store description's opening** (`Your due dates are in Canvas. Somewhere.`), its second paragraph and `Free, and set up in one step.` Tests check all three, and the first is the best line Easel has.
-12. **The non-affiliation sentence**, everywhere it appears, word for word: `Easel is an independent project, not affiliated with or endorsed by Instructure (the maker of Canvas), OpenAI or Anthropic.`
+12. **The non-affiliation sentence**, everywhere it appears, word for word: `Easel is an independent project, not affiliated with or endorsed by Instructure (the maker of Canvas), OpenAI, or Anthropic.` (The comma before "or" came with `APPLE.md` 3.1.)
 
 ---
 
@@ -646,4 +648,4 @@ Checked against Apple's published guidance on 2026-12-07 (the pages as served th
 - **Apple Style Guide** (web edition, 2026): definitions of sentence-style and title-style capitalisation; "turn on / turn off" rather than enable or activate; sign in (verb) and sign-in (noun); exclamation points sparingly; the ellipsis as one character; avoid "e.g."; contractions are part of an informal voice.
 - Chrome's **"Creating a great listing page"**: the 132-character summary, no superlatives, an overview paragraph then features, no keyword repetition, light text in images.
 
-From memory, not rechecked today: Apple's habit of not putting its product names in the possessive (the source of our rule for Canvas); the Apple Style Guide's entries on numbers, dates, "please" and "simply"; the way Apple's product pages and store listings are built (a short claim, then proof, in parallel sentences). Where Easel departs from Apple on purpose, it is said above: sentence case on buttons, no serial comma, "press" for buttons.
+From memory, not rechecked today: Apple's habit of not putting its product names in the possessive (the source of our rule for Canvas); the Apple Style Guide's entries on numbers, dates, "please" and "simply"; the way Apple's product pages and store listings are built (a short claim, then proof, in parallel sentences). All of this was read at the source on 2026-12-19 (`docs/voice/apple/`). Where Easel still departs from Apple on purpose, `APPLE.md` 2 says so: sentence case on buttons, no exclamation marks, no em dash in the interface, never "we".

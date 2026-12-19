@@ -1,5 +1,31 @@
 # What stays off-voice, and what is left for the owner
 
+## 0. After the second pass (2026-12-19)
+
+The pass that brought the wording to `APPLE.md` changed what is listed below in these ways. Sections 1 to 8 are kept as the record of 2026-12-07.
+
+**No longer exceptions.** Tests are brought into line after a pass now, so a string is not kept for its pins.
+
+- Section 3: the sentences are contracted and reworded (`ChatGPT isn’t connected. Open Settings and connect ChatGPT.`, `Easel doesn’t know which Canvas to read yet.`, `That doesn’t look like a Canvas link.`, `… which Easel can’t read. Open it in Canvas.`, `This page closes and comes back automatically. …`). The family `Canvas would not …` now says what Easel couldn’t do, in one form: `Couldn’t open this file in Canvas.`, `Couldn’t read the modules of this class.`
+- Section 6: the store description's heads are in sentence case.
+- `VOICE.md` 7.12: the independence sentence has the serial comma.
+- The privacy policy. The owner said on 2026-12-19 to make whatever changes were needed, and it was rewritten that day for `1.2.0`: the wording of `APPLE.md`, and every sentence checked against the code by a second reader. `apple/PRIVACY-POLICY-PROPOSAL.md` is where it started; the page itself is what counts. It is in the package and not yet published on the web (`store/listing.md`, "When the privacy policy changes").
+
+**Still exceptions.**
+
+- The helper download and what must match it (sections 1, 2 and 5 here; `RULINGS.md` B). The words for its next build, 39 strings and 12 instruction lines, are in `apple/NEXT-HELPER-BUILD.md`. Until that build a student on Claude can meet `Press Sign in with Claude`, `Claude Code gave no answer.` and `Type a question first.` from the helper where the pages now say `Click “Sign in with Claude”`, `Claude Code didn’t respond.` and so on.
+- Section 4, the guard sentences (`Invalid assignment.` and its family), except that `Unknown assignment or class.` now ends `Click Refresh first.`
+- The prompt for your own AI, text written for an AI model, and the protocol sentences.
+
+**Found on the way, and not a matter of wording.** The first four were settled in the code on 2026-12-19 (`1.2.0`), so that the promise holds as written. The last two are said where a student reads.
+
+1. `Test AI` worked while the AI switch was off. Now it is dimmed while AI is off, and the background script refuses it (`AI is off. Turn on AI to test it.`).
+2. Closing Easel started no new read, but a read already under way ran to its end. Now it stops: every request to Canvas first asks Chrome whether a page of Easel is open, a tab that closes ends the requests on their way, and nothing of what was being read at that moment is kept (`worker.js`, "only while Easel is open"). Checked in a real browser: closed in the middle of a Refresh, 1 of its 11 requests had gone out and none followed.
+3. Turning AI off did not stop an Ask Easel answer that was being written. Now it does, before the helper is told to delete its copy (`You turned off AI, so this answer was stopped.`).
+4. `Erase everything` removed the Ask Easel conversation and the grades aimed for only after the background script had answered, so a tab closed early could leave them. Now they go first.
+5. On Claude, Claude Code keeps its own record of each Ask Easel conversation outside the `.easel` folder, and `Erase everything` cannot remove it. Settings, the policy, the listing and the site say so.
+6. Opening an assignment reads the files the student already submitted for it and keeps them in the browser. The policy and the site say so.
+
 ## 1. The helper download: ten sentences the student can see (done in build `d8c2930c73df`, pending publication)
 
 `helper/connect.sh`, `host/ai-host.js` and the repository's root `lib/chat.js`, `lib/summaries.js`, `lib/chat-context.js` ship in a download whose checksum every published Easel carries. One changed character means a new build folder, new values in `extension-only/lib/helper-setup.js`, and a new folder published on the web. The rest of these files (about 120 inventory rows) stays `keep`.

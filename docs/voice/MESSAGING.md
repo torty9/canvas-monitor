@@ -287,7 +287,7 @@ Open Easel from Chrome's toolbar and paste your school's Canvas link. You need t
 
 From your modules Easel reads pages and documents (PDF, Word, PowerPoint), not recordings. In a class with many files the first read takes a few minutes, while Easel is open.
 
-Easel is an independent project, not affiliated with or endorsed by Instructure (the maker of Canvas), OpenAI or Anthropic.
+Easel is an independent project, not affiliated with or endorsed by Instructure (the maker of Canvas), OpenAI, or Anthropic.
 ```
 
 ### What changed in the description, line by line
