@@ -96,8 +96,8 @@ test('Your data: the Erase dialog is two paragraphs, both described to a screen 
   const box = page.$('erase-ask');
   assert.equal(box.open, true);
   assert.equal(page.textOf('erase-ask-title'), 'Erase everything?');
-  assert.equal(page.textOf('erase-ask-text'), 'This removes all that Easel keeps in this browser. Your marks, the items you added, your Ask Easel conversation and what AI wrote cannot be brought back. Nothing in Canvas changes.');
-  assert.equal(page.textOf('erase-ask-more'), 'If ChatGPT is connected, Easel signs out of it. If you use Claude, Easel asks its helper to delete Claude’s copy of your class data, and tells you if it couldn’t.');
+  assert.equal(page.textOf('erase-ask-text'), 'This erases everything Easel keeps in this browser, including your marks, the items you added, your Ask Easel conversation, and what AI wrote. This can’t be undone. Nothing in Canvas changes.');
+  assert.equal(page.textOf('erase-ask-more'), 'If ChatGPT is connected, Easel signs out of it. If you use Claude, Easel asks its helper to delete the copy of your class data kept for Claude Code, and tells you if it couldn’t.');
   assert.deepEqual(box.getAttribute('aria-describedby').split(' '), ['erase-ask-text', 'erase-ask-more']);
   for (const id of box.getAttribute('aria-describedby').split(' ')) assert.ok(page.$(id), id);
   assert.equal(box.getAttribute('aria-labelledby'), 'erase-ask-title');
@@ -135,7 +135,7 @@ test('Your data: what erasing could not finish is said in the new words', async 
   await page.settle();
   page.$('erase-yes').click();
   await page.settle();
-  assert.equal(page.textOf('note'), 'Everything is erased. Easel starts from its first page again. Signed out of ChatGPT here. Easel couldn’t tell ChatGPT just now. To be sure, remove Easel in ChatGPT, under Settings, then Security and login. Claude’s copy of your class data is still in the .easel folder in your home folder, because the helper on this computer is an older one that can’t delete it. Delete that folder to remove it.');
+  assert.equal(page.textOf('note'), 'Everything is erased. Easel starts from its first page again. Signed out of ChatGPT here. Easel couldn’t tell ChatGPT just now. To be sure, remove Easel in ChatGPT, under Settings, then “Security and login.” The copy of your class data kept for Claude Code is still in the .easel folder in your home folder, because the helper on this computer is an older one that can’t delete it. Delete that folder to remove it.');
   // No answer from the background script.
   const silent = await dataPage();
   silent.window.localStorage.setItem('cm.view', '"classes"');
@@ -158,7 +158,7 @@ test('Settings, AI: Chrome’s no to Claude is said by the button that was press
   await start.settle();
   start.$('connect').click();
   await start.settle();
-  assert.equal(start.textOf('cc-why'), 'Chrome didn’t allow Easel to reach Claude Code, so nothing was set up. Press Set up Claude again and choose Allow.');
+  assert.equal(start.textOf('cc-why'), 'Chrome didn’t allow Easel to reach Claude Code, so nothing was set up. Click “Set up Claude” again and choose Allow.');
   assert.equal(start.textOf('connect'), 'Set up Claude');
 
   // Claude was set up before, and Chrome asks again: "Allow".
@@ -170,7 +170,7 @@ test('Settings, AI: Chrome’s no to Claude is said by the button that was press
   assert.equal(again.textOf('cc-state'), 'Chrome has stopped Easel from reaching Claude Code on this computer, so AI can’t run on Claude until you allow it.');
   again.$('allow').click();
   await again.settle();
-  assert.equal(again.textOf('cc-why'), 'Chrome didn’t allow Easel to reach Claude Code. Press Allow again and choose Allow in Chrome’s prompt.');
+  assert.equal(again.textOf('cc-why'), 'Chrome didn’t allow Easel to reach Claude Code. Click Allow again and choose Allow in the Chrome prompt.');
   assert.equal(again.textOf('allow'), 'Allow');
 });
 
@@ -186,7 +186,7 @@ test('Settings: the privacy link reads the same on the AI and the data section, 
     assert.equal(link.textContent, 'The privacy policy');
     assert.equal(link.parent.textContent.endsWith('The privacy policy says this in full.'), true, link.parent.textContent);
   }
-  assert.match(read('pages/settings.html'), /What Easel reads, where it’s kept and what can leave this computer\./);
+  assert.match(read('pages/settings.html'), /What Easel reads, where it’s kept, and what can leave this computer\./);
   assert.match(read('pages/settings.html'), />Read the policy</);
 });
 
@@ -216,24 +216,24 @@ test('ChatGPT refusals: the reason is its own sentence, the stop is always writt
   assert.equal(await said(json({ error: {} }, 400)), 'ChatGPT refused the request.');
   assert.equal(await said(json({ error: { message: 'Nope' } }, 400)), 'ChatGPT refused the request. Nope.');
   assert.equal(await said(json({ error: { code: 'subscription_sharing_usage_limit_exceeded' } }, 429)).then((m) => m.startsWith('A ChatGPT usage limit has been reached: your plan’s, or the one set for Easel. See ')), true);
-  assert.equal(await said(json({ error: { message: 'no' } }, 502)), 'ChatGPT isn’t answering right now. Try again in a minute.');
+  assert.equal(await said(json({ error: { message: 'no' } }, 502)), 'ChatGPT isn’t responding right now. Try again in a minute.');
 });
 
 test('ChatGPT sign-in: every way it fails says which button starts it again', async () => {
   const off = signIn();
   const late = off.ai.approve((await off.gpt.begin()).url);
   off.pass(21 * 60e3);
-  assert.deepEqual(await off.gpt.finish(late), { ok: false, error: 'That sign-in is no longer open. Press Continue with ChatGPT to start again.' });
+  assert.deepEqual(await off.gpt.finish(late), { ok: false, error: 'That sign-in is no longer open. Click “Continue with ChatGPT” to start again.' });
 
   const bad = signIn();
-  assert.equal((await bad.gpt.finish('nonsense')).error, 'That sign-in is no longer open. Press Continue with ChatGPT to start again.');
+  assert.equal((await bad.gpt.finish('nonsense')).error, 'That sign-in is no longer open. Click “Continue with ChatGPT” to start again.');
   const odd = signIn();
   await odd.gpt.begin();
-  assert.equal((await odd.gpt.finish('nonsense')).error, 'The sign-in came back in a form Easel didn’t expect. Press Continue with ChatGPT to try again.');
+  assert.equal((await odd.gpt.finish('nonsense')).error, 'The sign-in came back in a form Easel didn’t expect. Click “Continue with ChatGPT” to try again.');
   const other = signIn();
-  assert.equal((await other.gpt.finish(other.ai.approve((await other.gpt.begin()).url).replace(/state=[^&]+/, 'state=made-up'))).error, 'That sign-in isn’t the one Easel started. Press Continue with ChatGPT to start again.');
+  assert.equal((await other.gpt.finish(other.ai.approve((await other.gpt.begin()).url).replace(/state=[^&]+/, 'state=made-up'))).error, 'That sign-in isn’t the one Easel started. Click “Continue with ChatGPT” to start again.');
   const none = signIn();
-  assert.equal((await none.gpt.finish(none.ai.approve((await none.gpt.begin()).url).replace(/&code=[^&]+/, ''))).error, 'ChatGPT didn’t finish registering Easel. Press Continue with ChatGPT to try again.');
+  assert.equal((await none.gpt.finish(none.ai.approve((await none.gpt.begin()).url).replace(/&code=[^&]+/, ''))).error, 'ChatGPT didn’t finish registering Easel. Click “Continue with ChatGPT” to try again.');
   const no = signIn();
   assert.equal((await no.gpt.finish(no.ai.approve((await no.gpt.begin()).url, { deny: true }))).error, 'Easel wasn’t allowed to use your ChatGPT plan, so nothing was connected.');
 
@@ -242,7 +242,7 @@ test('ChatGPT sign-in: every way it fails says which button starts it again', as
   await s.gpt.signOut();
   s.ai.person = { sub: 'user-other', email: 'roommate@example.edu' };
   const result = await s.gpt.finish(s.ai.approve((await s.gpt.begin()).url));
-  assert.equal(result.error, 'That’s a different ChatGPT account from the one Easel was connected to. To switch, press Use a different ChatGPT account.');
+  assert.equal(result.error, 'That’s a different ChatGPT account from the one Easel was connected to. To switch, click “Use a different ChatGPT account.”');
 });
 
 test('Ask Easel on ChatGPT: an error with no words in it says what to do', async () => {

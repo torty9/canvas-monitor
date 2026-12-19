@@ -99,7 +99,7 @@ test('Ask Easel says why it cannot answer, under a conversation too, and tells "
   // AI is on, but what it runs on does not answer (signed out, removed, a sign-in that ran out).
   await page.setAi({ on: true, provider: 'chatgpt' }, { on: true, connected: false, provider: 'chatgpt' });
   assert.equal(page.panel().querySelector('form').hidden, true);
-  assert.match(page.log(), /^What is due\?Homework 11\.ChatGPT isn’t answering\.AI is on, but Easel can’t reach ChatGPT right now\. It may need to be signed in or set up again\.Check AI in Settings$/);
+  assert.match(page.log(), /^What is due\?Homework 11\.ChatGPT isn’t responding\.AI is on, but Easel can’t reach ChatGPT right now\. It may need to be signed in or set up again\.Check AI in Settings$/);
   assert.doesNotMatch(page.text(page.panel()), /is off|Turn on AI/);
   assert.equal(page.find(page.panel(), 'a', 'Check AI in Settings').href, 'settings.html#ai');
   // The class card speaks of the same thing in the same way.
@@ -117,7 +117,7 @@ test('Ask Easel says why it cannot answer, under a conversation too, and tells "
   const fresh = await withChat({ ai: { on: true }, status: { on: true, connected: false, provider: 'claude' } });
   fresh.$('ask').click();
   await fresh.settle();
-  assert.match(fresh.log(), /^Claude isn’t answering\.AI is on, but Easel can’t reach Claude right now\./);
+  assert.match(fresh.log(), /^Claude isn’t responding\.AI is on, but Easel can’t reach Claude right now\./);
   const off = await withChat({ ai: { on: false }, status: { on: false } });
   off.$('ask').click();
   await off.settle();

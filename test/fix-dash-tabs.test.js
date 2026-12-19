@@ -367,7 +367,7 @@ test('an overdue item marked done is the only done thing on the page: the switch
   const one = { snapshot: [course(1, 'BIO 110C', [hw(11, -2), hw(12, 2)])], ...quiet };
   const page = await opened(one, { now: NOW });
   const label = () => page.text(page.$('app').querySelector('.switch'));
-  assert.equal(label(), 'Show done (0)');
+  assert.equal(label(), 'Show done');
   rowOf(page, 'Homework 11').querySelector('button.check').click();
   await page.settle();
   assert.equal(label(), 'Show done (1)');

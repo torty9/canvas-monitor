@@ -65,7 +65,7 @@ class Usage {
     const report = this.report(now);
     const n = (v) => Math.round(v).toLocaleString('en-US');
     const lines = ['Easel: what AI has used', ''];
-    if (!report.since) return lines.concat('Nothing yet. A line appears here after the first summary, grade calculation or chat question.', '').join('\n');
+    if (!report.since) return lines.concat('Nothing yet. A line appears here after the first summary, grade calculation, or Ask Easel question.', '').join('\n');
     const block = (title, span) => {
       lines.push(`${title}: ${n(span.runs)} runs, ${n(span.input)} tokens in, ${n(span.output)} out, about $${span.cost.toFixed(2)} at API prices`);
       for (const [kind, k] of Object.entries(span.kinds).sort((a, b) => b[1].cost - a[1].cost)) {
@@ -79,7 +79,7 @@ class Usage {
     block(`Since ${new Date(report.since).toDateString()}`, report.all);
     lines.push('The dollar figure is what these tokens cost at API prices. On a Claude plan you are not billed per run;',
       'the same tokens count against your plan’s limits. Summaries and grade breakdowns are written once and kept,',
-      'so most of what you see here over time is chat.', '');
+      'so most of what you see here over time is Ask Easel.', '');
     return lines.join('\n');
   }
 }

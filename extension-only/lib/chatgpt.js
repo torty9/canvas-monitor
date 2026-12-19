@@ -73,7 +73,7 @@ const SAID = {
   subscription_sharing_invalid_user: 'ChatGPT didn’t accept the sign-in. Open Settings and sign in again.',
 };
 
-const BUSY = 'ChatGPT is busy right now. Try again in a moment.';
+const BUSY = 'ChatGPT is busy right now. Try again in a minute.';
 
 // What OpenAI answered when it refused, as one error. `body` is the JSON it sent, if any.
 function refusal(status, body) {
@@ -87,7 +87,7 @@ function refusal(status, body) {
   if (status === 429 || code === 'rate_limit_exceeded') return new ChatGPTError(BUSY, at);
   if (status === 401) return new ChatGPTError('ChatGPT didn’t accept the sign-in. Open Settings and sign in again.', { ...at, signIn: true });
   if (status === 403) return new ChatGPTError(`ChatGPT doesn’t allow this for your account.${detail ? ` ${sentence(detail)}` : ''}`, at);
-  if (status >= 500) return new ChatGPTError('ChatGPT isn’t answering right now. Try again in a minute.', at);
+  if (status >= 500) return new ChatGPTError('ChatGPT isn’t responding right now. Try again in a minute.', at);
   return new ChatGPTError(`ChatGPT refused the request${code ? ` (${code}${param})` : ''}.${detail ? ` ${sentence(detail)}` : ''}`, at);
 }
 
@@ -207,15 +207,15 @@ class ChatGPT {
   async finish(address) {
     const attempt = await this.pending.get('attempt');
     await this.pending.remove('attempt'); // one try per sign-in, whatever comes of it
-    if (!attempt || this.now() - attempt.at > ATTEMPT_MS) return { ok: false, error: 'That sign-in is no longer open. Press Continue with ChatGPT to start again.' };
+    if (!attempt || this.now() - attempt.at > ATTEMPT_MS) return { ok: false, error: 'That sign-in is no longer open. Click “Continue with ChatGPT” to start again.' };
     let back;
     try {
       back = new URL(address);
     } catch {
-      return { ok: false, error: 'The sign-in came back in a form Easel didn’t expect. Press Continue with ChatGPT to try again.' };
+      return { ok: false, error: 'The sign-in came back in a form Easel didn’t expect. Click “Continue with ChatGPT” to try again.' };
     }
     if (`${back.origin}${back.pathname}` !== attempt.redirect || back.searchParams.get('state') !== attempt.state) {
-      return { ok: false, error: 'That sign-in isn’t the one Easel started. Press Continue with ChatGPT to start again.' };
+      return { ok: false, error: 'That sign-in isn’t the one Easel started. Click “Continue with ChatGPT” to start again.' };
     }
     const refused = back.searchParams.get('error');
     if (refused) {
@@ -224,14 +224,14 @@ class ChatGPT {
     const code = back.searchParams.get('code');
     const issued = back.searchParams.get('client_id');
     // A new registration is told its client id here. A returning one keeps the id it has.
-    if (attempt.clientId && issued && issued !== attempt.clientId) return { ok: false, error: 'ChatGPT answered for a different connection than the one Easel has. Nothing was changed.' };
+    if (attempt.clientId && issued && issued !== attempt.clientId) return { ok: false, error: 'ChatGPT responded for a different connection than the one Easel has. Nothing was changed.' };
     const clientId = attempt.clientId || issued;
-    if (!code || !clientId || clientId === NEW_CLIENT || !/^[A-Za-z0-9_.-]{4,200}$/.test(clientId)) return { ok: false, error: 'ChatGPT didn’t finish registering Easel. Press Continue with ChatGPT to try again.' };
+    if (!code || !clientId || clientId === NEW_CLIENT || !/^[A-Za-z0-9_.-]{4,200}$/.test(clientId)) return { ok: false, error: 'ChatGPT didn’t finish registering Easel. Click “Continue with ChatGPT” to try again.' };
     try {
       const tokens = await this.form(TOKEN, { grant_type: 'authorization_code', client_id: clientId, code, code_verifier: attempt.verifier, redirect_uri: attempt.redirect, resource: API });
       const who = await this.identity(tokens.id_token, clientId, attempt.nonce);
       if (attempt.subject && who.sub !== attempt.subject) {
-        return { ok: false, error: 'That’s a different ChatGPT account from the one Easel was connected to. To switch, press Use a different ChatGPT account.' };
+        return { ok: false, error: 'That’s a different ChatGPT account from the one Easel was connected to. To switch, click “Use a different ChatGPT account.”' };
       }
       const before = attempt.clientId ? await this.kept.get('account') : null;
       await this.kept.set('account', { ...this.tokenSet(tokens), email: short(who.email, 200) || null, subject: who.sub, client_id: clientId, id_token: tokens.id_token,
@@ -239,7 +239,7 @@ class ChatGPT {
       await this.kept.remove('models'); // another account may be offered other models
       return { ok: true };
     } catch (err) {
-      return { ok: false, error: short(err && err.message, 400) || 'The sign-in couldn’t be finished. Press Continue with ChatGPT to try again.' };
+      return { ok: false, error: short(err && err.message, 400) || 'Couldn’t finish the sign-in. Click “Continue with ChatGPT” to try again.' };
     }
   }
 
@@ -247,7 +247,7 @@ class ChatGPT {
   // renewal token; then the ones on file still hold.
   tokenSet(tokens, before = null) {
     const refresh = tokens && typeof tokens.refresh_token === 'string' ? tokens.refresh_token : before && before.refresh_token;
-    if (!tokens || typeof tokens.access_token !== 'string' || typeof refresh !== 'string') throw new ChatGPTError('ChatGPT didn’t hand over what Easel needs to stay signed in.');
+    if (!tokens || typeof tokens.access_token !== 'string' || typeof refresh !== 'string') throw new ChatGPTError('ChatGPT didn’t give Easel what it needs to stay signed in. Click “Continue with ChatGPT” to try again.');
     const scopes = String(tokens.scope || '').split(/\s+/).filter(Boolean);
     return {
       access_token: tokens.access_token,
@@ -265,17 +265,17 @@ class ChatGPT {
       res = await this.fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
         body: new URLSearchParams(fields).toString(), signal: AbortSignal.timeout(30000) });
     } catch {
-      throw new ChatGPTError('Couldn’t reach ChatGPT’s sign-in. Check the internet connection and try again.');
+      throw new ChatGPTError('Couldn’t reach the ChatGPT sign-in. Check your internet connection and try again.');
     }
     const body = await res.json().catch(() => null);
     if (res.ok && body) return body;
     const code = body && typeof body.error === 'string' ? body.error : body && body.error && typeof body.error.code === 'string' ? body.error.code : null;
-    throw new ChatGPTError(`ChatGPT’s sign-in refused (${short(code || res.status, 60)}).`, { code, status: res.status });
+    throw new ChatGPTError(`ChatGPT refused the sign-in (${short(code || res.status, 60)}).`, { code, status: res.status });
   }
 
   // Who signed in, from the ID token, once it is shown to be OpenAI's and meant for this sign-in.
   async identity(idToken, clientId, nonce) {
-    const bad = () => new ChatGPTError('The sign-in couldn’t be verified as coming from ChatGPT. Nothing was connected.');
+    const bad = () => new ChatGPTError('Couldn’t confirm that the sign-in came from ChatGPT. Nothing was connected. Click “Continue with ChatGPT” to try again.');
     const parts = String(idToken || '').split('.');
     if (parts.length !== 3) throw bad();
     let header, claims;
@@ -311,12 +311,12 @@ class ChatGPT {
   // requests at once share one renewal: the renewal token works once.
   async token(force = false) {
     const account = await this.kept.get('account');
-    if (!account || !account.refresh_token) throw new ChatGPTError('ChatGPT is not connected. Open Settings to connect it.', { signIn: true });
+    if (!account || !account.refresh_token) throw new ChatGPTError('ChatGPT isn’t connected. Open Settings and connect ChatGPT.', { signIn: true });
     if (!force && account.expires_at - this.now() > 120000) return account.access_token;
     if (!this.renewing) {
       this.renewing = (async () => {
         const now = await this.kept.get('account'); // as it is this moment, not as it was a line ago
-        if (!now || !now.refresh_token) throw new ChatGPTError('ChatGPT is not connected. Open Settings to connect it.', { signIn: true });
+        if (!now || !now.refresh_token) throw new ChatGPTError('ChatGPT isn’t connected. Open Settings and connect ChatGPT.', { signIn: true });
         let tokens;
         try {
           tokens = await this.form(TOKEN, { grant_type: 'refresh_token', client_id: now.client_id, refresh_token: now.refresh_token, resource: API });
@@ -324,7 +324,7 @@ class ChatGPT {
           // A bad connection is no reason to forget the sign-in. A refusal is, whatever its code.
           if (!SPENT.has(err.code) && err.status !== 400 && err.status !== 401) throw err;
           await this.forget(now);
-          throw new ChatGPTError('The ChatGPT sign-in has run out. Open Settings and sign in again.', { code: err.code, signIn: true });
+          throw new ChatGPTError('The ChatGPT sign-in expired. Open Settings and sign in to ChatGPT again.', { code: err.code, signIn: true });
         }
         const next = { ...now, ...this.tokenSet(tokens, now), ...(typeof tokens.id_token === 'string' ? { id_token: tokens.id_token } : {}) };
         await this.kept.set('account', next);
@@ -401,7 +401,7 @@ class ChatGPT {
       } catch (err) {
         if (err && err.name === 'AbortError') throw err;
         if (err && err.name === 'TimeoutError') throw new ChatGPTError('That took too long, so Easel stopped. Try again.');
-        throw new ChatGPTError('Couldn’t reach ChatGPT. Check the internet connection and try again.');
+        throw new ChatGPTError('Couldn’t reach ChatGPT. Check your internet connection and try again.');
       }
     };
     let res = await send(await this.token());
@@ -503,7 +503,7 @@ class ChatGPT {
       reasoning: { effort: think ? 'medium' : 'low' },
     });
     const json = readJson(out.text);
-    if (!json) throw new ChatGPTError('The answer came back in a form that couldn’t be read.');
+    if (!json) throw new ChatGPTError('ChatGPT responded in a form Easel couldn’t read.');
     return json;
   }
 }

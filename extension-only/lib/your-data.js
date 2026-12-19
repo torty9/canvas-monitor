@@ -15,18 +15,18 @@ const { zip } = typeof module !== 'undefined' ? require('./zip') : root;
 const WHAT = {
   canvas: 'Your Canvas link',
   classes: 'Every class Easel has seen, so a new one can be recognized',
-  activity: 'The log shown under Updates',
+  activity: 'Easel activity, shown under Updates',
   custom: 'Items you added',
-  overrides: 'Assignments you marked done',
+  overrides: 'Items you marked done',
   status: 'How the last Refresh went',
   ai: 'Whether you turned AI on, and whether it runs on Claude or ChatGPT',
   'grade-schemes': 'How each syllabus builds the grade, as AI read it',
   summaries: 'Summaries AI wrote',
   usage: 'What AI has used',
-  raw: 'The last thing Canvas said: your classes, assignments, scores, announcements, calendar',
+  raw: 'The last thing Canvas said: your classes, assignments, scores, announcements, and calendar',
 };
 const describe = (key) => WHAT[key] || (/^syllabus\.\d+$/.test(key) ? 'One class’s syllabus, as saved' : /^packet\./.test(key) ? 'One assignment’s collected instructions and files'
-  : /^materials\.\d+$/.test(key) ? 'One class’s modules, pages and announcements, and the list of its files' : /^material-text\./.test(key) ? 'The text read out of one class file' : 'Kept by Easel');
+  : /^materials\.\d+$/.test(key) ? 'One class’s modules, pages, and announcements, and the list of its files' : /^material-text\./.test(key) ? 'The text read out of one class file' : 'Kept by Easel');
 // The class a key belongs to, where Easel knows it: "syllabus.12", "materials.12", "packet.12-34", "material-text.12.56".
 const classOf = (key, classes) => {
   const id = (/^(?:syllabus|materials|packet|material-text)\.(\d+)/.exec(key) || [])[1];
@@ -62,13 +62,13 @@ function pageInventory(page) {
     }
     const filled = value && typeof value === 'object' && (key === 'cm.chat' ? Array.isArray(value.messages) && value.messages.length > 0 : Object.keys(value).length > 0);
     if (key === 'cm.chat' && filled) out.push({ place: 'page', key: 'ask-easel-conversation', what: 'Your Ask Easel conversation', bytes: bytesOf(text), value });
-    else if (key === 'cm.targets' && filled) out.push({ place: 'page', key: 'grade-targets', what: 'The grade you are aiming for in each class', bytes: bytesOf(text), value });
+    else if (key === 'cm.targets' && filled) out.push({ place: 'page', key: 'grade-targets', what: 'The grade you’re aiming for in each class', bytes: bytesOf(text), value });
     else {
       rest[key] = value;
       restBytes += bytesOf(text);
     }
   }
-  if (restBytes) out.push({ place: 'page', key: 'dashboard-view', what: 'How you left the dashboard: the tab you were on, classes you hid, what was open', bytes: restBytes, value: rest });
+  if (restBytes) out.push({ place: 'page', key: 'dashboard-view', what: 'How you left the dashboard: the tab you were on, classes you hid, and what was open', bytes: restBytes, value: rest });
   return out;
 }
 

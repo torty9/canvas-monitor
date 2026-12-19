@@ -112,7 +112,7 @@ test('a sign-in that does not come back as it left connects nothing', async () =
   assert.match((await stopped.gpt.finish(address)).error, /no longer open/);
   assert.equal(stopped.ai.requests.length, 0);
   // OpenAI refuses the code, or cannot be reached.
-  for (const [error, said] of [['invalid_grant', /sign-in refused \(invalid_grant\)/], ['offline', /Couldn’t reach ChatGPT’s sign-in/]]) {
+  for (const [error, said] of [['invalid_grant', /refused the sign-in \(invalid_grant\)/], ['offline', /Couldn’t reach the ChatGPT sign-in/]]) {
     const s = setup();
     s.ai.tokenError = error;
     const result = await s.gpt.finish(s.ai.approve((await s.gpt.begin()).url));
@@ -136,13 +136,13 @@ test('who signed in is taken only from an ID token that OpenAI signed for this s
     const { ai, gpt, kept } = setup();
     forge(ai);
     const result = await gpt.finish(ai.approve((await gpt.begin()).url));
-    assert.deepEqual([result, await kept.get('account')], [{ ok: false, error: 'The sign-in couldn’t be verified as coming from ChatGPT. Nothing was connected.' }, null], what);
+    assert.deepEqual([result, await kept.get('account')], [{ ok: false, error: 'Couldn’t confirm that the sign-in came from ChatGPT. Nothing was connected. Click “Continue with ChatGPT” to try again.' }, null], what);
   }
   // Not signed at all.
   const { ai, gpt } = setup();
   const unsigned = `${Buffer.from('{"alg":"none","kid":"key-1"}').toString('base64url')}.${Buffer.from(JSON.stringify({ iss: OPENAI_AUTH, aud: ai.clientId, sub: 'x', exp: 9e9 })).toString('base64url')}.`;
-  await assert.rejects(gpt.identity(unsigned, ai.clientId, undefined), /couldn’t be verified/);
-  await assert.rejects(gpt.identity('not.a.token', ai.clientId, 'n'), /couldn’t be verified/);
+  await assert.rejects(gpt.identity(unsigned, ai.clientId, undefined), /Couldn’t confirm that the sign-in came from ChatGPT/);
+  await assert.rejects(gpt.identity('not.a.token', ai.clientId, 'n'), /Couldn’t confirm that the sign-in came from ChatGPT/);
 });
 
 test('signing in again is the short way, and only for the same account', async () => {
@@ -202,7 +202,7 @@ test('the token is renewed before it runs out: once for everyone waiting, and ne
   clock.pass(61 * 60e3);
   ai.tokenError = 'refresh_token_expired';
   err = await refused(gpt.token());
-  assert.deepEqual([err.message, err.signIn, err.code], ['The ChatGPT sign-in has run out. Open Settings and sign in again.', true, 'refresh_token_expired']);
+  assert.deepEqual([err.message, err.signIn, err.code], ['The ChatGPT sign-in expired. Open Settings and sign in to ChatGPT again.', true, 'refresh_token_expired']);
   account = await kept.get('account');
   assert.deepEqual([account.access_token, account.refresh_token, account.email, typeof account.id_token], [undefined, undefined, 'student@example.edu', 'string']);
   const status = await gpt.status();
@@ -244,7 +244,7 @@ test('a summary: the small model, the text as data, and only what this kind of s
   assert.deepEqual([ai.of('/models').length, ai.of('/responses').at(-1).body.model], [2, 'gpt-7-luna']);
   // An answer that is not the JSON asked for is an error, not a guess.
   ai.reply(said('I could not find an announcement.'));
-  assert.match((await refused(gpt.ask('x', { model: 'haiku' }))).message, /couldn’t be read/);
+  assert.match((await refused(gpt.ask('x', { model: 'haiku' }))).message, /responded in a form Easel couldn’t read/);
 });
 
 test('which models: the small one, the everyday one, and the largest only when it is all there is', () => {
@@ -287,19 +287,19 @@ test('what OpenAI refuses is said in the student\'s words', async () => {
     [json({ error: { code: 'subscription_sharing_user_not_eligible', message: 'Not eligible.' } }, 403), /can’t use its plan in other apps\. On a school or work account/, {}],
     [json({ error: { code: 'subscription_sharing_usage_limit_exceeded' } }, 429), /A ChatGPT usage limit has been reached.*chatgpt\.com\/settings\/usage/, { limit: true }],
     // Any other 429 is a short rate limit, not the plan's usage limit.
-    [json({ error: { message: 'Slow down.' } }, 429), /^ChatGPT is busy right now\. Try again in a moment\.$/, {}],
+    [json({ error: { message: 'Slow down.' } }, 429), /^ChatGPT is busy right now\. Try again in a minute\.$/, {}],
     [json({ error: { code: 'subscription_sharing_usage_unavailable' } }, 503), /couldn’t check your usage just now/, {}],
     [json({ error: { code: 'subscription_sharing_user_unavailable' } }, 503), /couldn’t look up your account just now/, {}],
     [json({ error: { code: 'subscription_sharing_unsupported_capability', param: 'temperature', message: 'Not supported.' } }, 400), /^ChatGPT refused the request \(subscription_sharing_unsupported_capability \(temperature\)\)\. Not supported\.$/, {}],
     [json({ error: { message: 'Workspace policy.' } }, 403), /^ChatGPT doesn’t allow this for your account\. Workspace policy\.$/, {}],
-    [new Response('<html>bad gateway</html>', { status: 502 }), /isn’t answering right now/, {}],
+    [new Response('<html>bad gateway</html>', { status: 502 }), /isn’t responding right now/, {}],
     // Refusals that arrive inside the stream.
     [[{ type: 'response.failed', response: { error: { code: 'subscription_sharing_usage_limit_exceeded', message: 'Limit.' } } }], /A ChatGPT usage limit has been reached/, { limit: true }],
     [[{ type: 'error', error: { code: 'server_error', message: 'Something broke.' } }], /^ChatGPT refused the request \(server_error\)\. Something broke\.$/, {}],
     [[{ type: 'response.output_text.delta', delta: '{"1": "half' }, { type: 'response.incomplete', response: {} }], /stopped before the answer was finished/, {}],
     // The stream ends without OpenAI saying the answer is complete: half an answer is not used.
     [stream(said('{"1": "x"}').slice(0, 3), { end: false }), /broke off before the answer was finished/, {}],
-    [() => { throw new TypeError('Failed to fetch'); }, /^Couldn’t reach ChatGPT\. Check the internet connection/, {}],
+    [() => { throw new TypeError('Failed to fetch'); }, /^Couldn’t reach ChatGPT\. Check your internet connection/, {}],
     [() => { throw new DOMException('timed out', 'TimeoutError'); }, /took too long/, {}],
   ];
   for (const [reply, words, flags] of cases) {
@@ -313,7 +313,7 @@ test('what OpenAI refuses is said in the student\'s words', async () => {
   // Not signed in at all: said before anything is sent.
   const out = setup();
   const err = await refused(out.gpt.ask('x', {}));
-  assert.deepEqual([err.message, err.signIn, out.ai.requests.length], ['ChatGPT is not connected. Open Settings to connect it.', true, 0]);
+  assert.deepEqual([err.message, err.signIn, out.ai.requests.length], ['ChatGPT isn’t connected. Open Settings and connect ChatGPT.', true, 0]);
 });
 
 test('signing out tells OpenAI and removes the token set; "erase everything" leaves nothing at all', async () => {
@@ -432,11 +432,11 @@ test('Ask Easel on ChatGPT: lookups end, impossible dates are sent back once, an
   s = await signedIn();
   s.ai.reply(json({ error: { code: 'subscription_sharing_usage_limit_exceeded' } }, 429));
   assert.match((await chat(s))[0].message, /A ChatGPT usage limit has been reached/);
-  assert.deepEqual(await chat(setup()), [{ type: 'error', message: 'ChatGPT is not connected. Open Settings to connect it.' }]);
+  assert.deepEqual(await chat(setup()), [{ type: 'error', message: 'ChatGPT isn’t connected. Open Settings and connect ChatGPT.' }]);
   s = await signedIn();
   assert.deepEqual([await chat(s, { message: '   ' }), s.ai.requests.length], [[{ type: 'error', message: 'Type a question first.' }], 0]);
   s.ai.reply([{ type: 'response.completed', response: {} }]);
-  assert.deepEqual(await chat(s), [{ type: 'error', message: 'ChatGPT gave no answer. Ask again.' }]);
+  assert.deepEqual(await chat(s), [{ type: 'error', message: 'ChatGPT didn’t respond. Ask again.' }]);
   // A question is cut to a length, like on the Claude side.
   s.ai.reply(said('ok'));
   await chat(s, { message: 'x'.repeat(9000) });

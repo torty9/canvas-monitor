@@ -297,7 +297,7 @@ class EaselApi {
     const packet = validatePacket(collected);
     await this.refresh();
     const input = await this.assignmentInput(String(packet.assignmentId));
-    if (!input || input.item.courseId !== packet.courseId) throw new Error('Unknown assignment or class. Press Refresh first.');
+    if (!input || input.item.courseId !== packet.courseId) throw new Error('Unknown assignment or class. Click Refresh first.');
     await this.storage.cache.set(packetKey(packet.courseId, packet.assignmentId), packet);
   }
 
@@ -334,7 +334,7 @@ class EaselApi {
     // Reads one class's grading scheme from its syllabus (the first time, or after a change) and answers with the calculation.
     if (method === 'POST' && path === '/api/grades') {
       const course = ((state.data && state.data.courses) || []).find((c) => c.id === Number(body.id));
-      if (!course) throw new Refused(404, 'Easel can’t find this class. Press Refresh.');
+      if (!course) throw new Refused(404, 'Easel can’t find this class. Click Refresh.');
       if (!this.aiReady()) return { body: { calculated: this.calculated(course.id), unavailable: true } };
       try {
         const calculated = await this.grades.read(course.id, course.code, state.gradebookEntry(course.id), this.syllabi.text(course.id), this.syllabi.version(course.id));
@@ -369,7 +369,7 @@ class EaselApi {
     const summaryRoute = /^\/api\/assignments\/([a-zA-Z0-9-]+)\/summary$/.exec(path);
     if (summaryRoute && method === 'POST') {
       const input = await this.assignmentInput(summaryRoute[1]);
-      if (!input) throw new Refused(404, 'Easel can’t find this assignment. Press Refresh, then open it again.');
+      if (!input) throw new Refused(404, 'Easel can’t find this assignment. Click Refresh, then open it again.');
       const { source, key, hasInstructions } = buildAssignmentPrompt(input, { attachments: false });
       // Nothing to summarise: added by hand, or Canvas holds no instructions for it.
       if (input.item.custom || !hasInstructions) return { body: { empty: true } };
@@ -391,14 +391,14 @@ class EaselApi {
     if (whatIfRoute && method === 'POST') {
       const item = ((state.data && state.data.items) || []).find((i) => String(i.id) === whatIfRoute[1]);
       const course = item && state.data.courses.find((c) => c.id === item.courseId);
-      if (!course) throw new Refused(404, 'Easel can’t find this assignment. Press Refresh, then open it again.');
+      if (!course) throw new Refused(404, 'Easel can’t find this assignment. Click Refresh, then open it again.');
       const score = typeof body.score === 'number' && body.score >= 0 && body.score <= 1e6 ? body.score : null;
       return { body: { whatIf: this.grades.whatIf(course.id, state.gradebookEntry(course.id), this.syllabi.text(course.id), this.syllabi.version(course.id), item.id, score, course.score) } };
     }
     const assignmentRoute = /^\/api\/assignments\/([a-zA-Z0-9-]+)\/(prompt|package)$/.exec(path);
     if (assignmentRoute && method === 'GET') {
       const input = await this.assignmentInput(assignmentRoute[1]);
-      if (!input) throw new Refused(404, 'Easel can’t find this assignment. Press Refresh, then open it again.');
+      if (!input) throw new Refused(404, 'Easel can’t find this assignment. Click Refresh, then open it again.');
       const wantsFiles = assignmentRoute[2] === 'package';
       const result = buildAssignmentPrompt(input, { attachments: wantsFiles });
       if (wantsFiles) return { bytes: zip(result.files), filename: result.filename };

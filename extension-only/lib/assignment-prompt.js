@@ -113,7 +113,7 @@ function buildAssignmentPrompt({ item, course, raw = {}, packet, syllabus = '', 
   const a = packet?.assignment || raw;
   const resources = packet?.resources || [];
   const warnings = [...(packet?.warnings || [])];
-  if (!packet) warnings.push('The assignment’s files and full instructions haven’t been collected yet. Press Refresh files to collect them. Until then the instructions and rubric may be shortened.');
+  if (!packet) warnings.push('The assignment’s files and full instructions haven’t been collected yet. Click “Refresh files” to collect them. Until then the instructions and rubric may be shortened.');
   if (!text(a.description).trim()) warnings.push('Canvas has no instructions for this assignment. Open it in Canvas to check for locked content or an outside tool.');
   if (!list(a.rubric).length) warnings.push('Canvas has no rubric for this assignment. Check the instructions and linked files for how it is graded.');
   if (a.locked_for_user) warnings.push(`Canvas reports this assignment is locked. ${text(a.lock_explanation)}`);
@@ -121,7 +121,7 @@ function buildAssignmentPrompt({ item, course, raw = {}, packet, syllabus = '', 
   for (const p of syllabusInfo?.problems || []) warnings.push(`Part of the syllabus couldn’t be read: ${p}`);
   if (syncError) warnings.push(`Easel’s last update from Canvas failed: ${syncError}`);
   const sourceDate = packet?.collectedAt || fetchedAt;
-  if (!sourceDate || Date.now() - Date.parse(sourceDate) > 24 * 3600e3) warnings.push('What Easel has for this assignment is more than a day old or has no date. Press Refresh files before relying on it.');
+  if (!sourceDate || Date.now() - Date.parse(sourceDate) > 24 * 3600e3) warnings.push('What Easel has for this assignment is more than a day old or has no date. Click “Refresh files” before relying on it.');
   const missing = resources.filter((r) => r.status === 'missing');
   const due = a.due_at || (item.dueFrom || item.custom ? item.due : null);
   // A deadline the class states somewhere else counts only where Canvas has none on the assignment.

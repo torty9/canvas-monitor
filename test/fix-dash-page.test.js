@@ -46,7 +46,7 @@ test('a background script that was stopped mid-read is asked once more; only a r
   page.$('refresh').click();
   await page.settle();
   assert.equal(syncs(page) - before, 2);
-  assert.equal(page.text(page.$('banners')), 'Couldn’t refresh. Easel was interrupted. Press Refresh again.');
+  assert.equal(page.text(page.$('banners')), 'Couldn’t refresh. Easel was interrupted. Click Refresh again.');
   assert.equal(page.$('refresh').disabled, false);
 
   // The extension itself was replaced under the page: asking again cannot help, and a reload does.
@@ -168,7 +168,7 @@ test('a Canvas that did not answer in time is called that, not "signed out"', as
     await fail(p, 'Canvas did not answer in time.');
     p.worker = async (m) => (m.type === 'sync' ? { ok: false, error: 'Canvas did not answer in time.' } : others(m));
   } });
-  assert.equal(page.text(page.$('banners')), 'Canvas didn’t answer in time.Try again');
+  assert.equal(page.text(page.$('banners')), 'Canvas took too long to respond.Try again');
   assert.doesNotMatch(page.text(page.$('banners')), /signed out|reach Canvas/);
   // Try again reads Canvas again.
   const before = syncs(page);
@@ -183,7 +183,7 @@ test('a Canvas that did not answer in time is called that, not "signed out"', as
   first.worker = async (m) => (m.type === 'sync' ? { ok: false, error: 'Canvas did not answer in time.' } : others(m));
   assert.deepEqual(first.start(), []);
   await first.settle();
-  assert.match(first.text(first.$('app')), /^Couldn’t read school\.instructure\.com yetCanvas didn’t answer in time\. Press Refresh to try again\./);
+  assert.match(first.text(first.$('app')), /^Couldn’t read school\.instructure\.com yetCanvas took too long to respond\. Click Refresh to try again\./);
   assert.doesNotMatch(first.text(first.$('app')), /signed in/);
 });
 

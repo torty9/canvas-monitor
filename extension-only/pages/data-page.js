@@ -33,7 +33,7 @@
     }
     return el;
   }
-  const size = (bytes) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024).toLocaleString()} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+  const size = (bytes) => (bytes < 1024 ? `${bytes} ${bytes === 1 ? 'byte' : 'bytes'}` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024).toLocaleString()} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
   let erasing = false;
   let keep = ''; // the id of the button the keyboard was on, found again after a redraw
 
@@ -78,8 +78,8 @@
     return new Promise((resolve) => {
       const box = h('dialog', { id: 'erase-ask', 'aria-labelledby': 'erase-ask-title', 'aria-describedby': 'erase-ask-text erase-ask-more' },
         h('h2', { id: 'erase-ask-title' }, 'Erase everything?'),
-        h('p', { id: 'erase-ask-text' }, 'This removes all that Easel keeps in this browser. Your marks, the items you added, your Ask Easel conversation and what AI wrote cannot be brought back. Nothing in Canvas changes.'),
-        h('p', { id: 'erase-ask-more' }, 'If ChatGPT is connected, Easel signs out of it. If you use Claude, Easel asks its helper to delete Claude’s copy of your class data, and tells you if it couldn’t.'),
+        h('p', { id: 'erase-ask-text' }, 'This erases everything Easel keeps in this browser, including your marks, the items you added, your Ask Easel conversation, and what AI wrote. This can’t be undone. Nothing in Canvas changes.'),
+        h('p', { id: 'erase-ask-more' }, 'If ChatGPT is connected, Easel signs out of it. If you use Claude, Easel asks its helper to delete the copy of your class data kept for Claude Code, and tells you if it couldn’t.'),
         h('div', { class: 'actions' },
           h('button', { class: 'btn', type: 'button', id: 'erase-no', onclick: () => box.close('no') }, 'Cancel'),
           h('button', { class: 'btn danger', type: 'button', id: 'erase-yes', onclick: () => box.close('yes') }, 'Erase everything')));
@@ -94,7 +94,7 @@
     });
   }
 
-  const NOT_TOLD = 'Easel couldn’t tell ChatGPT just now. To be sure, remove Easel in ChatGPT, under Settings, then Security and login.';
+  const NOT_TOLD = 'Easel couldn’t tell ChatGPT just now. To be sure, remove Easel in ChatGPT, under Settings, then “Security and login.”';
   // The page's own keys (the Ask Easel conversation, the grade aimed for, how the page was left),
   // which the background script cannot reach: the cm.* entries that eraseData() in lib/your-data.js removes.
   function erasePageKeys() {
@@ -117,6 +117,9 @@
     if (!yes) return;
     erasing = true;
     await tell('Erasing…');
+    // What Easel's pages keep by themselves (the Ask Easel conversation, the grades aimed for) goes
+    // first: the rest can take a while, and none of it is left behind if this tab is closed meanwhile.
+    try { erasePageKeys(); } catch { /* erased again below, with the rest */ }
     // The background script erases what it keeps and holds, signs out of ChatGPT, has the Claude
     // helper forget its copy, and gives back the sites Chrome allowed.
     let reply = null;
@@ -133,12 +136,12 @@
         if (reply.chatgpt && reply.chatgpt.revoked === false) said.push(`Signed out of ChatGPT here. ${NOT_TOLD}`);
         // The helper did not delete its copy: it would not, it is too old to know how, or it could not be asked.
         const why = { refused: 'because Easel’s helper wouldn’t delete it', old: 'because the helper on this computer is an older one that can’t delete it', 'not-reached': 'because Easel couldn’t reach its helper' }[reply.helper];
-        if (reply.claude && why) said.push(`Claude’s copy of your class data is still in the .easel folder in your home folder, ${why}. Delete that folder to remove it.`);
+        if (reply.claude && why) said.push(`The copy of your class data kept for Claude Code is still in the .easel folder in your home folder, ${why}. Delete that folder to remove it.`);
       } else {
         await eraseData(storage, page);
         const signedOut = await eraseChatgptHere();
         said.push('Everything Easel keeps in this browser is erased. Easel couldn’t finish the rest.');
-        if (signedOut) said.push('The ChatGPT sign-in was removed here, but OpenAI wasn’t told. To be sure, remove Easel in ChatGPT, under Settings, then Security and login.');
+        if (signedOut) said.push('The ChatGPT sign-in was removed here, but ChatGPT wasn’t told. To be sure, remove Easel in ChatGPT, under Settings, then “Security and login.”');
         said.push('If you used Claude, a copy of your class data may remain in the .easel folder in your home folder. Delete that folder to remove it.');
       }
     } catch (err) {

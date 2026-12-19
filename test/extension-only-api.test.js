@@ -40,7 +40,7 @@ test('api: before anything is known the page is told to set up, and the address 
   let { status, body } = await api.request('/api/data');
   assert.deepEqual([status, body.needsSetup, body.baseUrl, body.items, body.courses, body.chatReady], [200, true, '', [], [], false]);
   ({ status, body } = await api.request('/api/canvas', { method: 'POST', body: { canvas: 'http://canvas.example.edu' } }));
-  assert.deepEqual([status, body], [400, { error: 'That does not look like a Canvas link.' }]);
+  assert.deepEqual([status, body], [400, { error: 'That doesn’t look like a Canvas link.' }]);
   ({ status, body } = await api.request('/api/canvas', { method: 'POST', body: { canvas: `${CANVAS}/courses/10?x=1` } }));
   assert.deepEqual([status, body.baseUrl, body.needsSetup], [200, CANVAS, true]);
   // And taken back: the first page again.
@@ -100,7 +100,7 @@ test('api: without AI everything is answered and nothing is summarised', async (
   await api.syllabi.save({ id: 10, code: 'BIO 101', name: 'Intro Biology' }, { bodyText: 'Homework is 40% of the grade and the final exam is 60%. '.repeat(10), pages: [], files: [] });
   assert.deepEqual((await get('/api/data')).body.courses[0].calculated, { state: 'none' });
   assert.deepEqual(plain(await post('/api/grades', { id: 10 })).body, { calculated: { state: 'none' }, unavailable: true });
-  assert.deepEqual(plain(await post('/api/grades', { id: 999 })), { status: 404, body: { error: 'Easel can’t find this class. Press Refresh.' } });
+  assert.deepEqual(plain(await post('/api/grades', { id: 999 })), { status: 404, body: { error: 'Easel can’t find this class. Click Refresh.' } });
   assert.deepEqual((await post('/api/summaries/announcements', { ids: [1] })).body, { summaries: {}, unavailable: true });
   assert.deepEqual((await post('/api/assignments/100/summary', {})).body, { unavailable: true });
   assert.deepEqual((await post('/api/assignments/100/summary', { cachedOnly: true })).body, { pending: true });
@@ -180,7 +180,7 @@ test('api: what a score on one assignment would do to the grade, with no AI', as
   const redo = (await post('/api/assignments/101/what-if', { score: 5 })).body.whatIf;
   assert.deepEqual([redo.score, redo.graded, redo.canvas.then], [9, true, 51.5]);
   assert.equal((await post('/api/assignments/100/what-if', { score: 'full' })).body.whatIf.canvas.then, null);
-  assert.deepEqual(plain(await post('/api/assignments/999/what-if', { score: 5 })), { status: 404, body: { error: 'Easel can’t find this assignment. Press Refresh, then open it again.' } });
+  assert.deepEqual(plain(await post('/api/assignments/999/what-if', { score: 5 })), { status: 404, body: { error: 'Easel can’t find this assignment. Click Refresh, then open it again.' } });
 });
 
 test('api: two schemes read at the same moment on a fresh start are both kept', async () => {

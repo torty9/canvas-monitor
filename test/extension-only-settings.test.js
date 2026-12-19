@@ -115,7 +115,7 @@ test('Settings, Canvas: the link Easel reads, and "Change" to connect a differen
   assert.deepEqual(plain(page.chrome.permissions.asked), []);
   // Chrome's question, answered no: nothing changes.
   page.chrome.permissions.allow = false;
-  assert.equal(await submit('canvas.other.edu'), 'Chrome didn’t allow Easel to read canvas.other.edu, so nothing was changed. Press Connect again and choose Allow.');
+  assert.equal(await submit('canvas.other.edu'), 'Chrome didn’t allow Easel to read canvas.other.edu, so nothing was changed. Click Connect again and choose Allow.');
   assert.deepEqual(plain(page.chrome.permissions.asked), [['https://canvas.other.edu/*']]);
   page.chrome.permissions.allow = true;
   // Nothing at that address (a typo, a username with a dot in it): said before Chrome is asked anything.
@@ -207,11 +207,11 @@ test('Settings, AI, at the start: one sentence, the choice, and one button; the 
   await page.settle();
   assert.deepEqual(page.sent, [{ type: 'ai-status' }]);
   const app = page.$('ai-app');
-  assert.equal(app.kids[0].textContent, 'Optional. Easel can write short summaries, work out how each grade is built, and answer questions about your classes. It runs on your own Claude or ChatGPT account.');
+  assert.equal(app.kids[0].textContent, 'Optional. Easel can write short summaries, work out how each grade is built, and answer questions about your classes. AI runs on your own Claude or ChatGPT account. Summaries and answers may contain mistakes.');
   // The full explanation, kept whole, closed until asked for.
   const sentBox = page.$('more-sent');
   assert.deepEqual([sentBox.tagName, sentBox.open, page.textOf('more-sent-title')], ['DETAILS', false, 'What gets sent, and where']);
-  assert.match(sentBox.textContent, /With Claude, AI runs on Claude Code on this computer and nothing else/);
+  assert.match(sentBox.textContent, /With Claude, nothing is handed over while AI is off\. When AI is on, it runs on Claude Code on this computer and nothing else/);
   assert.match(sentBox.textContent, /sends it to Anthropic under your own Claude account/);
   assert.match(sentBox.textContent, /Easel never sees your password/);
   // The two tiles, as radio buttons.
@@ -247,7 +247,7 @@ test('Settings, AI, at the start: one sentence, the choice, and one button; the 
   assert.deepEqual(page.sent.at(-1), { type: 'ai-provider', provider: 'chatgpt' });
   assert.deepEqual([page.$('pick-chatgpt').getAttribute('aria-checked'), page.$('pick-chatgpt').getAttribute('tabindex'), page.$('pick-claude').getAttribute('tabindex')], ['true', '0', '-1']);
   assert.equal(page.doc.activeElement.id, 'pick-chatgpt', 'the keyboard stays on the tile that was chosen');
-  assert.deepEqual(page.$('provider-card').kids.slice(0, 3).map((k) => k.textContent), ['ChatGPT', 'Sign in on ChatGPT’s own page and allow Easel to use your plan. Nothing to install.', 'Continue with ChatGPT']);
+  assert.deepEqual(page.$('provider-card').kids.slice(0, 3).map((k) => k.textContent), ['ChatGPT', 'Sign in on OpenAI’s own page and allow Easel to use your plan. Nothing to install.', 'Continue with ChatGPT']);
   assert.match(page.$('more-sent').textContent, /goes from Easel straight to OpenAI, under your own ChatGPT account/);
 });
 
@@ -276,8 +276,8 @@ test('Settings, AI: "Set up Claude" says where the setup stands, and never that 
   assert.equal(card().kids[0].textContent, 'Setting up Claude');
   const steps = card().all().find((n) => n.tagName === 'OL');
   assert.equal(steps.kids.length, 2, 'two steps in Terminal');
-  assert.equal(steps.kids[0].textContent, 'Open Terminal. Press ⌘ and Space, type Terminal, then press Return.');
-  assert.match(steps.kids[1].textContent, /^Paste the setup command with ⌘V and press Return\./);
+  assert.equal(steps.kids[0].textContent, 'Open Terminal. Press Command-Space, type Terminal, then press Return.');
+  assert.match(steps.kids[1].textContent, /^Paste the setup command with Command-V and press Return\./);
   assert.equal(page.textOf('setup-command'), page.copied[0]);
   assert.equal(page.textOf('copy'), 'Copied');
   assert.equal(page.doc.activeElement.id, 'copy', 'the keyboard goes on to the command');
@@ -318,21 +318,27 @@ test('Settings, AI: "Set up Claude" says where the setup stands, and never that 
   assert.equal(card().kids[0].textContent, 'Claude');
   const row = page.$('ai-switch');
   assert.deepEqual([row.all().find((n) => n.tagName === 'LABEL').textContent, page.textOf('ai-note'), page.$('switch').checked, page.$('switch').getAttribute('role')], ['AI', 'Claude Code · Pro plan', true, 'switch']);
-  assert.equal(page.textOf('try'), 'Test it');
+  assert.equal(page.textOf('try'), 'Test AI');
   assert.deepEqual([page.$('more-can').open, page.textOf('more-can-title')], [false, 'What it can and can’t do']);
-  assert.doesNotMatch(card().textContent, /AI is (on|off)|Not connected/i);
+  assert.doesNotMatch(card().textContent, /AI is (on|off)|Not connected|isn’t connected/i);
   assert.doesNotMatch(page.$('ai-app').textContent, /haiku|sonnet|API key/i);
   assert.equal(page.clock.timers.size, 0, 'nothing left to wait for');
 
-  // The switch, and one trial run.
+  // One trial run while AI is on, and the switch. With AI off the trial run is dimmed: nothing is asked of Claude then.
   page.chrome.answer = (message) => (message.type === 'ai-try' ? { ...now, tried: { ok: true, text: 'Exam 3 is Friday at 2 pm.' } } : (now = statusOf({ on: message.on === true, connected: true, claudeCode: READY })));
+  assert.equal(page.$('try').disabled, false);
+  page.$('try').click();
+  await page.settle();
+  assert.equal(page.textOf('tried'), 'Claude summarized a made-up announcement: Exam 3 is Friday at 2 pm.');
   page.$('switch').checked = false;
   page.$('switch').fire('change');
   await page.settle();
   assert.deepEqual([page.sent.at(-1), page.$('switch').checked], [{ type: 'ai-set', on: false }, false]);
+  assert.deepEqual([page.textOf('try'), page.$('try').disabled], ['Test AI', true]);
+  const sentSoFar = page.sent.length;
   page.$('try').click();
   await page.settle();
-  assert.equal(page.textOf('tried'), 'Claude summarized a made-up announcement: Exam 3 is Friday at 2 pm.');
+  assert.equal(page.sent.length, sentSoFar, 'a dimmed button asks nothing');
 
   // "Not now" calls the setup off: back to the start.
   const other = fakePage();
@@ -381,7 +387,7 @@ test('Settings, AI, connected to ChatGPT: the same one row, with the plan, the a
   await page.settle();
   assert.deepEqual([page.textOf('ai-note'), page.$('switch').checked], ['ChatGPT plan · student@example.edu · Manage usage', true]);
   assert.deepEqual([page.$('gpt-usage').href, page.$('gpt-usage').getAttribute('rel')], ['https://chatgpt.com/settings/usage', 'noopener']);
-  assert.deepEqual([page.textOf('try'), page.textOf('gpt-sign-out'), page.textOf('more-can-title')], ['Test it', 'Sign out of ChatGPT', 'What it can and can’t do']);
+  assert.deepEqual([page.textOf('try'), page.textOf('gpt-sign-out'), page.textOf('more-can-title')], ['Test AI', 'Sign out of ChatGPT', 'What it can and can’t do']);
   assert.doesNotMatch(page.$('provider-card').textContent, /AI is (on|off)/i);
   assert.doesNotMatch(page.$('ai-app').textContent, /gpt-\d|API key/i);
 });
@@ -399,12 +405,12 @@ test('Settings, Your data: what is kept with its size, the export, and an erase 
   page.chrome.answer = () => statusOf();
   for (const file of ['settings-page.js', 'ai-page.js', 'data-page.js']) page.run(file);
   await page.settle();
-  assert.match(page.textOf('state'), /^\d+ B kept in this browser$/);
+  assert.match(page.textOf('state'), /^\d+ bytes kept in this browser$/);
   assert.deepEqual([page.textOf('export'), page.textOf('erase')], ['Export', 'Erase everything']);
   const kept = page.$('kept');
   assert.deepEqual([kept.tagName, kept.open, kept.kids[0].textContent], ['DETAILS', false, 'What is kept (4)']);
   const lines = page.$('inventory').kids.map((li) => li.textContent);
-  for (const what of ['Your Ask Easel conversation', 'The grade you are aiming for in each class', 'Your Canvas link']) assert.ok(lines.some((line) => new RegExp(`^${what} · \\d+ B$`).test(line)), `${what}: ${lines.join(' | ')}`);
+  for (const what of ['Your Ask Easel conversation', 'The grade you’re aiming for in each class', 'Your Canvas link']) assert.ok(lines.some((line) => new RegExp(`^${what} · \\d+ bytes$`).test(line)), `${what}: ${lines.join(' | ')}`);
 
   // Asked first, in a sheet of Easel's own; a no (or Escape) changes nothing.
   page.$('erase').click();
@@ -497,7 +503,7 @@ test('Settings, Canvas: the same link with its permission taken back asks Chrome
   await page.settle();
   page.$('canvas-change').click();
   // What was read from this Canvas is said to stay until it is erased.
-  assert.match(page.$('canvas-app').textContent, /Your marks and added items for canvas\.myschool\.edu stay in this browser and come back if you connect it again\. Everything else Easel read from canvas\.myschool\.edu is replaced once the new Canvas has been read\. Its class files are removed\./);
+  assert.match(page.$('canvas-app').textContent, /Your marks and added items for canvas\.myschool\.edu stay in this browser and come back if you connect it again\. Everything else Easel read from canvas\.myschool\.edu is replaced after the new Canvas has been read\. Its class files are removed\./);
   assert.doesNotMatch(page.$('canvas-app').textContent, /What Easel read from canvas\.myschool\.edu stays/);
   page.$('canvas-link').value = 'https://canvas.myschool.edu/courses/1';
   page.$('canvas-connect').click();
@@ -582,10 +588,10 @@ test('Settings, AI: a failed answer keeps the chosen ChatGPT card and says why o
   page.chrome.answer = (message) => (message.type === 'ai-try' ? undefined : connected);
   page.$('try').click();
   await page.settle();
-  assert.deepEqual([page.$('provider-card').kids[0].textContent, page.textOf('ai-why')], ['ChatGPT', 'Easel didn’t answer. Reload this page.']);
+  assert.deepEqual([page.$('provider-card').kids[0].textContent, page.textOf('ai-why')], ['ChatGPT', 'Easel isn’t responding. Reload this page.']);
   // What is handed over names the class pages and files, for either choice.
-  assert.match(page.$('more-sent').textContent, /syllabus text, the text of your class pages and files, and for questions your grades and due dates\) goes from Easel straight to OpenAI/);
-  assert.match(read('pages/ai-page.js'), /syllabus text, the text of your class pages and files, and for questions your grades and due dates\) is handed to Claude Code/);
+  assert.match(page.$('more-sent').textContent, /goes from Easel straight to OpenAI, under your own ChatGPT account, and to no one else\. For a summary, that’s an announcement, or an assignment’s instructions and rubric, the pages they link to, and what the class says about the assignment elsewhere\. For a calculated grade, it’s the syllabus and the names, point values, and categories of your graded work, not your scores\. For a question, it’s the question, the conversation so far, and whatever the answer needs from your class data, which includes your scores and grades, your due dates, the items you added or marked done, and the text of your class pages and files\./);
+  assert.match(read('pages/ai-page.js'), /is handed to Claude Code, which sends it to Anthropic under your own Claude account, as it does with anything you ask it\. For a summary, that’s an announcement, or an assignment’s instructions and rubric, the pages they link to, and what the class says about the assignment elsewhere\. For a calculated grade, it’s the syllabus and the names, point values, and categories of your graded work, not your scores\. For a question, it’s the question, the conversation so far, and a copy of your class data, which includes your scores and grades, your due dates, the items you added or marked done, and the text of your class pages and files\./);
 });
 
 test('Settings, AI: when the browser will not copy the setup command, the page says how to copy it', async () => {
@@ -596,9 +602,9 @@ test('Settings, AI: when the browser will not copy the setup command, the page s
   await page.settle();
   page.$('copy').click();
   await page.settle();
-  assert.equal(page.textOf('copy-why'), 'Couldn’t copy it for you. The command is selected. Press ⌘C.');
+  assert.equal(page.textOf('copy-why'), 'Couldn’t copy the command. It’s selected. Press Command-C.');
   await page.pass(100);
-  assert.equal(page.textOf('say'), 'Couldn’t copy it for you. The command is selected. Press ⌘C.');
+  assert.equal(page.textOf('say'), 'Couldn’t copy the command. It’s selected. Press Command-C.');
 });
 
 test('Settings, Your data: erase goes through the background script, and says what it could not do', async () => {
@@ -628,7 +634,7 @@ test('Settings, Your data: erase goes through the background script, and says wh
   // The dialog promises only what Easel can do: ask the helper, and say if it could not.
   first.$('erase').click();
   await first.settle();
-  assert.match(first.textOf('erase-ask-more'), /If you use Claude, Easel asks its helper to delete Claude’s copy of your class data, and tells you if it couldn’t\./);
+  assert.match(first.textOf('erase-ask-more'), /If you use Claude, Easel asks its helper to delete the copy of your class data kept for Claude Code, and tells you if it couldn’t\./);
   assert.doesNotMatch(`${first.textOf('erase-ask-text')} ${first.textOf('erase-ask-more')}`, /is deleted too/);
   first.$('erase-no').click();
   await first.settle();
@@ -639,20 +645,22 @@ test('Settings, Your data: erase goes through the background script, and says wh
     ? new Promise((resolve) => { release = async () => { await yourData.eraseData(first.storage); resolve({ ok: true, chatgpt: { revoked: false }, claude: true, helper: 'not-reached' }); }; })
     : statusOf());
   await erase(first);
-  // While it runs, Erase cannot be pressed again.
+  // While it runs, Erase cannot be pressed again. What the pages keep by themselves (the Ask Easel conversation
+  // among it) is gone already: a tab closed before the rest is through leaves none of it behind.
   assert.deepEqual([first.textOf('erase'), first.$('erase').disabled, first.textOf('note')], ['Erasing…', true, 'Erasing…']);
+  assert.deepEqual([...first.window.localStorage.held.keys()], ['other.key'], 'the page’s own cm.* keys go first');
   first.$('erase').click();
   await first.settle();
   assert.equal(first.sent.filter((m) => m.type === 'erase').length, 1);
   await release();
   await first.settle();
-  assert.equal(first.textOf('note'), 'Everything is erased. Easel starts from its first page again. Signed out of ChatGPT here. Easel couldn’t tell ChatGPT just now. To be sure, remove Easel in ChatGPT, under Settings, then Security and login. Claude’s copy of your class data is still in the .easel folder in your home folder, because Easel couldn’t reach its helper. Delete that folder to remove it.');
+  assert.equal(first.textOf('note'), 'Everything is erased. Easel starts from its first page again. Signed out of ChatGPT here. Easel couldn’t tell ChatGPT just now. To be sure, remove Easel in ChatGPT, under Settings, then “Security and login.” The copy of your class data kept for Claude Code is still in the .easel folder in your home folder, because Easel couldn’t reach its helper. Delete that folder to remove it.');
   assert.deepEqual([...first.window.localStorage.held.keys()], ['other.key'], 'the page removes its own cm.* keys');
   assert.ok(first.windowEvents.includes('easel-erased'));
   assert.equal(first.doc.activeElement.id, 'export', 'the keyboard stays in the section');
 
   // Why the helper's copy is still there is said as what it was: it would not delete it, it is too old to, or it was not reached.
-  const COPY = 'Claude’s copy of your class data is still in the .easel folder in your home folder, ';
+  const COPY = 'The copy of your class data kept for Claude Code is still in the .easel folder in your home folder, ';
   for (const [helper, claude, said] of [
     ['refused', true, `${COPY}because Easel’s helper wouldn’t delete it. Delete that folder to remove it.`],
     ['old', true, `${COPY}because the helper on this computer is an older one that can’t delete it. Delete that folder to remove it.`],
@@ -670,7 +678,7 @@ test('Settings, Your data: erase goes through the background script, and says wh
   second.chrome.answer = (message) => { if (message.type === 'erase') throw new Error('Could not establish connection.'); return statusOf(); };
   await erase(second);
   assert.deepEqual([[...second.chrome.storage.local.held.keys()], await second.storage.kept.keys(), [...second.window.localStorage.held.keys()]], [['easel.canvas'], [], ['other.key']]);
-  assert.equal(second.textOf('note'), 'Everything Easel keeps in this browser is erased. Easel couldn’t finish the rest. The ChatGPT sign-in was removed here, but OpenAI wasn’t told. To be sure, remove Easel in ChatGPT, under Settings, then Security and login. If you used Claude, a copy of your class data may remain in the .easel folder in your home folder. Delete that folder to remove it.');
+  assert.equal(second.textOf('note'), 'Everything Easel keeps in this browser is erased. Easel couldn’t finish the rest. The ChatGPT sign-in was removed here, but ChatGPT wasn’t told. To be sure, remove Easel in ChatGPT, under Settings, then “Security and login.” If you used Claude, a copy of your class data may remain in the .easel folder in your home folder. Delete that folder to remove it.');
   // An answer that says no is the same.
   const third = await setUp();
   third.chrome.answer = (message) => (message.type === 'erase' ? { ok: false, error: 'busy' } : statusOf());
@@ -720,7 +728,7 @@ test('Settings, AI: "Set up Claude" has Chrome ask first; a no sets nothing up a
   await page.settle();
   assert.deepEqual(plain(page.chrome.permissions.asked), [['nativeMessaging']]);
   assert.ok(!page.sent.some((m) => m.type === 'ai-setup'), 'nothing was begun');
-  assert.equal(page.textOf('cc-why'), 'Chrome didn’t allow Easel to reach Claude Code, so nothing was set up. Press Set up Claude again and choose Allow.');
+  assert.equal(page.textOf('cc-why'), 'Chrome didn’t allow Easel to reach Claude Code, so nothing was set up. Click “Set up Claude” again and choose Allow.');
   assert.equal(page.textOf('connect'), 'Set up Claude');
   await page.pass(100);
   assert.match(page.textOf('say'), /Chrome didn’t allow Easel to reach Claude Code/);
@@ -756,7 +764,7 @@ test('Settings, AI: when Chrome no longer lets Easel reach the helper, one sente
   page.$('allow').click();
   await page.settle();
   assert.deepEqual([plain(page.chrome.permissions.asked), page.sent.filter((m) => m.type !== 'ai-status')], [[['nativeMessaging']], []]);
-  assert.match(page.textOf('cc-why'), /Press Allow again and choose Allow in Chrome’s prompt\./);
+  assert.match(page.textOf('cc-why'), /Click Allow again and choose Allow in the Chrome prompt\./);
 
   // Chrome says yes: the background script is asked again, and Claude is back as it was.
   page.chrome.permissions.allow = true;
@@ -785,7 +793,7 @@ test('Settings, AI: when Chrome said yes but Easel has to start again, the page 
   assert.equal(page.textOf('cc-state'), 'Chrome has allowed Easel to reach Claude Code. Easel has to restart once for that to take effect.');
   assert.equal(page.textOf('restart'), 'Restart Easel');
   // What the press does is said before it is pressed, with what to do if Settings does not come back.
-  assert.match(page.$('provider-card').textContent, /This page closes and comes back by itself\. If it does not, click Easel’s icon in the toolbar\.$/);
+  assert.match(page.$('provider-card').textContent, /This page closes and comes back automatically\. If it doesn’t, click the Easel icon in the toolbar\.$/);
   assert.deepEqual([page.$('connect'), page.$('setup-command'), page.clock.timers.size], [null, null, 0]);
   page.$('restart').click();
   await page.settle();
@@ -800,9 +808,9 @@ test('Settings, AI: when Chrome said yes but Easel has to start again, the page 
   };
   again.run('ai-page.js');
   await again.settle();
-  assert.equal(again.textOf('cc-state'), 'Chrome has allowed Easel to reach Claude Code, but restarting Easel wasn’t enough. Quit Chrome completely and open it again, then come back to this page.');
+  assert.equal(again.textOf('cc-state'), 'Chrome has allowed Easel to reach Claude Code, but restarting Easel wasn’t enough. Quit Chrome and open it again, then come back to this page.');
   assert.deepEqual([again.$('restart'), again.$('connect'), again.$('setup-command'), again.clock.timers.size], [null, null, null, 0]);
-  assert.doesNotMatch(again.$('provider-card').textContent, /Restart Easel|comes back by itself/);
+  assert.doesNotMatch(again.$('provider-card').textContent, /Restart Easel|comes back automatically/);
   // "Not now" is the way out of either: the card is the start again, though nothing about Chrome has changed.
   again.$('not-now').click();
   await again.settle();

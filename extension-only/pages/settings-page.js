@@ -91,7 +91,7 @@
       // Chrome only asks in answer to a click, which this still is.
       allowed = await chrome.permissions.request({ origins }).catch(() => false);
     }
-    if (!allowed) return say(`Chrome didn’t allow Easel to read ${host}, so nothing was changed. Press Connect again and choose Allow.`);
+    if (!allowed) return say(`Chrome didn’t allow Easel to read ${host}, so nothing was changed. Click Connect again and choose Allow.`);
     say(`Checking ${host}…`, true);
     const isCanvas = await looksLikeCanvas(address);
     if (isCanvas === null) return say(unreachable);
@@ -122,7 +122,7 @@
       h('div', { class: 'field' },
         h('label', { for: 'canvas-link' }, 'Canvas link'),
         input,
-        h('div', { class: 'help', id: 'canvas-help' }, 'The link, not your username or password. Any Canvas page works: your dashboard, a class, an assignment.')),
+        h('div', { class: 'help', id: 'canvas-help' }, 'The link, not your username or password. Any Canvas page works: your dashboard, a class, or an assignment.')),
       h('p', { class: busy ? 'status-line' : 'form-error', id: 'canvas-note' }, busy && h('span', { class: 'pulse', 'aria-hidden': 'true' }), note),
       h('div', { class: 'actions' },
         h('button', { class: 'btn primary', type: 'submit', id: 'canvas-connect', disabled: busy }, busy ? 'Checking…' : 'Connect'),
@@ -153,7 +153,7 @@
           render();
           document.getElementById('canvas-link').focus();
         } }, 'Change')),
-      open && canvas && h('p', {}, 'Connect a different Canvas link. Your settings stay. Your marks and added items for ', h('b', {}, host), ' stay in this browser and come back if you connect it again. Everything else Easel read from ', h('b', {}, host), ' is replaced once the new Canvas has been read. Its class files are removed.'),
+      open && canvas && h('p', {}, 'Connect a different Canvas link. Your settings stay. Your marks and added items for ', h('b', {}, host), ' stay in this browser and come back if you connect it again. Everything else Easel read from ', h('b', {}, host), ' is replaced after the new Canvas has been read. Its class files are removed.'),
       open && form()));
     const again = keep && document.getElementById(keep);
     if (again && !again.disabled && document.activeElement !== again) again.focus();

@@ -128,7 +128,7 @@ test('a file whose Canvas name has no extension is judged by the type Canvas sta
   const word = files([['word/document.xml', doc(para('Week 5: cell division'))]]);
   assert.deepEqual(await fileText('Week 5 slides', word), { text: 'Week 5: cell division', error: null });
   assert.deepEqual(await fileText('Week 5 notes', new TextEncoder().encode('Read chapter 5.'), 'text/plain'), { text: 'Read chapter 5.', error: null });
-  assert.deepEqual(await fileText('Old handout', new Uint8Array([1, 2]), 'application/msword'), { text: null, error: 'An old Word file (.doc), which Easel cannot read. Open it in Canvas.' });
+  assert.deepEqual(await fileText('Old handout', new Uint8Array([1, 2]), 'application/msword'), { text: null, error: 'An old Word file (.doc), which Easel can’t read. Open it in Canvas.' });
   // Worth downloading: by the stated type, or with no type that says otherwise; a recording is not.
   assert.equal(materialSkipReason({ name: 'Week 5 slides', type: 'application/pdf', size: 10 }), null);
   assert.equal(materialSkipReason({ name: 'Week 5 slides', type: null, size: 10 }), null);
@@ -139,7 +139,7 @@ test('a file whose Canvas name has no extension is judged by the type Canvas sta
 test('a PDF that needs a password says so', async () => {
   globalThis.pdfText = async () => { throw new Error('the PDF is protected by a password'); };
   try {
-    assert.deepEqual(await fileText('reading.pdf', new TextEncoder().encode('%PDF-1.7')), { text: null, error: 'The PDF is protected by a password, so Easel cannot read it. Open it in Canvas.' });
+    assert.deepEqual(await fileText('reading.pdf', new TextEncoder().encode('%PDF-1.7')), { text: null, error: 'The PDF is protected by a password, so Easel can’t read it. Open it in Canvas.' });
   } finally {
     delete globalThis.pdfText;
   }

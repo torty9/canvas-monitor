@@ -200,7 +200,7 @@ test('a ChatGPT renewal that leaves out the permissions or a new renewal token k
   // Refused with a code Easel does not list, or none: no longer shown as connected.
   for (const [answer, code] of [[{ error: 'unauthorized_client' }, 400], [{ error: { message: 'no' } }, 401]]) {
     out = await trial(answer, code);
-    assert.match(out.token.message, /has run out/);
+    assert.match(out.token.message, /sign-in expired/);
     assert.deepEqual([out.status.signedIn, out.status.known], [false, true]);
   }
   // A server that is down is no reason to forget the sign-in.
@@ -221,7 +221,7 @@ test('a short ChatGPT rate limit is "busy", waited out once when OpenAI says how
   for (const after of [600, null]) {
     sent = 0;
     replies.push(limited('rate_limit_exceeded', after));
-    await assert.rejects(gpt.respond({ model: 'm' }), (err) => err.message === 'ChatGPT is busy right now. Try again in a moment.' && !err.limit);
+    await assert.rejects(gpt.respond({ model: 'm' }), (err) => err.message === 'ChatGPT is busy right now. Try again in a minute.' && !err.limit);
     assert.equal(sent, 1);
   }
   sent = 0;
@@ -237,7 +237,7 @@ test('"What is kept" names the class of each syllabus and each class\'s material
   assert.equal(what['syllabus.10'], 'One class’s syllabus, as saved: BIO 101');
   assert.equal(what['syllabus.11'], 'One class’s syllabus, as saved: CHEM 105');
   assert.equal(what['syllabus.12'], 'One class’s syllabus, as saved', 'a class Easel no longer knows');
-  assert.equal(what['materials.11'], 'One class’s modules, pages and announcements, and the list of its files: CHEM 105');
+  assert.equal(what['materials.11'], 'One class’s modules, pages, and announcements, and the list of its files: CHEM 105');
   assert.equal(what['packet.10-100'], 'One assignment’s collected instructions and files: BIO 101');
   assert.equal(what['material-text.11.5'], 'The text read out of one class file: CHEM 105');
 });

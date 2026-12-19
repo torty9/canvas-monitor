@@ -123,10 +123,10 @@ const whatIfWith = (base, then = (score) => ({ ok: true, body: { whatIf: thenOf(
 
 test('Try a score: the row says what it is for and names the class; the hint inside no longer does', async () => {
   for (const [base, hint] of [
-    [baseOf(), 'Type a score in points or as a percentage. Nothing is saved or sent to Canvas.'],
-    [baseOf({ graded: true, score: 9 }), 'Type a score in points or as a percentage. Nothing is saved or sent to Canvas.'],
-    [baseOf({ points: 0 }), 'Type a score in points. Nothing is saved or sent to Canvas.'],
-    [baseOf({ points: 0, graded: true, score: 2 }), 'Type a score in points. Nothing is saved or sent to Canvas.'],
+    [baseOf(), 'Enter a score in points or as a percentage. Nothing is saved or sent to Canvas.'],
+    [baseOf({ graded: true, score: 9 }), 'Enter a score in points or as a percentage. Nothing is saved or sent to Canvas.'],
+    [baseOf({ points: 0 }), 'Enter a score in points. Nothing is saved or sent to Canvas.'],
+    [baseOf({ points: 0, graded: true, score: 2 }), 'Enter a score in points. Nothing is saved or sent to Canvas.'],
   ]) {
     const page = fakeDashboard({ packet: packetOf(), whatIf: whatIfWith(base) });
     page.open(ITEM);
@@ -140,7 +140,7 @@ test('Try a score: the row says what it is for and names the class; the hint ins
     assert.equal(inner.kids[0].all().some((n) => n.tagName === 'B'), false, 'the class code is not in the hint');
     // What is special about graded work is still said under it.
     const said = page.findAll('wi-note').map((n) => n.textContent);
-    if (base.graded) assert.ok(said.some((s) => s.startsWith(`Graded at ${base.points > 0 ? `${base.score} of 10 points` : `${base.score} bonus points`} now. Type another score`)), said.join(' | '));
+    if (base.graded) assert.ok(said.some((s) => s.startsWith(`Graded at ${base.points > 0 ? `${base.score} of 10 points` : `${base.score} bonus points`} now. Enter another score`)), said.join(' | '));
   }
 });
 
@@ -160,7 +160,7 @@ test('Try a score: the notes under a typed score', async () => {
   const notes = page.findAll('wi-note').map((n) => n.textContent);
   assert.deepEqual(notes, [
     '20 of 10 points is 200%. It’s graded at 9 now. The grades shown use your score in its place.',
-    'That’s more than the 10 points this is worth. For a percentage, type it with the sign, like 20%.',
+    'That’s more than the 10 points this is worth. For a percentage, enter it with the sign, like 20%.',
     'The grade in Canvas isn’t only the scores it lists. Some may be hidden, or it may count by grading period. So that line is an estimate.',
   ]);
 });
@@ -189,7 +189,7 @@ test('Couldn’t write a summary: the reason is its own sentence; with none, the
     [() => ({ ok: false, body: { error: 'AI is off, or Easel can’t reach it right now.' } }), 'Couldn’t write a summary. AI is off, or Easel can’t reach it right now. Try again'],
     [() => ({ ok: false, body: {} }), 'Couldn’t write a summary. Try again'],
     [() => ({ ok: true, body: {} }), 'Couldn’t write a summary. Try again'],
-    [() => { throw new Error('offline'); }, 'Couldn’t write a summary. Easel didn’t answer. Reload this page. Try again'],
+    [() => { throw new Error('offline'); }, 'Couldn’t write a summary. Easel isn’t responding. Reload this page. Try again'],
   ]) {
     const page = fakeDashboard({ packet: packetOf(), summary });
     page.open(ITEM);
@@ -204,14 +204,14 @@ test('Couldn’t write a summary: the reason is its own sentence; with none, the
 test('Couldn’t collect the files: the reason is its own sentence, then what the prompt still uses', async () => {
   const tail = ' The prompt still uses what was collected before.';
   for (const [worker, said] of [
-    [async () => ({ ok: false, error: 'It took too long. Check that you’re signed in to Canvas, then press Refresh files.' }),
-      'Couldn’t collect the files. It took too long. Check that you’re signed in to Canvas, then press Refresh files.' + tail],
+    [async () => ({ ok: false, error: 'It took too long. Check that you’re signed in to Canvas, then click “Refresh files.”' }),
+      'Couldn’t collect the files. It took too long. Check that you’re signed in to Canvas, then click “Refresh files.”' + tail],
     [async () => { throw new Error('Could not establish connection. Receiving end does not exist.'); },
-      'Couldn’t collect the files. Easel didn’t answer. Press Refresh files to try again.' + tail],
+      'Couldn’t collect the files. Easel isn’t responding. Click “Refresh files” to try again.' + tail],
     [async () => { throw new Error('Extension context invalidated.'); },
-      'Couldn’t collect the files. Easel was updated. Reload this page, then press Refresh files.' + tail],
+      'Couldn’t collect the files. Easel was updated. Reload this page, then click “Refresh files.”' + tail],
     [async () => ({ ok: false }), 'Couldn’t collect the files.' + tail],
-    [async () => null, 'Couldn’t collect the files. Easel didn’t answer. Reload this page and try again.' + tail],
+    [async () => null, 'Couldn’t collect the files. Easel isn’t responding. Reload this page and try again.' + tail],
   ]) {
     // Nothing collected yet, so the sheet asks for the files as it opens.
     const page = fakeDashboard({ packet: packetOf({ collectedAt: null }), worker });
@@ -258,7 +258,7 @@ test('the prompt part: copied, not copied, and Show all', async () => {
   page.context.navigator.clipboard.writeText = async () => { throw new Error('denied'); };
   page.button('Copy prompt').click();
   await page.settle();
-  assert.equal(page.find('sheet-status').textContent, 'Couldn’t copy it for you. The prompt is selected. Press ⌘C or Ctrl+C.');
+  assert.equal(page.find('sheet-status').textContent, 'Couldn’t copy the prompt. It’s selected. Press Command-C or Ctrl+C.');
 });
 
 // ----- the libraries -----

@@ -109,7 +109,7 @@ test('materials collector: Canvas saying there is nothing is not a failure; not 
   assert.deepEqual(out.failed, ['announcements']);
   canvas.down = (url) => (url.includes('/files/7') ? 404 : null);
   out = await collectMaterials(CANVAS, { courseId: 10 });
-  assert.deepEqual([out.failed, out.files[0].unreachable, out.files[0].error], [[], undefined, 'Canvas would not open this file.']);
+  assert.deepEqual([out.failed, out.files[0].unreachable, out.files[0].error], [[], undefined, 'Couldn’t open this file in Canvas.']);
 });
 
 test('a file that keeps failing keeps its count of tries across re-checks, unless Canvas was only out of reach', async () => {

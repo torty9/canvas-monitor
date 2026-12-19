@@ -225,8 +225,8 @@ test('a press that begins inside the sheet and ends outside it does not close it
 });
 
 test('a failed message to the background script says "updated" only when the extension was', async () => {
-  for (const [message, said] of [['Extension context invalidated.', 'Easel was updated. Reload this page, then press Refresh files.'],
-    ['Could not establish connection. Receiving end does not exist.', 'Easel didn’t answer. Press Refresh files to try again.']]) {
+  for (const [message, said] of [['Extension context invalidated.', 'Easel was updated. Reload this page, then click “Refresh files.”'],
+    ['Could not establish connection. Receiving end does not exist.', 'Easel isn’t responding. Click “Refresh files” to try again.']]) {
     const page = fakeDashboard({ packet: packetOf(), worker: async () => { throw new Error(message); } });
     page.open(ITEM);
     await page.settle();
@@ -266,5 +266,5 @@ test('the what-if field reads "1,000", "9." and a very large number the way they
   assert.match(read('9'.repeat(400)).error, /too large/);
   assert.match(read('9'.repeat(400) + '%').error, /too large/);
   assert.deepEqual(read(''), { empty: true });
-  assert.match(read('abc').error, /^Type a number of points/);
+  assert.match(read('abc').error, /^Enter a number of points/);
 });

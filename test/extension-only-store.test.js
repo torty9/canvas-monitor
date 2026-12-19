@@ -92,14 +92,14 @@ test('the listing: within the store\'s limits, and saying what the extension doe
   // there (2026-12-13: "coursework" was typed by no one): a to-do list, grades, a dashboard, assignments, due dates.
   // One plain phrase each, and what Easel works with named after "for", never as its own name.
   assert.equal(name, 'Easel: To-do list and grades dashboard for Canvas');
-  assert.match(summary, /^For students: assignments, due dates and grades from all your Canvas classes on one calm page\. Read-only, kept in your browser\.$/);
+  assert.match(summary, /^For students: assignments, due dates, and grades from all your Canvas classes on one calm page\. Read-only, kept in your browser\.$/);
   // It opens on the student's trouble and on what Easel does about it; then the tagline, which the summary
   // no longer has room for; that it is free, how to start and who made it come right after.
   const [hook, what, tagline, free] = description.split('\n\n');
   assert.match(hook, /^Your due dates are in Canvas\. Somewhere\./);
   assert.match(what, /^Easel pulls it together: what's due, what's overdue.*Ask Easel, the AI chat/);
   assert.equal(tagline, 'Put your Canvas where you can see it.');
-  assert.equal(free, 'Free, and set up in one step. Made by a student, for students in high school, college and university.');
+  assert.equal(free, 'Free, and set up in one step. Made by a student, for students in high school, college, and university.');
   // The words students search for, each where it is true of Easel and none more than the store's own line for
   // keyword spam allows (five). Not there, because Easel is not one: a planner, a tracker, a reminder, a GPA.
   for (const word of [/to-do list/g, /homework/g, /missing/g, /deadline/g, /what-if grade calculator/g, /Chrome extension/g, /Canvas LMS/g, /students/g, /dashboard/g]) {
@@ -109,21 +109,21 @@ test('the listing: within the store\'s limits, and saying what the extension doe
   assert.doesNotMatch(name + summary + description, /planner|tracker|reminder|GPA/i);
   assert.match(description, /paste your school's Canvas link/);
   // What it says Easel reads is what the code reads: modules as pages and documents, not as recordings,
-  // the announcements of the term on an assignment and three weeks of them under Updates.
+  // the announcements of the term on an assignment and 3 weeks of them under Updates.
   assert.match(description, /the pages and files in your modules/);
   assert.match(description, /pages and documents \(PDF, Word, PowerPoint\), not recordings/);
   assert.match(description, /this term's announcements/);
-  assert.match(description, /Updates puts three weeks of announcements/);
+  assert.match(description, /Updates puts 3 weeks of announcements/);
   assert.match(fs.readFileSync(path.join(EXT, 'lib', 'api.js'), 'utf8'), /materials: this\.materials,/);
-  assert.match(description, /Type in the score you expect on a graded assignment/);
+  assert.match(description, /Enter the score you expect on a graded assignment/);
   // The AI: named as Ask Easel, off until turned on, and plain about where the text goes and what each choice needs.
   const block = (heading) => description.split('\n\n').find((b) => b.startsWith(heading + '\n')) || '';
-  assert.match(block('ASK EASEL'), /Ask Easel answers from your assignments, rubrics, grades, syllabus and announcements, and from the pages and documents in your modules/);
-  const ai = block('IF YOU TURN ON AI');
-  for (const said of [/goes to OpenAI or Anthropic under your own account, and to no one else/, /your grades, your due dates and the text of your class pages and files/,
-    /ChatGPT: nothing to install/, /your name, email address and sign-in are kept in your browser/, /Claude: runs through Claude Code on your computer\. It needs a Mac or Linux and one Terminal setup command/,
-    /\.easel in your home folder\) that Erase everything in Settings clears. If it can.t, you delete the folder yourself/]) assert.match(ai, said);
-  assert.match(description, /not affiliated with or endorsed by Instructure \(the maker of Canvas\), OpenAI or Anthropic\.$/);
+  assert.match(block('Ask Easel'), /Ask Easel answers from your assignments, rubrics, grades, syllabus, and announcements, and from the pages and documents in your modules/);
+  const ai = block('If you turn on AI');
+  for (const said of [/goes to Anthropic or OpenAI under your own account, and to no one else/, /your scores and grades, your due dates, the items you added or marked done, and the text of your class pages and files/,
+    /ChatGPT: nothing to install/, /your name, email address, and sign-in are kept in your browser/, /Claude: runs through Claude Code on your computer\. It needs a Mac or Linux computer and one setup command in Terminal/,
+    /\.easel in your home folder\) that "Erase everything" in Settings deletes. If it can.t, you delete the folder yourself/]) assert.match(ai, said);
+  assert.match(description, /not affiliated with or endorsed by Instructure \(the maker of Canvas\), OpenAI, or Anthropic\.$/);
   // No hype, nothing technical, and the store's own word for spam: one keyword more than a few times.
   assert.doesNotMatch(description, /API key|\.docx|\.rtf|helper program|optional AI|never miss|best |#1|guarantee/i);
   assert.ok((description.match(/Canvas/g) || []).length <= 7);
@@ -155,13 +155,22 @@ test('the privacy policy: one page, with no script, that says what the code does
   assert.doesNotMatch(policy, /<script|@import|url\(/i);
   assert.doesNotMatch(store.policyPage(), /<script|<link|<img|src=|@import|url\(/i, 'it stands alone, wherever it is published');
   const text = wordsOf(policy);
-  for (const said of ['never sees, asks for or stores your password', 'It only ever reads', 'when you open its dashboard, when you open an assignment in it, when you press Refresh', 'never once its pages are closed',
+  for (const said of ['never sees, asks for, or stores your password', 'It only ever reads', 'when you open its dashboard, when you open an assignment in it, when you click Refresh', 'never after its pages are closed',
+    'When you close the last one, a read that is under way stops', 'With AI off, Easel sends your data to no one',
     'files you have already submitted', 'the .easel folder in your home folder', 'receive nothing',
     'off until you turn them on', 'holds no API key', 'not your scores', 'Erase everything', 'not affiliated with or endorsed by Instructure']) {
     assert.ok(text.includes(said), said);
   }
   // And the code agrees: no timer reads Canvas, nothing is written to Canvas, no address but Canvas's is fetched.
   assert.doesNotMatch(fs.readFileSync(path.join(EXT, 'worker.js'), 'utf8'), /alarms|setInterval/);
+  // Every request to Canvas first asks whether a page of Easel is still open (test/extension-only-extension.test.js
+  // closes one in the middle of a read), and a trial run of the AI is refused while AI is off.
+  for (const file of ['lib/canvas.js', 'assignment.js', 'materials.js']) {
+    const source = fs.readFileSync(path.join(EXT, file), 'utf8');
+    const requests = source.match(/\bfetch\([^\n]*/g) || [];
+    assert.ok(requests.length > 0 && requests.every((line) => /signal: await (before|signal)\(/.test(line)), `${file}: ${requests.find((line) => !/signal: await (before|signal)\(/.test(line))}`);
+  }
+  assert.match(fs.readFileSync(path.join(EXT, 'worker.js'), 'utf8'), /if \(!on\) return \{ ok: false, error: 'AI is off\. Turn on AI to test it\.' \};/);
   for (const file of ['lib/canvas.js', 'assignment.js', 'materials.js']) {
     assert.doesNotMatch(fs.readFileSync(path.join(EXT, file), 'utf8'), /method:\s*['"](POST|PUT|PATCH|DELETE)/i, file);
   }
@@ -237,9 +246,9 @@ test('your data: what the dashboard page keeps for itself is listed, exported an
 
   const list = await dataInventory(storage, page);
   const lines = Object.fromEntries(list.filter((x) => x.place === 'page').map((x) => [x.what, x.bytes]));
-  assert.deepEqual(Object.keys(lines).sort(), ['How you left the dashboard: the tab you were on, classes you hid, what was open', 'The grade you are aiming for in each class', 'Your Ask Easel conversation']);
+  assert.deepEqual(Object.keys(lines).sort(), ['How you left the dashboard: the tab you were on, classes you hid, and what was open', 'The grade you’re aiming for in each class', 'Your Ask Easel conversation']);
   assert.equal(lines['Your Ask Easel conversation'], Buffer.byteLength(JSON.stringify(chat)));
-  assert.equal(lines['The grade you are aiming for in each class'], Buffer.byteLength('{"10":93}'));
+  assert.equal(lines['The grade you’re aiming for in each class'], Buffer.byteLength('{"10":93}'));
   assert.ok(list.every((x) => x.bytes > 0 && !('value' in x)), 'sizes, and never the content itself, in the list');
 
   // The export: each as a readable file of its own, under a name Easel made.

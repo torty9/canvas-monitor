@@ -17,8 +17,8 @@ const { pptxText } = typeof module !== 'undefined' ? require('./pptx-text') : ro
 const { unzip } = typeof module !== 'undefined' ? require('./unzip') : root;
 
 const GIVEN_UP = {
-  doc: 'An old Word file (.doc), which Easel cannot read. Open it in Canvas.',
-  rtf: 'A rich-text file (.rtf), which Easel cannot read. Open it in Canvas.',
+  doc: 'An old Word file (.doc), which Easel can’t read. Open it in Canvas.',
+  rtf: 'A rich-text file (.rtf), which Easel can’t read. Open it in Canvas.',
 };
 const KNOWN = new Set(['pdf', 'docx', 'pptx', 'html', 'htm', 'txt', 'doc', 'rtf']);
 // What a file is when its name in Canvas has lost its extension: the type Canvas states.
@@ -82,7 +82,7 @@ async function fileText(name, bytes, type) {
     else if (kind === 'txt') text = decode(bytes.subarray(0, TEXT_IN_MAX));
     else return { text: null, error: 'Not a document type Easel can read.' };
   } catch (err) {
-    if (/password/i.test((err && err.message) || '')) return { text: null, error: 'The PDF is protected by a password, so Easel cannot read it. Open it in Canvas.' };
+    if (/password/i.test((err && err.message) || '')) return { text: null, error: 'The PDF is protected by a password, so Easel can’t read it. Open it in Canvas.' };
     return { text: null, error: 'Couldn’t read the text out of this file.' };
   }
   text = tidyText(String(text || '').slice(0, TEXT_IN_MAX));

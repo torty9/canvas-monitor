@@ -42,7 +42,7 @@ test('materials log: the outline is kept, the files worth reading are named, and
   const first = await log.saveOutline(course, outline());
   // The study guide is read. The recording and the locked file are not, and an old Word file is not downloaded to find out that nothing reads it.
   assert.deepEqual([first.first, first.need], [true, ['7']]);
-  assert.equal(log.record(10).files.find((f) => f.id === '8').error, 'An old Word file (.doc), which Easel cannot read. Open it in Canvas.');
+  assert.equal(log.record(10).files.find((f) => f.id === '8').error, 'An old Word file (.doc), which Easel can’t read. Open it in Canvas.');
   assert.deepEqual(log.summary(10), { checkedAt: '2026-12-01T10:00:00.000Z', modules: 1, pages: 1, announcements: 1, files: 4, readable: 2, read: 0, pending: 1 });
   assert.deepEqual(log.wanted([10]), [{ courseId: 10, files: ['7'] }]);
 
@@ -147,7 +147,7 @@ test('reading what is due: a class from the top, then its files, a stretch at a 
   assert.deepEqual(result, { outlines: 1, files: 2, pending: 1 });
   assert.deepEqual(asked[0], ['outline', CANVAS, 10, [{ id: '12', from: 'instructions in 10' }]]);
   assert.deepEqual(asked.slice(1).map((a) => a[2]), [{ bytes: true }, { bytes: true }]);
-  assert.deepEqual(notes, ['Read BIO 101: 1 module, 1 page, 1 announcement. Reading 3 files now.']);
+  assert.deepEqual(notes, ['Read BIO 101: 1 module, 1 page, and 1 announcement. Reading 3 files now.']);
   // Asked again: only what is missing, and the class is not read from the top a second time.
   asked.length = 0;
   result = await readMaterials(CANVAS, [course], log, { ...deps, until: now + 40e3 });

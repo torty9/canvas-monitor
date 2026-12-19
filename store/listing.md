@@ -49,6 +49,14 @@ assistant's included, read or click on Web Store pages. Everything below is read
   and description in the words students type into the store's search, "Rate Easel" at the
   foot of each tab, on the Nothing due card and in Settings, and "Copy link" in Settings
   (2026-12-13). It is `1.1.1`.
+  The sixth is `1.2.0` (2026-12-19): every word brought to one written standard
+  (`docs/voice/APPLE.md`), a line wherever AI wrote something saying that it may contain
+  mistakes, and four changes to what Easel does, each making a sentence of the policy true
+  to the letter. A read of Canvas stops when the last page of Easel is closed. "Test AI"
+  works only while AI is on. Turning AI off stops an Ask Easel answer that is being written.
+  "Erase everything" removes the Ask Easel conversation first, so closing the tab early
+  leaves none of it. The privacy policy was rewritten with it (see "When the privacy policy
+  changes"). The helper download did not change: it is still build `d8c2930c73df`.
   Change it in `extension-only/manifest.json` and `package.json` before each new upload.
 - **Contact.** The privacy policy names the repository's issue page. The dashboard also
   requires a support email on your account, which is shown publicly on the listing. Use
@@ -64,12 +72,12 @@ assistant's included, read or click on Web Store pages. Everything below is read
 | Field | What to enter |
 |---|---|
 | Title | From the manifest: `name` in `listing.json` |
-| Summary | From the manifest: `summary` in `listing.json` (127 characters; 132 allowed) |
+| Summary | From the manifest: `summary` in `listing.json` (128 characters; 132 allowed) |
 | Description | `description` in `listing.json`; the packaging script also writes it as plain text to `store/build/description.txt`, ready to paste |
 | Category | Education |
 | Language | English |
 | Store icon | `store/store-icon-128.png`: the same logo with the 16-pixel transparent margin the store's image guidelines ask for (a 96-pixel tile). The extension's own icons are edge to edge so they do not look shrunk in the toolbar; this one is only for the listing. Made with `scripts/make-icons.js` (`png(128, raster(128, { pad: 16 }))`) |
-| Screenshots | `store/screenshots/1-to-do.png` to `5-ask-easel.png`, 1280×800, taken from the extension itself running against made-up classes: no real names or grades, no Canvas logo. Pictures 2, 4 and 5 show the optional AI features turned on (the calculated grade, an assignment's summary, Ask Easel); the sentences in them were written for the pictures. Picture 3 is taken with AI off, and 1 shows nothing written by AI (only the Ask Easel button), so if you would rather show only what works without AI, use 1 and 3. Retaken on 2026-12-07 for `1.1.0` (the new look and words) with `node store/screenshots.js`, which makes all six again; see the top of that file for what it needs |
+| Screenshots | `store/screenshots/1-to-do.png` to `5-ask-easel.png`, 1280×800, taken from the extension itself running against made-up classes: no real names or grades, no Canvas logo. Pictures 2, 4 and 5 show the optional AI features turned on (the calculated grade, an assignment's summary, Ask Easel); the sentences in them were written for the pictures. Picture 3 is taken with AI off, and 1 shows nothing written by AI (only the Ask Easel button), so if you would rather show only what works without AI, use 1 and 3. Retaken on 2026-12-19 for `1.2.0` (the words of that pass; before that on 2026-12-07 for `1.1.0`, the new look). From that day on they always show the same made-up week, Tuesday, December 1, 2026, whenever they are taken, so the dates the classes name in words fit the due dates beside them with `node store/screenshots.js`, which makes all six again; see the top of that file for what it needs |
 | Small promo tile | `store/screenshots/promo-440x280.png` (optional), made by the same script from `extension-only/icons/easel.svg` and two lines of its own (See what's due. / See where you stand.) |
 | Homepage URL | The repository, or leave empty |
 | Support URL | The repository's issue page, or leave empty |
@@ -96,9 +104,10 @@ dates", and not among the 150 or so the store returns for "canvas", "canvas to d
 The link to give out, which holds whatever the listing is called:
 <https://chromewebstore.google.com/detail/ifibpaanljflbcnfpdohkpmcmoaofpek>
 
-The name and the summary are in the package, so they change with the upload of `1.1.1`.
-The description does not: paste `store/build/description.txt` into the Store listing tab
-again. The Featured badge is not worth a request: Google closed nominations on 2026-08-20.
+The name and the summary are in the package, so they change with each upload (the summary
+changed again in `1.2.0`: 128 characters, with the serial comma). The description does
+not: paste `store/build/description.txt` into the Store listing tab again, and upload the
+six pictures in `store/screenshots/` again when they were retaken. The Featured badge is not worth a request: Google closed nominations on 2026-08-20.
 
 ## Privacy tab
 
@@ -370,3 +379,14 @@ against a stand-in for the web pages (`test/extension-only-connect.test.js`): wi
 right script it sets everything up, and with one byte of the script changed it stops
 before anything is run. Not checked: the command against the published address, which
 needs the new build to be published first.
+
+Changed on 2026-12-19, for `1.2.0`, and **not published yet**: the policy in the words of
+`docs/voice/APPLE.md`, with every sentence checked against the code that day
+(`docs/voice/apple/PRIVACY-POLICY-PROPOSAL.md` is where it started). It now says what the
+old one left out or overstated: which files are read and how large, that a read stops when
+Easel is closed, what a question hands over, when each thing is handed over, what stays
+after signing out of ChatGPT, what the setup command for Claude downloads, and where
+erasing has limits. The package for `1.2.0` carries it, and `store/build/privacy-policy.html`
+is the copy to publish as `privacy.html`. Publish it when `1.2.0` is uploaded, so the
+address in the listing and the page inside Easel say the same. Only `privacy.html` changes
+on the branch: the helper did not change.

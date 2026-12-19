@@ -186,7 +186,7 @@ class MaterialsLog {
         await this.dropText(course.id, id);
       }
     } else {
-      entry.error = String((file && file.error) || 'Canvas didn’t send the file.').slice(0, 200);
+      entry.error = String((file && file.error) || 'Couldn’t download the file.').slice(0, 200);
       if (file && file.unreachable) entry.unreachable = true;
     }
     const done = !materialNeed(rec).length && !rec.announcedDone;
@@ -231,16 +231,16 @@ function linkedFiles(raw, courseId) {
 }
 
 // What is worth a line in the dashboard's reading log.
-const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const count = (n, word) => `${n || 'no'} ${word}${n === 1 ? '' : 's'}`;
 function materialEvents(course, rec, what) {
   if (what === 'first') {
     const readable = rec.files.filter((f) => !materialSkipReason(f) && !f.heldVersion).length;
     return [{ type: 'materials-read', courseId: course.id,
-      message: `Read ${course.code}: ${count(rec.modules.length, 'module')}, ${count(rec.pages.length, 'page')}, ${count(rec.announcements.length, 'announcement')}. ${readable ? `Reading ${count(readable, 'file')} now.` : 'No files to read.'}` }];
+      message: `Read ${course.code}: ${count(rec.modules.length, 'module')}, ${count(rec.pages.length, 'page')}, and ${count(rec.announcements.length, 'announcement')}. ${readable ? `Reading ${count(readable, 'file')} now.` : 'No files to read.'}` }];
   }
   const read = rec.files.filter((f) => f.heldVersion && f.chars > 0).length;
   const failed = rec.files.filter((f) => !materialSkipReason(f) && !(f.chars > 0)).length;
-  return [{ type: 'materials-read', courseId: course.id, message: `Finished reading the files of ${course.code}: ${read} read${failed ? `, ${failed} couldn’t be read` : ''}.` }];
+  return [{ type: 'materials-read', courseId: course.id, message: `Finished reading the files of ${course.code}: ${read || 'none'} read${failed ? `, ${failed} couldn’t be read` : ''}.` }];
 }
 
 // Reads the materials that are due: classes not read yet or not checked for half a day, and
@@ -248,16 +248,19 @@ function materialEvents(course, rec, what) {
 // deps.until allows; whoever asked asks again for the rest.
 //   canvas: the school's address      courses: [{ id, code, name }] as the dashboard has them
 //   log: the MaterialsLog             deps: { collect: collectMaterials, file: fetchCourseFile,
-//                                             linked(courseId), note(events), until: ms, now() }
+//                                             linked(courseId), note(events), until: ms, now(), over() }
+// deps.over(): the read was stopped (Easel was closed). Nothing of the class or the file that was
+// being read at that moment is kept, and nothing further is asked for.
 // Resolves { outlines, files, pending }: classes read from the top, files read, and how much is left.
 async function readMaterials(canvas, courses, log, deps) {
   const clock = deps.now || (() => Date.now());
   const until = deps.until == null ? Infinity : deps.until;
+  const over = deps.over || (() => false);
   const ids = courses.map((c) => c.id);
   let outlines = 0;
   let files = 0;
   for (const want of log.wanted(ids, deps.linked).slice(0, 20)) {
-    if (clock() > until) break;
+    if (clock() > until || over()) break;
     const course = courses.find((c) => c.id === want.courseId);
     if (!course) continue;
     const events = [];
@@ -265,6 +268,7 @@ async function readMaterials(canvas, courses, log, deps) {
     let need = Array.isArray(want.files) ? want.files : null;
     if (!need) {
       const outline = await deps.collect(canvas, want).catch(() => null);
+      if (over()) break;
       if (!outline) continue; // tried again on the next sync
       const saved = await log.saveOutline(course, outline);
       outlines++;
@@ -272,8 +276,9 @@ async function readMaterials(canvas, courses, log, deps) {
       if (saved.first) events.push(...materialEvents(course, saved.rec, 'first'));
     }
     for (const id of need.slice(0, 200)) {
-      if (clock() > until) break;
+      if (clock() > until || over()) break;
       const fetched = await deps.file(canvas, course.id, id, { bytes: true }).catch(() => ({ id, error: 'Couldn’t download the file.' }));
+      if (over()) break;
       let saved;
       try {
         saved = await log.saveFile(course, fetched);

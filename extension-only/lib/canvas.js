@@ -110,8 +110,13 @@ const CANVAS_WAIT_MS = 20 * 1000;
 
 // These readers use nothing but fetch, so they can be exercised outside the extension.
 // options: { wait (ms per request), pause(ms) -> promise }, for tests.
+// options.before(ms), here and in the other readers: asked before every request to Canvas. It
+// resolves the signal that ends the request (after ms at the latest), or throws when nothing
+// more may be asked. The background script uses it to stop reading once Easel is closed.
+const canvasWait = (ms) => AbortSignal.timeout(ms);
 async function collectSnapshot(base, options = {}) {
   const wait = options.wait || CANVAS_WAIT_MS;
+  const before = options.before || canvasWait;
   const pause = options.pause || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   const failure = (code, message) => Object.assign(new Error(message), { code });
   // A redirect to the login provider is blocked for us and surfaces as a failed fetch; a sign-in
@@ -132,7 +137,7 @@ async function collectSnapshot(base, options = {}) {
       let body;
       for (let attempt = 0; ; attempt++) {
         try {
-          res = await fetch(url, { credentials: 'include', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(wait) });
+          res = await fetch(url, { credentials: 'include', headers: { Accept: 'application/json' }, signal: await before(wait) });
           body = await res.text();
         } catch (err) {
           if (err && err.name === 'TimeoutError') {
@@ -349,10 +354,11 @@ async function collectSnapshot(base, options = {}) {
 // `data`; with options.bytes it comes back as it is, in
 // `bytes`, for a reader in the same place.
 async function collectSyllabus(base, want, options = {}) {
+  const before = options.before || canvasWait;
   // One answer of Canvas with the address of its next page, or null.
   const getPage = async (url) => {
     try {
-      const res = await fetch(url, { credentials: 'include', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(CANVAS_WAIT_MS) });
+      const res = await fetch(url, { credentials: 'include', headers: { Accept: 'application/json' }, signal: await before(CANVAS_WAIT_MS) });
       if (!res.ok) return null;
       const link = ((res.headers && res.headers.get('link')) || '').split(',').find((p) => p.includes('rel="next"'));
       const next = link && /<([^>]+)>/.exec(link);
@@ -428,7 +434,7 @@ async function collectSyllabus(base, want, options = {}) {
     const from = new URL(address, base);
     if (from.protocol !== 'https:' || !(from.origin === base || from.hostname.endsWith('.inscloudgate.net'))) throw fail('it’s stored outside Canvas');
     // A whole file may take longer than one answer of Canvas.
-    const res = await fetch(from.href, { credentials: 'include', signal: AbortSignal.timeout(3 * CANVAS_WAIT_MS) });
+    const res = await fetch(from.href, { credentials: 'include', signal: await before(3 * CANVAS_WAIT_MS) });
     if (!res.ok) throw fail(`Canvas answered ${res.status}`);
     // Counted as it arrives: the size Canvas states is not taken on trust.
     const parts = [];
@@ -457,13 +463,13 @@ async function collectSyllabus(base, want, options = {}) {
     const first = bytes.find((b) => b > 32);
     const page = /text\/html/i.test(res.headers.get('content-type') || '') || first === 0x3c;
     const wrong = /\.pdf$/i.test(name) ? !head.includes('%PDF') : /\.docx$/i.test(name) ? !head.startsWith('PK') : !/\.(html?|txt)$/i.test(name) && page;
-    if (wrong) throw fail(page ? 'Canvas sent a web page in its place' : 'what came is not the file');
+    if (wrong) throw fail(page ? 'Canvas sent a web page in its place' : 'Canvas sent something else in its place');
     return bytes;
   };
   for (const [fid, { label }] of tried) {
     const meta = await getJson(`/api/v1/courses/${cid}/files/${fid}`);
     if (!meta) {
-      files.push({ id: fid, name: label || 'file', error: 'Canvas would not open this file.', retry: true });
+      files.push({ id: fid, name: label || 'file', error: 'Couldn’t open this file in Canvas.', retry: true });
       continue;
     }
     const entry = { id: fid, name: String(meta.display_name || label || 'file'), size: meta.size, updatedAt: meta.updated_at };
@@ -505,7 +511,9 @@ async function collectSyllabus(base, want, options = {}) {
         if (whys.includes('too large')) entry.error = 'The file is larger than 15 MB.';
         else {
           // Why, in a few words, so a file that will not come can be told from one that is not there.
-          entry.error = `Couldn’t download the file (${whys.find((w) => w !== NO_ADDRESS) || NO_ADDRESS}).`;
+          // The reason is a sentence of its own, after the opening.
+          const why = whys.find((w) => w !== NO_ADDRESS) || NO_ADDRESS;
+          entry.error = `Couldn’t download the file. ${why.charAt(0).toUpperCase()}${why.slice(1)}.`;
           entry.retry = true; // tried again soon, not only with the daily check (see syllabusWanted)
         }
       }

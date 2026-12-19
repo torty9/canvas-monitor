@@ -86,24 +86,24 @@ test('the all-clear says how many classes it counted, only when every class was 
   const card = (page) => page.text(page.$('app').querySelector('.empty'));
   let page = await opened(term(four), { now: NOW });
   assert.equal(hero(page), 'You’re all caught up.');
-  assert.equal(card(page), 'Nothing dueIn all 4 classes. Updated just now. New work shows up when you open Easel or press Refresh.Add itemRate Easel');
+  assert.equal(card(page), 'Nothing dueIn all 4 classes. Updated just now. New work appears when you open Easel or click Refresh.Add itemRate Easel');
   await page.advance(5 * MIN);
   await page.minute();
-  assert.equal(card(page), 'Nothing dueIn all 4 classes. Updated 5 minutes ago. New work shows up when you open Easel or press Refresh.Add itemRate Easel');
+  assert.equal(card(page), 'Nothing dueIn all 4 classes. Updated 5 minutes ago. New work appears when you open Easel or click Refresh.Add itemRate Easel');
 
   // One class: nothing to count.
   page = await opened(term([course(1, 'BIO 101', [], { score: 90 })]), { now: NOW });
-  assert.equal(card(page), 'Nothing dueUpdated just now. New work shows up when you open Easel or press Refresh.Add itemRate Easel');
+  assert.equal(card(page), 'Nothing dueUpdated just now. New work appears when you open Easel or click Refresh.Add itemRate Easel');
   // Part of Canvas could not be read this time.
   page = await opened(term(four, { warnings: ['Calendar: Canvas answered 500'] }), { now: NOW });
-  assert.equal(card(page), 'Nothing dueUpdated just now. New work shows up when you open Easel or press Refresh.Add itemRate Easel');
+  assert.equal(card(page), 'Nothing dueUpdated just now. New work appears when you open Easel or click Refresh.Add itemRate Easel');
   // A class switched off.
   page = await opened(term(four), { now: NOW, before: (p) => p.localStorage.setItem('cm.hiddenCourses', '[2]') });
-  assert.equal(card(page), 'Nothing dueUpdated just now. New work shows up when you open Easel or press Refresh.Add itemRate Easel');
+  assert.equal(card(page), 'Nothing dueUpdated just now. New work appears when you open Easel or click Refresh.Add itemRate Easel');
   // Never updated: the note alone.
   page = await opened(term(four), { now: NOW });
   page.run('data.fetchedAt = null; render()');
-  assert.equal(card(page), 'Nothing dueNew work shows up when you open Easel or press Refresh.Add itemRate Easel');
+  assert.equal(card(page), 'Nothing dueNew work appears when you open Easel or click Refresh.Add itemRate Easel');
 });
 
 // ----- Banners -----
@@ -244,16 +244,16 @@ test('a file that could not be read: the name in quotation marks, the reason a s
   const m = { courseById: new Map([[1, { code: 'BIO 101' }]]) };
   const said = (message, courseId = 1) => plain(page.run('whatChanged')({ type: 'syllabus-problem', courseId, message }, m));
   assert.deepEqual(said('BIO 101: couldn’t read “Syllabus.pdf: The file is larger than 15 MB.”'), ['Couldn’t read “Syllabus.pdf” in BIO 101. The file is larger than 15 MB.']);
-  assert.deepEqual(said('BIO 101: couldn’t read “Course outline.doc: An old Word file (.doc), which Easel cannot read. Open it in Canvas.”', null),
-    ['Couldn’t read “Course outline.doc”. An old Word file (.doc), which Easel cannot read. Open it in Canvas.']);
+  assert.deepEqual(said('BIO 101: couldn’t read “Course outline.doc: An old Word file (.doc), which Easel can’t read. Open it in Canvas.”', null),
+    ['Couldn’t read “Course outline.doc”. An old Word file (.doc), which Easel can’t read. Open it in Canvas.']);
   // No reason logged: the name alone.
   assert.deepEqual(said('BIO 101: couldn’t read “Syllabus.pdf”'), ['Couldn’t read “Syllabus.pdf” in BIO 101.']);
 
   // The same on the class card.
-  const notes = page.run('classNotes')({ id: 5, syllabus: { chars: 900, problems: ['Syllabus.pdf: The file is larger than 15 MB.', 'BIO 101 Course Information Fall.docx: couldn’t download the file (it took too long)', 'Reading list.pdf'] }, calculated: { state: 'ready', percent: 88 } });
+  const notes = page.run('classNotes')({ id: 5, syllabus: { chars: 900, problems: ['Syllabus.pdf: The file is larger than 15 MB.', 'BIO 101 Course Information Fall.docx: Couldn’t download the file. It took too long.', 'Reading list.pdf'] }, calculated: { state: 'ready', percent: 88 } });
   assert.deepEqual(notes.querySelectorAll('.warn').map((n) => page.text(n)), [
     'Couldn’t read “Syllabus.pdf”. The file is larger than 15 MB.',
-    'Couldn’t read “BIO 101 Course Information Fall.docx”. Couldn’t download the file (it took too long).',
+    'Couldn’t read “BIO 101 Course Information Fall.docx”. Couldn’t download the file. It took too long.',
     'Couldn’t read “Reading list.pdf”.',
   ]);
 });
@@ -267,7 +267,7 @@ test('Updates: "No dates announced" when there are announcements, "Nothing annou
     return page.text(page.$('app').querySelector('.empty'));
   };
   assert.equal(await empty(term([course(1, 'BIO 101', [at(1, 'Homework 1', 2 * DAY)])], { announcements: [ann] })), 'No dates announcedNo announcement from the last 10 days mentions a date.');
-  assert.equal(await empty(term([course(1, 'BIO 101', [at(1, 'Homework 1', 2 * DAY)])])), 'Nothing announcedNo announcements in the last 3 weeks.');
+  assert.equal(await empty(term([course(1, 'BIO 101', [at(1, 'Homework 1', 2 * DAY)])])), 'Nothing announcedThe classes shown have no announcements from the last 3 weeks.');
 });
 
 // ----- Pages that could not be drawn -----
@@ -275,15 +275,15 @@ test('Updates: "No dates announced" when there are announcements, "Nothing annou
 test('a tab that cannot be drawn, and storage that cannot be opened: Details only when there is a reason', async () => {
   let page = await opened(term([course(1, 'BIO 101', [at(1, 'Homework 1', 2 * DAY)])]), { now: NOW });
   page.run('viewTodo = () => { throw new Error(); }; render()');
-  assert.equal(page.text(page.$('app')), 'This tab can’t be shown right nowThe other tabs still work. Press Refresh, or reload the page if that doesn’t help.');
+  assert.equal(page.text(page.$('app')), 'This tab can’t be shown right nowThe other tabs still work. Click Refresh, or reload the page if that doesn’t help.');
   assert.equal(page.$('app').querySelector('details'), null);
 
   page = await opened(term([course(1, 'BIO 101', [at(1, 'Homework 1', 2 * DAY)])]), { now: NOW });
   await page.run('(async () => { data = null; easelFetch = async () => { throw new Error("The disk is full."); }; await load(false); })')();
-  assert.equal(page.text(page.$('app')), 'Easel couldn’t open what it keepsReload this page. If that doesn’t help, restart Chrome.Details The disk is full.');
+  assert.equal(page.text(page.$('app')), 'Couldn’t open what Easel keepsReload this page. If that doesn’t help, quit Chrome and open it again.Details The disk is full.');
   assert.equal(page.text(page.$('syncText')), 'Couldn’t open what Easel keeps');
   await page.run('(async () => { data = null; easelFetch = async () => { throw new Error(""); }; await load(false); })')();
-  assert.equal(page.text(page.$('app')), 'Easel couldn’t open what it keepsReload this page. If that doesn’t help, restart Chrome.');
+  assert.equal(page.text(page.$('app')), 'Couldn’t open what Easel keepsReload this page. If that doesn’t help, quit Chrome and open it again.');
 });
 
 // ----- The first screen -----
@@ -373,9 +373,9 @@ test('Ask Easel: the suggestions are buttons in the panel, follow what is read l
   const page = await withChat([course(1, 'BIO 101', [at(1, 'Homework 1', 2 * DAY)])]);
   const panel = page.doc.querySelector('.chat');
   const buttons = () => panel.querySelectorAll('.chat-suggest button').map((b) => page.text(b));
-  assert.equal(page.text(panel.querySelector('.chat-empty > div')), 'Ask anything about your classes.Easel answers from what it has read in Canvas: assignments, grades, announcements, each syllabus and the files in your modules. It only reads. It cannot change anything in Canvas.');
+  assert.equal(page.text(panel.querySelector('.chat-empty > div')), 'Ask anything about your classes.Answers come from what Easel has read in Canvas: assignments, grades, announcements, each syllabus, and the files in your modules. Ask Easel only reads. It cannot change anything in Canvas.');
   assert.deepEqual(buttons(), ['What’s due before Friday?', 'What should I work on first?', 'How are my grades, and what could still change them?', 'Is there any extra credit I can still do?']);
-  assert.equal(panel.querySelector('textarea').getAttribute('placeholder'), 'Type a question');
+  assert.equal(panel.querySelector('textarea').getAttribute('placeholder'), 'Ask a question');
   assert.equal(page.text(panel.querySelector('.chat-head .s')), 'Answers from your own classes');
   // Nothing has been sent: a suggestion is only asked when pressed.
   assert.equal(page.ports.length, 0);

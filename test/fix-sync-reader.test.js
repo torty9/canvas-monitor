@@ -152,5 +152,5 @@ test('reader: what was read from one Canvas is not kept once another is connecte
   // What the background script then says is about the change, not about the first school.
   await state.fail('Chrome is signed out of Canvas.', true);
   const view = state.payload();
-  assert.deepEqual([view.baseUrl, view.signedOut, view.error], ['https://other.instructure.com', false, 'The Canvas link changed while Easel was reading. Press Refresh to read the new one.']);
+  assert.deepEqual([view.baseUrl, view.signedOut, view.error], ['https://other.instructure.com', false, 'The Canvas link changed while Easel was reading. Click Refresh to read the new one.']);
 });

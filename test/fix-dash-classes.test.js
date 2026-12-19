@@ -196,14 +196,14 @@ test('the grade to aim for: what cannot be a target is said, Escape closes the l
   for (const wrong of ['abc', 'A-', '150', '1,000', '0']) {
     type(wrong);
     await page.settle();
-    assert.equal(said(), 'Type a percentage from 1 to 110, like 85.', wrong);
+    assert.equal(said(), 'Enter a percentage from 1 to 110, like 85.', wrong);
     assert.equal(field().getAttribute('aria-invalid'), 'true', wrong);
     assert.equal(field().value, wrong, 'what was typed stays, to be put right');
     assert.equal(page.localStorage.getItem('cm.targets'), null, wrong);
   }
   // It is still said after the page has drawn itself again.
   await page.minute();
-  assert.equal(said(), 'Type a percentage from 1 to 110, like 85.');
+  assert.equal(said(), 'Enter a percentage from 1 to 110, like 85.');
   assert.equal(field().value, '0');
   // A comma for the decimal point is a number; Return takes it.
   type('85,5', 'Enter');

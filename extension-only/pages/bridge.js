@@ -75,7 +75,7 @@ async function easelFetch(path, options = {}) {
   if (path === '/api/data' && Date.now() - EASEL_AI_CHECKED > 60000) await easelAiCheck();
   let answer;
   if (method === 'POST' && EASEL_AI_PATHS.test(path) && EASEL_AI_ON) {
-    answer = (await chrome.runtime.sendMessage({ type: 'api', path, body })) || { status: 400, body: { error: 'Easel didn’t answer. Reload this page.' } };
+    answer = (await chrome.runtime.sendMessage({ type: 'api', path, body })) || { status: 400, body: { error: 'Easel isn’t responding. Reload this page.' } };
   } else {
     answer = await EASEL_API.request(path, { method, body });
   }

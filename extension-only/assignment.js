@@ -59,6 +59,9 @@ function assignmentText(html, base) {
     .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
 }
 
+// What something set into the instructions is called in the list of files, by its tag.
+const EMBEDDED = { img: 'Embedded image', iframe: 'Embedded page', source: 'Embedded recording', video: 'Embedded recording', audio: 'Embedded recording' };
+
 function assignmentLinks(html, base) {
   const links = new Map();
   const re = /<(a|img|iframe|source|video|audio)\b[^<>]*?\b(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)')[^<>]*>/gi;
@@ -69,30 +72,32 @@ function assignmentLinks(html, base) {
       if (href.startsWith('#')) continue;
       const url = new URL(href, base);
       if (!/^https?:$/.test(url.protocol)) continue;
-      let label = 'Embedded ' + m[1];
+      let label = EMBEDDED[m[1].toLowerCase()] || '';
       if (m[1].toLowerCase() === 'a') {
         // Look for the end of the link nearby, not through the whole rest of the page for every link.
         const after = markup.slice(m.index + m[0].length, m.index + m[0].length + 5000);
         const close = after.search(/<\/a>/i);
         label = close < 0 ? '' : assignmentText(after.slice(0, close), base);
       }
-      links.set(url.href, { url: url.href, name: label || url.pathname.split('/').pop() || 'Resource' });
+      links.set(url.href, { url: url.href, name: label || url.pathname.split('/').pop() || 'Link' });
     } catch { /* not a web resource */ }
   }
   return [...links.values()];
 }
 
-async function collectAssignment(base, courseId, assignmentId) {
+// options.before(ms): asked before every request, as in lib/canvas.js.
+async function collectAssignment(base, courseId, assignmentId, options = {}) {
   if (![courseId, assignmentId].every((n) => Number.isSafeInteger(n) && n > 0)) throw new Error('Invalid assignment.');
   const started = Date.now();
-  const signal = () => AbortSignal.timeout(Math.max(1, Math.min(20000, 110000 - (Date.now() - started))));
+  const before = options.before || ((ms) => AbortSignal.timeout(ms));
+  const signal = () => before(Math.max(1, Math.min(20000, 110000 - (Date.now() - started))));
   const get = async (pathname) => {
-    const res = await fetch(base + pathname, { credentials: 'include', headers: { Accept: 'application/json' }, signal: signal() });
+    const res = await fetch(base + pathname, { credentials: 'include', headers: { Accept: 'application/json' }, signal: await signal() });
     if (!res.ok || (res.url && new URL(res.url).origin !== base)) throw new Error(`Canvas didn’t send this (${res.status}). Check that you’re signed in to Canvas and can open it there.`);
     return res.json();
   };
   const a = await get(`/api/v1/courses/${courseId}/assignments/${assignmentId}?include[]=submission&include[]=checkpoints`);
-  if (a.id !== assignmentId) throw new Error('Canvas returned a different assignment.');
+  if (a.id !== assignmentId) throw new Error('Canvas sent a different assignment.');
   const warnings = [];
   const capText = (text, label) => {
     if (text.length > 200000) warnings.push(`${label}: only the first 200,000 characters were kept. Open it in Canvas for the rest.`);
@@ -123,8 +128,8 @@ async function collectAssignment(base, courseId, assignmentId) {
   if (a.external_tool_tag_attributes?.url) {
     try {
       const url = new URL(a.external_tool_tag_attributes.url, base);
-      if (/^https?:$/.test(url.protocol)) queue.push({ url: url.href, name: 'External assignment tool', depth: 0 });
-    } catch { warnings.push('The external assignment tool link couldn’t be read. Open the assignment in Canvas.'); }
+      if (/^https?:$/.test(url.protocol)) queue.push({ url: url.href, name: 'Outside tool', depth: 0 });
+    } catch { warnings.push('The link to the outside tool couldn’t be read. Open the assignment in Canvas.'); }
   }
   if (Number.isSafeInteger(a.annotatable_attachment_id)) queue.push({ url: `${base}/files/${a.annotatable_attachment_id}`, name: 'Document to annotate', depth: 0, named: true });
   // Include the student's own previous work, when Canvas exposes it.
@@ -134,7 +139,7 @@ async function collectAssignment(base, courseId, assignmentId) {
   const resources = [], pages = [], seen = new Set();
   let total = 0, fileCount = 0;
   for (const link of queue) {
-    if (resources.length >= 100) { warnings.push('The instructions link to more than 100 things. Only the first 100 were collected. Check the rest in Canvas.'); break; }
+    if (resources.length >= 100) { warnings.push('The instructions have more than 100 links. Only the first 100 were collected. Check the rest in Canvas.'); break; }
     const url = new URL(link.url);
     const file = url.origin === base && /\/(?:files)\/(\d+)(?:\/|$)/.exec(url.pathname);
     const page = url.origin === base && /^\/(?:api\/v1\/)?courses\/(\d+)\/pages\/([^/]+)\/?$/.exec(url.pathname);
@@ -156,8 +161,8 @@ async function collectAssignment(base, courseId, assignmentId) {
         if (meta.locked_for_user || meta.hidden_for_user) throw new Error('This file is locked, or your account can’t open it.');
         if (meta.size > 15 * 1024 * 1024 || total + meta.size > 30 * 1024 * 1024) throw new Error('Too large to attach. The limit is 15 MB a file and 30 MB in all. Download it yourself.');
         const download = new URL(meta.url);
-        if (download.protocol !== 'https:' || !(download.origin === base || download.hostname.endsWith('.inscloudgate.net'))) throw new Error('This file isn’t on a file server Canvas uses, so Easel doesn’t collect it. Download it yourself.');
-        const res = await fetch(download.href, { credentials: 'include', signal: signal() });
+        if (download.protocol !== 'https:' || !(download.origin === base || download.hostname.endsWith('.inscloudgate.net'))) throw new Error('This file is stored outside Canvas, so Easel doesn’t collect it. Download it yourself.');
+        const res = await fetch(download.href, { credentials: 'include', signal: await signal() });
         if (!res.ok || /text\/html/i.test(res.headers.get('content-type') || '') && !/\.html?$/i.test(resource.name)) throw new Error('Canvas sent an error or a sign-in page instead of the file.');
         const reader = res.body.getReader(), chunks = [];
         let size = 0;
@@ -190,7 +195,7 @@ async function collectAssignment(base, courseId, assignmentId) {
         queue.push(...assignmentLinks(p.body, base).map((x) => ({ ...x, depth: link.depth + 1 })));
       } catch (e) { resource.error = e.message; }
     } else {
-      resource.error = url.origin === base ? 'Open it in Canvas and attach what you need yourself.' : 'Outside Canvas. Open it and attach any document, data or transcript you need yourself.';
+      resource.error = url.origin === base ? 'Open it in Canvas and attach what you need yourself.' : 'Outside Canvas. Open it and attach any document, data, or transcript you need yourself.';
     }
   }
   return { courseId, assignmentId, collectedAt: new Date().toISOString(), assignment, resources, pages, warnings };

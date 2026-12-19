@@ -86,7 +86,7 @@ class Summaries {
   async turn(prompt, { system = SYSTEM_PROMPT, model = this.options.model, think = false, kind = 'summary' } = {}) {
     if (!this.options.ask) throw new Error('AI is off, or Easel can’t reach it right now.');
     const json = await this.options.ask(prompt, { system, model, think, kind });
-    if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Error('The answer came back in a form that couldn’t be read.');
+    if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Error('AI responded in a form Easel couldn’t read.');
     return json;
   }
 

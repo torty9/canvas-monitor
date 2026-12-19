@@ -107,8 +107,8 @@ test('one reader: a PDF, a Word file, a web page or plain text, picked by the ki
 
 test('one reader: what cannot be read says why, and nothing is thrown', async () => {
   // Given up on purpose: nothing a browser has reads these. Said without opening the file.
-  assert.deepEqual(await fileText('Syllabus 2019.doc', null), { text: null, error: 'An old Word file (.doc), which Easel cannot read. Open it in Canvas.' });
-  assert.deepEqual(await fileText('syllabus.RTF', bytesOf('{\\rtf1 Exam on Friday}')), { text: null, error: 'A rich-text file (.rtf), which Easel cannot read. Open it in Canvas.' });
+  assert.deepEqual(await fileText('Syllabus 2019.doc', null), { text: null, error: 'An old Word file (.doc), which Easel can’t read. Open it in Canvas.' });
+  assert.deepEqual(await fileText('syllabus.RTF', bytesOf('{\\rtf1 Exam on Friday}')), { text: null, error: 'A rich-text file (.rtf), which Easel can’t read. Open it in Canvas.' });
 
   for (const name of ['slides.key', 'photo.png', 'no extension', '', null, '.pdf.exe']) {
     assert.deepEqual(await fileText(name, bytesOf('x')), { text: null, error: 'Not a document type Easel can read.' }, String(name));
@@ -185,7 +185,7 @@ test('syllabus log on the storage layer: new, same, changed, and what the dashbo
   const info = log.summary(10);
   assert.deepEqual(info.sources, ['Canvas syllabus page', 'page “Late policy”', 'file “schedule.pdf”']);
   assert.deepEqual(info.problems, ['slides.key: Not a document type Easel can read.', 'gone.pdf: Canvas would not open this file.',
-    'Syllabus 2019.doc: An old Word file (.doc), which Easel cannot read. Open it in Canvas.']);
+    'Syllabus 2019.doc: An old Word file (.doc), which Easel can’t read. Open it in Canvas.']);
   for (const line of ['The final exam is on December 14 at 9 am.', 'Homework is 40% of the grade.', 'Late work loses 10% per day.', 'Quiz 1 is due September 18.']) {
     assert.ok(info.highlights.includes(line), line);
   }
@@ -305,7 +305,7 @@ test('from Canvas to the log: new classes are read, the rest re-checked daily, a
     const first = await readSyllabi(CANVAS, courses(), log, deps);
     assert.deepEqual(first.map((e) => [e.type, e.courseId, e.message]), [
       ['syllabus-read', 10, 'Read the syllabus for C 10: 261 characters from Canvas syllabus page, file “schedule.pdf”.'],
-      ['syllabus-problem', 10, 'C 10: couldn’t read “Syllabus 2019.doc: An old Word file (.doc), which Easel cannot read. Open it in Canvas.”'],
+      ['syllabus-problem', 10, 'C 10: couldn’t read “Syllabus 2019.doc: An old Word file (.doc), which Easel can’t read. Open it in Canvas.”'],
       ['syllabus-read', 20, 'Looked for a syllabus for C 20: Canvas has none posted.'],
     ]);
     // The files came from Canvas and its file servers and were read here, in memory.
@@ -342,7 +342,7 @@ test('from Canvas to the log: new classes are read, the rest re-checked daily, a
     time.forward(DAY);
     assert.deepEqual((await readSyllabi(CANVAS, courses(), log, deps)).map((e) => [e.type, e.message]), [
       ['syllabus-changed', 'The syllabus for C 10 changed in Canvas. Saved the new version (Canvas syllabus page, file “schedule.pdf”).'],
-      ['syllabus-problem', 'C 10: couldn’t read “Syllabus 2019.doc: An old Word file (.doc), which Easel cannot read. Open it in Canvas.”']]);
+      ['syllabus-problem', 'C 10: couldn’t read “Syllabus 2019.doc: An old Word file (.doc), which Easel can’t read. Open it in Canvas.”']]);
     await state.load();
     assert.deepEqual(state.activity.slice(0, 2).map((a) => a.type), ['syllabus-problem', 'syllabus-changed']);
     // Changed once: the day after, it is the same syllabus again.

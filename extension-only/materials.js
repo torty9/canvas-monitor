@@ -38,7 +38,9 @@ async function canvasSaysNo(res) {
 //   unreadPages  the slugs of single pages ('' for the front page)
 //   a file's `unreachable`, for one file.
 // What Canvas answered with "no" or "nothing" is not in any of them.
-async function collectMaterials(base, want) {
+// options.before(ms): asked before every request, as in lib/canvas.js.
+async function collectMaterials(base, want, options = {}) {
+  const before = options.before || ((ms) => AbortSignal.timeout(ms));
   const cid = Number(want.courseId);
   if (!Number.isSafeInteger(cid) || cid <= 0) throw new Error('Invalid class.');
   const warnings = [];
@@ -48,7 +50,7 @@ async function collectMaterials(base, want) {
   const ask = async (url) => {
     try {
       if (new URL(url).origin !== base) return null;
-      const res = await fetch(url, { credentials: 'include', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+      const res = await fetch(url, { credentials: 'include', headers: { Accept: 'application/json' }, signal: await before(20000) });
       if (await canvasSaysNo(res)) return { body: null, link: '' };
       if (!res.ok || (res.url && new URL(res.url).origin !== base)) return null;
       return { body: await res.json(), link: res.headers.get('link') || '' };
@@ -80,7 +82,7 @@ async function collectMaterials(base, want) {
   const modules = [];
   const pageSlugs = new Map(); // slug -> title
   const rawModules = await getAll(`/api/v1/courses/${cid}/modules?include[]=items&include[]=content_details&per_page=50`, MATERIALS.modules, 'modules');
-  if (!rawModules || failed.has('modules')) warnings.push('Canvas would not list the modules of this class.');
+  if (!rawModules || failed.has('modules')) warnings.push('Couldn’t read the modules of this class.');
   let itemCount = 0;
   for (const mod of rawModules || []) {
     // Canvas leaves the items out of long modules; ask for them separately.
@@ -120,7 +122,7 @@ async function collectMaterials(base, want) {
     if (pages.some((p) => p.slug === slug)) continue;
     await readPage(`/api/v1/courses/${cid}/pages/${encodeURIComponent(slug)}`, slug);
   }
-  if (unreadPages.length) warnings.push('Canvas would not open some pages of this class.');
+  if (unreadPages.length) warnings.push('Couldn’t read some pages of this class.');
   if (pageSlugs.size > MATERIALS.pages) warnings.push(`Only the first ${MATERIALS.pages} of ${pageSlugs.size} pages were read.`);
 
   // ----- every announcement since the term began (the regular sync only keeps three weeks) -----
@@ -130,7 +132,7 @@ async function collectMaterials(base, want) {
   const anns = await getAll(
     `/api/v1/announcements?context_codes[]=course_${cid}&start_date=${iso(Date.now() - 200 * day)}&end_date=${iso(Date.now() + day)}&active_only=true&per_page=50`,
     MATERIALS.announcements, 'announcements');
-  if (!anns || failed.has('announcements')) warnings.push('Canvas would not list the announcements of this class.');
+  if (!anns || failed.has('announcements')) warnings.push('Couldn’t read the announcements of this class.');
   for (const a of anns || []) {
     announcements.push({ id: a.id, title: short(a.title, 300), postedAt: a.posted_at || a.created_at || null, url: short(a.html_url, 500) || null,
       text: assignmentText(a.message, base).slice(0, 12000) });
@@ -148,13 +150,13 @@ async function collectMaterials(base, want) {
       const asked = await ask(`${base}/api/v1/courses/${cid}/files/${id}`);
       const meta = asked && asked.body;
       // unreachable: Canvas could not be asked, so what was known of the file stays as it was.
-      if (!meta) return { id, name: 'file', from: candidates.get(id), error: 'Canvas would not open this file.', ...(asked ? {} : { unreachable: true }) };
+      if (!meta) return { id, name: 'file', from: candidates.get(id), error: 'Couldn’t open this file in Canvas.', ...(asked ? {} : { unreachable: true }) };
       // The type Canvas states, for a file whose name has lost its extension.
       return { id, name: short(meta.display_name || meta.filename || 'file', 300), size: Number(meta.size) || 0, updatedAt: meta.updated_at || null,
         locked: Boolean(meta.locked_for_user || meta.hidden_for_user), from: candidates.get(id), type: short(meta['content-type'], 120) || null };
     })));
   }
-  if (files.some((f) => f.unreachable)) warnings.push('Canvas would not say what some files of this class are.');
+  if (files.some((f) => f.unreachable)) warnings.push('Couldn’t open some files of this class in Canvas.');
 
   return { courseId: cid, collectedAt: new Date().toISOString(), modules, pages, announcements, files, warnings, failed: [...failed], unreadPages };
 }
@@ -170,10 +172,11 @@ async function fetchCourseFile(base, courseId, fileId, options = {}) {
   // (signed out, down, too slow) is marked `unreachable`: that try does not count against the
   // file once Canvas is back.
   const answer = (message) => Object.assign(new Error(message), { answer: true });
+  const before = options.before || ((ms) => AbortSignal.timeout(ms));
   try {
     if (!Number.isSafeInteger(cid) || !/^\d{1,20}$/.test(id)) throw answer('Invalid file.');
-    const metaRes = await fetch(`${base}/api/v1/courses/${cid}/files/${id}`, { credentials: 'include', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
-    if (!metaRes.ok) throw (await canvasSaysNo(metaRes) ? answer : Error)('Canvas would not open this file.');
+    const metaRes = await fetch(`${base}/api/v1/courses/${cid}/files/${id}`, { credentials: 'include', headers: { Accept: 'application/json' }, signal: await before(20000) });
+    if (!metaRes.ok) throw (await canvasSaysNo(metaRes) ? answer : Error)('Couldn’t open this file in Canvas.');
     const meta = await metaRes.json();
     out.name = String(meta.display_name || meta.filename || 'file').slice(0, 300);
     out.size = Number(meta.size) || 0;
@@ -183,9 +186,9 @@ async function fetchCourseFile(base, courseId, fileId, options = {}) {
     if (out.size > MATERIALS.fileBytes) throw answer('The file is larger than 25 MB.');
     const download = new URL(meta.url);
     if (download.protocol !== 'https:' || !(download.origin === base || download.hostname.endsWith('.inscloudgate.net'))) throw answer('The file is stored outside Canvas.');
-    const res = await fetch(download.href, { credentials: 'include', signal: AbortSignal.timeout(60000) });
+    const res = await fetch(download.href, { credentials: 'include', signal: await before(60000) });
     if (!res.ok || (/text\/html/i.test(res.headers.get('content-type') || '') && !/\.html?$/i.test(out.name))) {
-      throw (await canvasSaysNo(res) ? answer : Error)('Canvas answered with an error page instead of the file.');
+      throw (await canvasSaysNo(res) ? answer : Error)('Canvas sent an error or a sign-in page instead of the file.');
     }
     const bytes = new Uint8Array(await res.arrayBuffer());
     if (bytes.length > MATERIALS.fileBytes) throw answer('The file is larger than 25 MB.');

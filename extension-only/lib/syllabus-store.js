@@ -71,7 +71,7 @@ class SyllabusLog {
         // the version it came from, so nothing looks changed and it is fetched again next time.
         const held = prev && prev.files.find((x) => x.id === id && x.text != null);
         if (held) Object.assign(entry, { name: held.name, size: held.size, updatedAt: held.updatedAt, text: held.text, read: true });
-        entry.error = String(f.error || 'Canvas didn’t send the file.').slice(0, 200);
+        entry.error = String(f.error || 'Couldn’t download the file.').slice(0, 200);
         // A download that failed is counted, and tried again soon the first few times (see syllabusWanted).
         const before = prev && prev.files.find((x) => x.id === id);
         if (f.retry) entry.tries = ((before && before.tries) || 0) + 1;
@@ -135,14 +135,19 @@ class SyllabusLog {
 // Reads the syllabi that are due: classes not read yet, and a daily re-check of the rest,
 // four at a time. Runs after a sync that worked.
 //   canvas: the school's address      courses: [{ id, code, name }] as the dashboard has them
-//   log: the SyllabusLog              deps: { collect: collectSyllabus, note(events) }
+//   log: the SyllabusLog              deps: { collect: collectSyllabus, note(events), over() }
+// deps.over(): the read was stopped (Easel was closed). Nothing of a class that was being read
+// at that moment is kept, and no further class is asked for.
 // Resolves what was worth logging, after handing it to deps.note (the dashboard's activity log).
 async function readSyllabi(canvas, courses, log, deps) {
   const events = [];
+  const over = deps.over || (() => false);
   for (const want of log.wanted(courses.map((c) => c.id))) {
+    if (over()) break;
     const course = courses.find((c) => c.id === want.courseId);
     // A class Canvas would not open is tried again on the next sync.
     const collected = await deps.collect(canvas, want, { bytes: true }).catch(() => null);
+    if (over()) break;
     if (!course || !collected) continue;
     const outcome = await log.save(course, collected);
     events.push(...syllabusEvents(course, outcome, log.summary(course.id)));

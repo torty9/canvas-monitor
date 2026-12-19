@@ -28,8 +28,8 @@ async function dashboard(status) {
 test('fix-setup: Ask Easel says that Chrome has to allow Claude again, and its button asks Chrome', async () => {
   const page = await dashboard(SHUT);
   assert.equal(page.log(), 'Chrome needs your permission again.AI is on, but Chrome has stopped Easel from reaching Claude Code on this computer.Allow');
-  // Not said as Claude not answering, or as something to set up again.
-  assert.doesNotMatch(page.text(page.panel()), /not answering|isn’t answering|setting up again|set up again|Check AI in Settings|is off|not installed/);
+  // Not said as Claude not responding, or as something to set up again.
+  assert.doesNotMatch(page.text(page.panel()), /not answering|isn’t answering|not responding|isn’t responding|setting up again|set up again|Check AI in Settings|is off|not installed/);
   assert.equal(page.panel().querySelector('form').hidden, true);
   const allow = () => page.find(page.panel(), 'button', 'Allow');
   assert.equal(allow().getAttribute('type'), 'button');
@@ -55,7 +55,7 @@ test('fix-setup: Ask Easel says that Chrome has to allow Claude again, and its b
 
 test('fix-setup: any other reason Claude cannot be reached is said as before', async () => {
   const page = await dashboard({ on: true, connected: false, provider: 'claude', claudeCode: { installed: false, claude: false } });
-  assert.match(page.log(), /^Claude isn’t answering\.AI is on, but Easel can’t reach Claude right now\. It may need to be signed in or set up again\.Check AI in Settings$/);
+  assert.match(page.log(), /^Claude isn’t responding\.AI is on, but Easel can’t reach Claude right now\. It may need to be signed in or set up again\.Check AI in Settings$/);
   assert.equal(page.find(page.panel(), 'button', 'Allow'), null);
   assert.deepEqual(page.asked, []);
 });

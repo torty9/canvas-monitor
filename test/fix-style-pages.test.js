@@ -66,13 +66,13 @@ test('Updates: a failure to write announcement summaries is said once, quietly, 
   await page.settle(60);
   assert.equal(asked.filter((m) => m.path === '/api/summaries/announcements').length, 2);
   assert.match(page.text(page.$('app')), /Problem set 5 is due Friday at 5pm./);
-  assert.deepEqual(notes(page), ['Summaries are written by AI from each announcement. Click one to read it in Canvas.']);
+  assert.deepEqual(notes(page), ['Summaries are written by AI from each announcement and may contain mistakes. Click an announcement to read it in Canvas.']);
 });
 
 test('Updates: summaries that were written but not kept show, and the reason is said once without a retry', async () => {
   const { page } = await withAi(() => ({ status: 200, body: { summaries: { 5001: 'Due Friday at 5pm.' }, error: 'Easel couldn’t keep what AI wrote in this browser. The disk is full.' } }));
   assert.match(page.text(page.$('app')), /Due Friday at 5pm./);
-  assert.deepEqual(notes(page), ['Summaries are written by AI from each announcement. Click one to read it in Canvas.',
+  assert.deepEqual(notes(page), ['Summaries are written by AI from each announcement and may contain mistakes. Click an announcement to read it in Canvas.',
     'Easel couldn’t keep what AI wrote in this browser. The disk is full.']);
   assert.equal(page.$('app').querySelectorAll('.ai-note button').length, 0);
 });
@@ -94,7 +94,7 @@ test('the assignment sheet says what changed once, from one status line; its par
   for (const n of sheet.querySelectorAll('.todo, .wi-out')) assert.equal(n.getAttribute('aria-live'), null, n.className);
   assert.ok(asked.some((m) => /\/summary$/.test(m.path)));
   assert.match(page.text(sheet.querySelector('.todo')), /Solve the five problems/);
-  assert.equal(page.text(said), 'The summary is ready, under “What you need to do”.');
+  assert.equal(page.text(said), 'The summary is ready, under “What you need to do.”');
 
   // A score typed into the what-if: its result is said once.
   const field = sheet.querySelector('.wi-in input');
@@ -114,6 +114,6 @@ test('the assignment sheet says what changed once, from one status line; its par
   field.fire('input');
   await page.advance(300);
   await page.advance(100);
-  assert.equal(page.text(said), 'Type a number of points, or a percentage like 90%.');
+  assert.equal(page.text(said), 'Enter a number of points, or a percentage like 90%.');
   sheet.close();
 });

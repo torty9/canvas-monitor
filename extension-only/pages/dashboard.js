@@ -384,7 +384,8 @@ let bannerKey = '';
 let bannerOld = false; // the banners were drawn with the read over a minute old
 // What the background script keeps as the reason when a read of Canvas ran out of time.
 const SLOW = /^Canvas did not answer in time\./;
-const listed = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+// "BIO 101", "BIO 101 and HIS 110", "BIO 101, HIS 110, and MATH 201": a list of three or more takes the comma before "and".
+const listed = (names) => (names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`);
 function showBanners(staleMs) {
   const box = document.getElementById('banners');
   const list = []; // [what it is about, kind, words, buttons, detail]
@@ -405,7 +406,7 @@ function showBanners(staleMs) {
     list.push(['down' + answered[1], 'bad', [h('b', {}, 'Canvas isn’t responding right now.'), ...showing()], [again], `Error ${answered[1]}`]);
   } else if (SLOW.test(data.error || '')) {
     // Not the same as signed out: Canvas was asked and took too long over it.
-    list.push(['slow', 'bad', [h('b', {}, 'Canvas didn’t answer in time.'), ...showing()], [again]]);
+    list.push(['slow', 'bad', [h('b', {}, 'Canvas took too long to respond.'), ...showing()], [again]]);
   } else if (data.error && /signed out|reach Canvas|Failed to fetch/i.test(data.error)) {
     // The school's own sign-in page answered instead of Canvas, or nothing did: Easel cannot tell which.
     list.push(['reach', 'bad', [h('b', {}, 'Couldn’t reach Canvas.'), ' You may be signed out.', ...showing()], [['Open Canvas', data.baseUrl], again]]);
@@ -536,7 +537,7 @@ function render() {
     console.error(err);
     out = [h('div', { class: 'empty', style: 'margin-top:28px' }, h('div', { class: 'orb neutral' }, icon('alert')),
       h('h1', {}, 'This tab can’t be shown right now'),
-      'The other tabs still work. Press Refresh, or reload the page if that doesn’t help.',
+      'The other tabs still work. Click Refresh, or reload the page if that doesn’t help.',
       // Details only when there is something to put in them.
       err && err.message ? h('details', { style: 'margin-top:8px' }, h('summary', { class: 'linkish' }, 'Details'), ' ', err.message) : null)];
   }
@@ -638,7 +639,7 @@ function viewTodo(m) {
       pick
         ? h('span', { class: 'only' }, `Only showing: ${pick.label.toLowerCase()}`,
           h('button', { class: 'btn small', type: 'button', onclick: () => { statFilter = null; render(); } }, 'Show everything'))
-        : h('label', { class: 'switch' }, doneBox, h('span', { class: 'track' }), `Show done (${doneCount})`)));
+        : h('label', { class: 'switch' }, doneBox, h('span', { class: 'track' }), doneCount ? `Show done (${doneCount})` : 'Show done')));
   }
 
   if (overdueShown.length) {
@@ -659,7 +660,8 @@ function viewTodo(m) {
   } else {
     const up = h('section', {}, pick
       ? h('h2', {}, pick.label, h('span', { class: 'count' }, `${upcomingShown.length} to do`))
-      : h('h2', {}, 'Upcoming', h('span', { class: 'count' }, `${todo.length} to do`)));
+      // No count at zero, as on the tab ("To Do", not "To Do, 0 left"): never "0 to do".
+      : h('h2', {}, 'Upcoming', todo.length ? h('span', { class: 'count' }, `${todo.length} to do`) : null));
     if (!upcomingShown.length) {
       up.append(upcomingAll.length
         ? emptyState('All done', 'Everything with a date is done.')
@@ -710,7 +712,7 @@ function viewTodo(m) {
   if (gaps.length && !pick) {
     out.push(h('section', {},
       h('h2', {}, 'Not in Canvas'),
-      h('p', { class: 'hint' }, 'Part of your grade, but nothing is posted yet. Add the date once you know it.'),
+      h('p', { class: 'hint' }, 'Part of your grade, but nothing is posted yet. Add the date when you know it.'),
       h('div', { class: 'list' }, gaps.map(({ c, g }) => h('div', { class: 'plain' },
         h('span', { class: 'lead' }, h('span', { class: 'cdot', style: `--c:${courseById.get(c.id).color}` })),
         h('div', { class: 'main' }, h('div', { class: 'title' }, g.name), metaLine('div', c.code, [`${g.weight}% of grade`])),
@@ -783,7 +785,7 @@ async function wantCalculated(classes) {
         if (now && body.calculated) now.calculated = body.calculated;
         if (body.error) calcErrors.set(c.id, body.error);
       } catch (err) {
-        calcErrors.set(c.id, err instanceof TypeError ? 'Easel didn’t answer.' : (err && err.message) || '');
+        calcErrors.set(c.id, err instanceof TypeError ? 'Easel isn’t responding.' : (err && err.message) || '');
       } finally {
         calcReading.delete(c.id);
         if (view === 'classes') render(); // shows it and starts the next class
@@ -947,7 +949,7 @@ function needBlock(c, course) {
     if (text === '') { otherDraft.delete(id); otherWrong.delete(id); wrong.hidden = true; if (!picked) choose(null); return; }
     const v = /^\d{1,3}(?:[.,]\d{1,2})?$/.test(text) ? Number(text.replace(',', '.')) : NaN;
     if (v > 0 && v <= 110) return choose(v);
-    otherWrong.set(id, 'Type a percentage from 1 to 110, like 85.');
+    otherWrong.set(id, 'Enter a percentage from 1 to 110, like 85.');
     wrong.textContent = otherWrong.get(id);
     wrong.hidden = false;
     field.setAttribute('aria-invalid', 'true');
@@ -972,7 +974,7 @@ function needBlock(c, course) {
   const itemOf = new Map(data.items.map((i) => [String(i.id), i]));
   const left = ahead.remaining.map((r) => ({ ...r, item: itemOf.get(String(r.id)) }))
     .sort((a, b) => String((a.item && a.item.due) || '9').localeCompare(String((b.item && b.item.due) || '9')) || a.name.localeCompare(b.name));
-  const points = (p) => result.need != null ? `${amount(Math.ceil(p * result.need) / 100)} of ${amount(p)}` : result.secured ? 'any score' : `over ${amount(p)}`;
+  const points = (p) => result.need != null ? `${amount(Math.ceil(p * result.need) / 100)} of ${amount(p)}` : result.secured ? 'any score' : `more than ${amount(p)}`;
   const count = left.length + ahead.unposted.length;
   const now = Date.now();
   // Escape closes the list from the button that opened it as well as from inside it.
@@ -994,7 +996,7 @@ function needBlock(c, course) {
           const cells = [h('span', {}, r.name), h('span', { class: 'r' }, h('span', { class: 'sr' }, 'needed: '), points(r.points)), h('span', { class: 'd' }, [r.category, when].filter(Boolean).join(' · '))];
           return h('li', { 'data-item': i ? i.id : null }, i ? h('button', { class: 'row-btn', type: 'button', 'aria-haspopup': 'dialog', onclick: () => openAssignment(i, course) }, cells) : cells);
         }),
-        ahead.unposted.map((k) => h('li', {}, h('span', {}, k.name), h('span', { class: 'r' }, h('span', { class: 'sr' }, 'needed: '), result.need != null ? `${amount(result.need)}%` : result.secured ? 'any score' : 'over 100%'),
+        ahead.unposted.map((k) => h('li', {}, h('span', {}, k.name), h('span', { class: 'r' }, h('span', { class: 'sr' }, 'needed: '), result.need != null ? `${amount(result.need)}%` : result.secured ? 'any score' : 'more than 100%'),
           h('span', { class: 'd' }, `${calc.basis === 'points' ? `${amount(k.weight)} pts` : `${amount(k.weight)}%`} of the grade · not in Canvas yet`))))) : null);
   return { node, fine: `Assumes the same score on everything left and no extra credit. Range: ${pct(curve[0])} to ${pct(curve[100])}.` };
 }
@@ -1004,7 +1006,7 @@ function viewClasses(m) {
   const out = [h('h1', { class: 'page-title' }, 'Classes'),
     h('p', { class: 'page-sub' }, 'The grade in Canvas, beside the one Easel calculates from your scores and the syllabus.')];
   if (!classes.length) {
-    out.push(emptyState('No classes yet', 'Classes appear here once Canvas lists something graded in them.', true), pageFooter());
+    out.push(emptyState('No classes yet', 'Classes appear here when Canvas lists something graded in them.', true), pageFooter());
     return out;
   }
   out.push(h('div', { class: 'cards' }, classes.map((c) => {
@@ -1018,7 +1020,7 @@ function viewClasses(m) {
       groups.length ? h('div', { class: 'cap' }, 'Categories in Canvas') : null,
       groups.length ? h('ul', { class: 'weights' }, groups.map((g) => h('li', { class: g.weight > 0 && g.count === 0 ? 'gap' : '' },
         h('span', {}, g.name, g.dropLowest ? ` (lowest ${g.dropLowest} dropped)` : '', g.weight > 0 && g.count === 0 ? ' · nothing posted' : ''),
-        h('span', { class: 'w' }, g.weight != null ? `${g.weight}%` : plural(g.count, 'item'))))) : null,
+        h('span', { class: 'w' }, g.weight != null ? `${g.weight}%` : g.count ? plural(g.count, 'item') : 'No items')))) : null,
       !c.weighted && groups.length ? h('div', {}, 'Canvas shows no category weights for this class. Check the syllabus.') : null,
       grade.working,
       need ? h('div', { class: 'fine' }, need.fine) : null,
@@ -1108,10 +1110,10 @@ function viewUpdates(m) {
               icon('out', 'chev')));
         }))
       : annTotal ? emptyState('No dates announced', 'No announcement from the last 10 days mentions a date.', true)
-      : emptyState('Nothing announced', 'No announcements in the last 3 weeks.', true),
+      : emptyState('Nothing announced', 'The classes shown have no announcements from the last 3 weeks.', true),
     showAllAnnouncements && anns.length < annTotal ? h('p', { class: 'hint' }, `Showing the newest ${anns.length} of ${annTotal}. `,
       h('button', { class: 'linkish', type: 'button', onclick: () => { annEvery = true; render(); } }, `Show all ${annTotal}`)) : null,
-    anns.some(annSummaryOf) ? h('div', { class: 'ai-note' }, icon('sparkle'), 'Summaries are written by AI from each announcement. Click one to read it in Canvas.') : null,
+    anns.some(annSummaryOf) ? h('div', { class: 'ai-note' }, icon('sparkle'), 'Summaries are written by AI from each announcement and may contain mistakes. Click an announcement to read it in Canvas.') : null,
     // Why the last summaries asked for did not come, or were not kept: said once, under the list, as the sheet says it.
     annError && data.chatReady ? h('div', { class: 'ai-note' }, icon('info'), h('span', {}, annError.text, annError.retry ? ' ' : null,
       annError.retry ? h('button', { class: 'linkish', type: 'button', onclick: () => { annError = null; annTried.clear(); render(); } }, 'Try again') : null)) : null));
@@ -1124,7 +1126,7 @@ function viewUpdates(m) {
       h('h2', {}, 'What changed'),
       changes.length
         ? h('div', { class: 'list' }, changes.map(({ a, say }) => h('div', { class: 'logrow' }, h('span', { class: 'at' }, fmtShort.format(new Date(a.at))), h('span', {}, say))))
-        : h('p', { class: 'hint' }, 'Nothing new in your classes.'),
+        : h('p', { class: 'hint' }, 'No class was added or removed, and no syllabus changed.'),
       h('details', { class: 'more', ontoggle: (e) => store.set('cm.logOpen', e.target.open), open: store.get('cm.logOpen', false) },
         h('summary', {}, icon('chevron', 'chev'), `Easel activity (${log.length})`),
         h('div', { class: 'list' }, log.map((a) => h('div', { class: 'logrow' },
@@ -1192,13 +1194,15 @@ const aiButton = (label) => h('a', { class: 'btn primary', href: 'settings.html#
 
 // How old a read may get, what the page says about new work and AI, and where its footer leads, in one place.
 const STALE_AFTER = () => STALE_MS;
-const NEW_WORK_NOTE = 'New work shows up when you open Easel or press Refresh.';
+const NEW_WORK_NOTE = 'New work appears when you open Easel or click Refresh.';
 // Easel's page in the Chrome Web Store, by its item id: the address holds whatever the listing is called.
 // The one thing Easel asks for, and only as a link: at the foot of each tab and when nothing is due.
 const STORE_PAGE = 'https://chromewebstore.google.com/detail/ifibpaanljflbcnfpdohkpmcmoaofpek';
 const RATE_LINK = (cls) => h('a', { class: cls, href: `${STORE_PAGE}/reviews`, target: '_blank', rel: 'noopener' }, 'Rate Easel');
 const FOOTER_LINKS = (dot) => [h('a', { href: 'settings.html' }, 'Settings'), dot(), h('a', { href: 'privacy.html' }, 'Privacy'), dot(), RATE_LINK()];
 const CHAT_OFF_NOTE = 'It answers questions about your classes using your own Claude or ChatGPT account.';
+// Under the question field for as long as Ask Easel can answer: what AI wrote can be wrong, and where to check it.
+const CHAT_CHECK_NOTE = 'Answers may contain mistakes. Check anything important in Canvas.';
 // No word from Canvas for a while: this page reads Canvas itself, so Refresh is always there.
 const BANNER_STALE = (since) => ['stale', 'warn', ['Last updated ', since(), '.'], [['Refresh', () => load(true)]]];
 
@@ -1238,7 +1242,7 @@ function openAdd(prefill = {}) {
     dialog.append(
       h('div', { class: 'sheet-head' },
         h('div', { class: 'spacer' }, h('h2', { id: 'add-title' }, 'Add item'),
-          h('p', { class: 'hint' }, 'For an exam or deadline Canvas doesn’t list.'))),
+          h('p', { class: 'hint' }, 'Add an exam or deadline Canvas doesn’t list.'))),
       h('div', { class: 'sheet-body' }, form));
     document.body.append(dialog);
     addSheet = { dialog, name, course, error };
@@ -1294,7 +1298,7 @@ async function connectCanvas(input, say) {
     // Chrome only asks in answer to a click, which this still is.
     allowed = await chrome.permissions.request({ origins }).catch(() => false);
   }
-  if (!allowed) return say(`Chrome didn’t allow Easel to read ${host}, so nothing was read. Press Connect again and choose Allow.`);
+  if (!allowed) return say(`Chrome didn’t allow Easel to read ${host}, so nothing was read. Click Connect again and choose Allow.`);
   say(`Checking ${host}…`, true);
   const isCanvas = await looksLikeCanvas(canvas);
   if (isCanvas === null) return say(unreachable);
@@ -1367,11 +1371,11 @@ function welcomePoints() {
 // Three steps, each pointing at something else. Ask Easel is only mentioned while it can answer.
 const TOUR_STEPS = [
   { at: () => document.querySelector('#app section .list') || document.querySelector('#app .empty'), title: 'Here’s what’s due',
-    text: () => 'Graded work from every class, by day. Click a row to see what it asks for. Click its circle when it’s done.' },
+    text: () => 'Graded work from every class, by day. Click a row to see what it asks for, or its circle when it’s done.' },
   { at: () => document.getElementById('tabs'), fixed: true, title: 'Grades and announcements',
-    text: () => 'Classes shows each grade and what it’s made of. Updates shows announcements that mention a date.' },
-  { at: () => [document.getElementById('add'), data.chatReady ? document.getElementById('ask') : null], fixed: true, title: 'Something missing?',
-    text: () => 'Add an exam or deadline that Canvas doesn’t list.' + (data.chatReady ? ' Ask Easel answers questions about your classes.' : '') },
+    text: () => 'Click Classes to see each grade and what it’s made of, or Updates for announcements that mention a date.' },
+  { at: () => [document.getElementById('add'), data.chatReady ? document.getElementById('ask') : null], fixed: true, title: 'Add what isn’t listed',
+    text: () => 'Add an exam or deadline Canvas doesn’t list.' + (data.chatReady ? ' Ask Easel answers questions about your classes.' : '') },
 ];
 let wantTour = location.hash === '#tour'; // asked for by address, from the settings
 const tour = { open: false, steps: [], n: 0, ui: null };
@@ -1505,7 +1509,7 @@ async function openCanvasTabs() {
 // that is already open in another tab is offered by name.
 function setupCard() {
   const input = h('input', { id: 'setup-canvas', name: 'canvas', type: 'text', inputmode: 'url', placeholder: CANVAS_EXAMPLE, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', required: true, 'aria-describedby': 'setup-note setup-promise' });
-  const label = h('label', { for: 'setup-canvas', class: 'sr' }, 'Link to your Canvas');
+  const label = h('label', { for: 'setup-canvas', class: 'sr' }, 'Canvas link');
   const note = h('div', { class: 'form-error', id: 'setup-note', role: 'alert', hidden: true });
   const submit = h('button', { class: 'btn primary', type: 'submit' }, 'Connect');
   const say = (text, working) => {
@@ -1548,7 +1552,7 @@ function setupCard() {
       h('ol', {},
         h('li', {}, 'Open Canvas in another tab and sign in, the way you normally get to your classes.'),
         h('li', {}, 'Copy the link from the bar at the top of that tab. It looks like ', h('code', {}, CANVAS_EXAMPLE), '.'),
-        h('li', {}, 'Paste it here. Any Canvas page works: your dashboard, a class, an assignment.'))));
+        h('li', {}, 'Paste it here. Any Canvas page works: your dashboard, a class, or an assignment.'))));
   const look = async () => {
     if (!card.isConnected) return window.removeEventListener('focus', look);
     const sites = await openCanvasTabs();
@@ -1574,8 +1578,8 @@ function renderSetup(app) {
     app.replaceChildren(h('div', { class: 'setup' },
       h('h1', {}, data.error ? `Couldn’t read ${host} yet` : 'Reading your Canvas…'),
       // The pulsing dot belongs to the reading, so it sits with those words and not beside the link below.
-      h('p', { class: 'lede' }, SLOW.test(data.error || '') ? 'Canvas didn’t answer in time. Press Refresh to try again.' : data.error
-        ? ['Make sure this browser is ', h('a', { href: data.baseUrl, target: '_blank', rel: 'noopener' }, 'signed in to Canvas'), ', then press Refresh.']
+      h('p', { class: 'lede' }, SLOW.test(data.error || '') ? 'Canvas took too long to respond. Click Refresh to try again.' : data.error
+        ? ['Make sure this browser is ', h('a', { href: data.baseUrl, target: '_blank', rel: 'noopener' }, 'signed in to Canvas'), ', then click Refresh.']
         : [h('span', { class: 'pulse' }), `${host}. This takes a few seconds.`]),
       h('div', { class: 'status' },
         h('button', { class: 'linkish', type: 'button', onclick: async () => {
@@ -1609,7 +1613,8 @@ const saveChat = () => store.set('cm.chat', {
 // Answers arrive as light Markdown. Built as DOM nodes, never as HTML, and only Canvas links become links.
 function mdLink(label, url) {
   if (!data || !data.baseUrl || !url.startsWith(data.baseUrl + '/')) return label === url ? url : `${label} (${url})`;
-  return h('a', { href: url, target: '_blank', rel: 'noopener', title: 'Open in Canvas' }, label === url ? 'Open in Canvas' : label.replace(/[*`]/g, ''));
+  // A bare address is shown as "Open in Canvas": the help tag would only say the same words again, so it has none.
+  return h('a', { href: url, target: '_blank', rel: 'noopener', title: label === url ? null : 'Open in Canvas' }, label === url ? 'Open in Canvas' : label.replace(/[*`]/g, ''));
 }
 function mdInline(text) {
   const out = [];
@@ -1702,7 +1707,7 @@ function buildChat() {
   // Not a live region: an answer is drawn again many times a second while it arrives. It is read out once, when it is whole.
   ui.log = h('div', { class: 'chat-log' });
   ui.input = h('textarea', {
-    rows: '1', placeholder: 'Type a question', 'aria-label': 'Your question', maxlength: '6000',
+    rows: '1', placeholder: 'Ask a question', 'aria-label': 'Your question', maxlength: '6000',
     oninput: () => { ui.input.style.height = 'auto'; ui.input.style.height = Math.min(ui.input.scrollHeight + 2, 140) + 'px'; },
     onkeydown: (e) => {
       if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
@@ -1743,8 +1748,10 @@ function buildChat() {
       h('div', { class: 't' }, 'Ask Easel', h('span', { class: 's' }, 'Answers from your own classes')),
       ui.fresh, ui.close),
     ui.log, ui.form,
-    // Said wherever answers come out of the student's ChatGPT plan, with the way to its limits.
-    ui.plan = h('div', { class: 'chat-plan', hidden: true }, 'Uses your ChatGPT plan · ', ui.usage = h('a', { target: '_blank', rel: 'noopener' }, 'Manage usage')));
+    // The line under the question field. Always: answers can be wrong. After that, wherever answers come out of
+    // the student's ChatGPT plan, that plan and the way to its limits (filled in by syncChat).
+    ui.plan = h('div', { class: 'chat-plan', hidden: true }, CHAT_CHECK_NOTE));
+  ui.usage = h('a', { target: '_blank', rel: 'noopener' }, 'Manage usage');
   document.body.append(ui.panel);
   // Escape closes the chat when the keyboard is in it, on its button, or nowhere: the question field is
   // switched off while AI is, so the keyboard may never have got into the panel.
@@ -1786,8 +1793,15 @@ function syncChat() {
   ui.ask.hidden = !usable;
   ui.ask.setAttribute('aria-expanded', String(usable && chat.open));
   const ready = Boolean(data && data.chatReady);
-  ui.plan.hidden = !(ready && EASEL_CHATGPT_USAGE);
-  if (EASEL_CHATGPT_USAGE) ui.usage.href = EASEL_CHATGPT_USAGE;
+  // Shown whenever Ask Easel can answer, on Claude as on ChatGPT; the plan and its link only for ChatGPT.
+  const onPlan = Boolean(ready && EASEL_CHATGPT_USAGE);
+  ui.plan.hidden = !ready;
+  if (onPlan) ui.usage.href = EASEL_CHATGPT_USAGE;
+  if (ui.onPlan !== onPlan) {
+    ui.onPlan = onPlan;
+    // The dot goes onto the next line with the link, as in a row's meta line: no line ends on a dot.
+    ui.plan.replaceChildren(CHAT_CHECK_NOTE, ...(onPlan ? [' Uses your ChatGPT plan ·\u00a0', ui.usage] : []));
+  }
   // The one solid blue button in the bar only while it has something to offer.
   ui.ask.classList.toggle('primary', ready);
   // On a phone the open chat covers the page, so the page behind it is out of reach until it closes.
@@ -1819,7 +1833,7 @@ function chatNote(state) {
   }
   return state === 'unreachable'
     ? h('div', { class: 'chat-empty' },
-        h('div', {}, h('b', {}, `${aiName} isn’t answering.`), `AI is on, but Easel can’t reach ${aiName} right now. It may need to be signed in or set up again.`),
+        h('div', {}, h('b', {}, `${aiName} isn’t responding.`), `AI is on, but Easel can’t reach ${aiName} right now. It may need to be signed in or set up again.`),
         aiButton('Check AI in Settings'))
     : h('div', { class: 'chat-empty' },
         h('div', {}, h('b', {}, 'Ask Easel is off.'), CHAT_OFF_NOTE),
@@ -1835,7 +1849,7 @@ function renderChatLog() {
   if (!chat.messages.length) {
     ui.log.replaceChildren(ui.state === 'ready'
       ? h('div', { class: 'chat-empty' },
-          h('div', {}, h('b', {}, 'Ask anything about your classes.'), 'Easel answers from what it has read in Canvas: assignments, grades, announcements, each syllabus and the files in your modules. It only reads. It cannot change anything in Canvas.'),
+          h('div', {}, h('b', {}, 'Ask anything about your classes.'), 'Answers come from what Easel has read in Canvas: assignments, grades, announcements, each syllabus, and the files in your modules. Ask Easel only reads. It cannot change anything in Canvas.'),
           offer.length ? h('div', { class: 'chat-suggest' }, offer.map((q) => h('button', { type: 'button', onclick: () => askChat(q) }, q))) : null)
       : chatNote(ui.state));
   } else {
@@ -1859,7 +1873,7 @@ async function askChat(question) {
   const { ui } = chat;
   // Sent along so the conversation can be picked up again if the CLI no longer has it.
   const history = chat.messages.filter((m) => m.text).slice(-16).map((m) => ({ role: m.role, text: m.text }));
-  const answer = { role: 'assistant', text: '', pending: true, status: 'Working on the answer' };
+  const answer = { role: 'assistant', text: '', pending: true, status: `Asking ${aiName}` };
   chat.messages.push({ role: 'user', text }, answer);
   chat.busy = true;
   chat.abort = new AbortController();
@@ -1924,10 +1938,10 @@ async function askChat(question) {
 async function syncViaExtension() {
   for (let attempt = 1; ; attempt++) {
     try {
-      return (await chrome.runtime.sendMessage({ type: 'sync' })) || { ok: false, error: 'Easel didn’t answer. Reload this page.' };
+      return (await chrome.runtime.sendMessage({ type: 'sync' })) || { ok: false, error: 'Easel isn’t responding. Reload this page.' };
     } catch (err) {
       if (!chrome.runtime.id || /context invalidated/i.test(String(err && err.message))) return { ok: false, error: 'Easel was updated. Reload this page.' };
-      if (attempt === 2) return { ok: false, error: 'Easel was interrupted. Press Refresh again.' };
+      if (attempt === 2) return { ok: false, error: 'Easel was interrupted. Click Refresh again.' };
     }
   }
 }
@@ -1998,8 +2012,8 @@ async function load(force) {
       const app = document.getElementById('app');
       app.setAttribute('aria-busy', 'false');
       app.replaceChildren(h('div', { class: 'empty', style: 'margin-top:28px' }, h('div', { class: 'orb neutral' }, icon('alert')),
-        h('h1', {}, 'Easel couldn’t open what it keeps'),
-        'Reload this page. If that doesn’t help, restart Chrome.',
+        h('h1', {}, 'Couldn’t open what Easel keeps'),
+        'Reload this page. If that doesn’t help, quit Chrome and open it again.',
         // The browser's own words go under Details, and only when it gave some.
         err && err.message ? h('details', { style: 'margin-top:8px' }, h('summary', { class: 'linkish' }, 'Details'), ' ', err.message) : null));
     }
@@ -2028,7 +2042,7 @@ async function load(force) {
   });
   window.addEventListener('hashchange', () => (location.hash === '#tour' ? startTour() : setView(location.hash.slice(1))));
   document.getElementById('add').addEventListener('click', () => openAdd());
-  // "Skip to your list": past the bar, straight to the page.
+  // "Skip to content": past the bar, straight to the page.
   document.getElementById('skip').addEventListener('click', (e) => { e.preventDefault(); document.getElementById('app').focus(); });
   // Toolbar at the top of the page, capsule once you are on your way down. The gap between the two
   // thresholds keeps it from flickering when you rest right at the edge.

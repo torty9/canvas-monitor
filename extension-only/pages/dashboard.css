@@ -363,7 +363,7 @@ a { color: var(--link); text-decoration: none; }
 a:hover { text-decoration: underline; }
 /* A link inside a sentence is underlined, so it does not differ from the words around it by colour alone. */
 a:not([class]), .linkish { text-decoration: underline; text-underline-offset: 2px; }
-/* "Skip to your list": a solid capsule that appears over the bar. Parked far enough up that its shadow is out of the window too. */
+/* "Skip to content": a solid capsule that appears over the bar. Parked far enough up that its shadow is out of the window too. */
 .skip {
   position: absolute; left: 12px; top: -100px; z-index: var(--z-skip);
   --btn-bg: var(--surface); --btn-bg-hover: var(--surface); --btn-bg-active: var(--surface); --btn-shadow: var(--capsule-shadow);

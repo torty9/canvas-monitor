@@ -19,7 +19,7 @@ const { acceptSnapshot, canvasFromInput } = typeof module !== 'undefined' ? requ
 
 const ACTIVITY_KEPT = 300;
 const NEW_FOR_MS = 21 * 24 * 3600 * 1000;
-const LINK_CHANGED = 'The Canvas link changed while Easel was reading. Press Refresh to read the new one.';
+const LINK_CHANGED = 'The Canvas link changed while Easel was reading. Click Refresh to read the new one.';
 
 // One change to what is kept at a time: across every page and the background script where the
 // browser has Web Locks, and within this one script where it does not. Never called from inside itself.
@@ -232,7 +232,7 @@ class EaselState {
   // The school's Canvas address, as typed or pasted. Throws if it is not an https address.
   async setCanvas(input) {
     const canvas = canvasFromInput(input);
-    if (!canvas) throw new Error('That does not look like a Canvas link.');
+    if (!canvas) throw new Error('That doesn’t look like a Canvas link.');
     await oneAtATime(async () => {
       const before = canvasFromInput(await this.kept.get('canvas'));
       await this.kept.set('canvas', canvas);
@@ -288,7 +288,7 @@ class EaselState {
   // What collectSnapshot() read from Canvas a moment ago.
   async accept(collected) {
     const canvas = canvasFromInput(await this.kept.get('canvas'));
-    if (!canvas) throw new Error('Easel does not know which Canvas to read yet.');
+    if (!canvas) throw new Error('Easel doesn’t know which Canvas to read yet.');
     // Read from an address that is no longer the connected one: not kept under the new one.
     if (collected && collected.canvas && collected.canvas !== canvas) throw new Error(LINK_CHANGED);
     const now = this.stamp();

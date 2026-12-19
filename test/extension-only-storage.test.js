@@ -278,7 +278,7 @@ test('state: before the first sync the dashboard is told to set up', async () =>
   assert.deepEqual([view.items, view.courses, view.fetchedAt, view.activity, view.manualDone], [[], [], null, [], []]);
   // Nothing can be read before Easel knows which Canvas, and only an https address is one.
   await assert.rejects(state.accept(collected()), /which Canvas/);
-  await assert.rejects(state.setCanvas('http://canvas.example.edu'), /does not look like a Canvas link/);
+  await assert.rejects(state.setCanvas('http://canvas.example.edu'), /doesn’t look like a Canvas link/);
   await state.setCanvas('  canvas.example.edu/courses/10?x=1 ');
   assert.equal(state.payload().baseUrl, CANVAS);
   assert.equal(state.payload().needsSetup, true);

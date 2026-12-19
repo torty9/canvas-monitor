@@ -279,7 +279,7 @@ async function chatgptChat({ client, files, overview, message, history, signal, 
       if (chatDateSlips(text, now).length) emit({ type: 'text', text: '\n\nOne of the dates above may be off by a day. Check it in Canvas before relying on it.' });
     }
     if (stopped()) return;
-    if (!text.trim()) return emit({ type: 'error', message: 'ChatGPT gave no answer. Ask again.' });
+    if (!text.trim()) return emit({ type: 'error', message: 'ChatGPT didn’t respond. Ask again.' });
     emit({ type: 'done' });
   } catch (err) {
     if (stopped()) return;
