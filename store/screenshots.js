@@ -14,7 +14,8 @@
 //
 // Needs: Node 22+, openssl (for the stand-in's certificate), and Playwright's Chromium in
 // ~/Library/Caches/ms-playwright/chromium-*/ (`npx playwright install chromium` puts it there).
-// The dates are relative to today, so "Good morning/evening" and the days follow the clock.
+// The pictures show one made-up week, the same whenever they are taken: it is always Tuesday,
+// December 1, 2026, at ten in the morning in them (see "The day in the pictures").
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -27,6 +28,17 @@ const OUT = path.resolve(process.argv[2] || path.join(__dirname, 'screenshots'))
 const SIZE = { width: 1280, height: 800 };
 const HOST = 'easel-demo.instructure.com';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ----- The day in the pictures -----
+
+// The made-up classes name their dates in words ("The final exam is on December 14", "now due
+// Friday December 4"), in the syllabi and the announcements, next to due dates that are counted
+// from today. So the clock is set to the day those words were written for, here and inside
+// Easel: its pages and its background script see the same shifted time, and count on from it.
+const PICTURE_DAY = new Date(2026, 11, 1, 10, 0, 0).getTime();
+const CLOCK = PICTURE_DAY - Date.now(); // added to the real time, wherever the pictures' time is asked
+// What runs first in each of Easel's pages and in its background script: Date, moved by that much.
+const CLOCK_SHIM = `(() => { const Real = Date; if (Real.movedForPictures) return; const move = ${CLOCK}; class Moved extends Real { constructor(...args) { super(...(args.length ? args : [Real.now() + move])); } static now() { return Real.now() + move; } } Moved.movedForPictures = true; globalThis.Date = Moved; })();`;
 
 // ----- The browser -----
 
@@ -110,6 +122,7 @@ async function launch({ work, extension, args }) {
     for (const domain of ['Runtime', 'Log', 'Page']) await send(`${domain}.enable`, {}, sessionId);
     await send('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: 1, mobile: false }, sessionId);
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }, { name: 'prefers-reduced-motion', value: 'reduce' }] }, sessionId);
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: CLOCK_SHIM }, sessionId);
     await send('Page.navigate', { url }, sessionId);
     await sleep(1200);
     const page = {
@@ -139,7 +152,7 @@ async function launch({ work, extension, args }) {
 
 const DAY = 24 * 3600e3;
 // Due times on the hour or at 11:59 pm, so the pictures read cleanly.
-const at = (d, hour = 23, minute = 59) => { const x = new Date(Date.now() + d * DAY); x.setHours(hour, minute, 0, 0); return x.toISOString(); };
+const at = (d, hour = 23, minute = 59) => { const x = new Date(Date.now() + CLOCK + d * DAY); x.setHours(hour, minute, 0, 0); return x.toISOString(); };
 const graded = (score, d = -6) => ({ submitted_at: at(d), workflow_state: 'graded', score });
 const COURSES = [
   { id: 10, name: 'Introductory Biology', course_code: 'BIO 101', score: 91.4, grade: 'A-', weights: true,
@@ -199,9 +212,9 @@ const COURSES = [
     ] },
 ];
 const ANNOUNCEMENTS = [
-  { id: 1, c: 10, title: 'Final exam room and what to bring', d: -1, text: 'The final exam is on December 14 at 9:00 am in Hall 2.224, not in our usual room. Bring a pencil, your student ID and a non-graphing calculator. A review session is on December 11 at 5 pm.', summary: 'The final is December 14 at 9:00 am in Hall 2.224, not the usual room. Bring a pencil, your ID and a non-graphing calculator; a review session is December 11 at 5 pm.' },
-  { id: 2, c: 20, title: 'Essay 3 deadline moved', d: -2, text: 'Because of the library closure, Essay 3 is now due Friday December 4 at 11:59 pm instead of Wednesday. Submit as a PDF.', summary: 'Essay 3 is now due Friday, December 4 at 11:59 pm instead of Wednesday. Submit it as a PDF.' },
-  { id: 3, c: 30, title: 'Office hours this week', d: -3, text: 'Office hours move to Thursday 3 to 5 pm this week. Problem set 12 is still due tonight at 11:59 pm.', summary: 'Office hours are Thursday 3 to 5 pm this week. Problem set 12 is still due tonight at 11:59 pm.' },
+  { id: 1, c: 10, title: 'Final exam room and what to bring', d: -1, text: 'The final exam is on December 14 at 9:00 am in Hall 2.224, not in our usual room. Bring a pencil, your student ID and a non-graphing calculator. A review session is on December 11 at 5 pm.', summary: 'The final is December 14 at 9:00 am in Hall 2.224, not the usual room, with a review session on December 11 at 5 pm. Bring a pencil, your ID, and a non-graphing calculator.' },
+  { id: 2, c: 20, title: 'Essay 3 deadline moved', d: -2, text: 'Because of the library closure, Essay 3 is now due Friday December 4 at 11:59 pm instead of Wednesday. Submit as a PDF.', summary: 'Essay 3 is now due Friday, December 4, at 11:59 pm instead of Wednesday. Submit it as a PDF.' },
+  { id: 3, c: 30, title: 'Office hours this week', d: -3, text: 'Office hours move to Thursday 3 to 5 pm this week. Problem set 12 is still due Tuesday at 11:59 pm.', summary: 'Office hours are Thursday 3 to 5 pm this week. Problem set 12 is still due Tuesday at 11:59 pm.' },
 ];
 
 function canvasServer(tls) {
@@ -242,7 +255,7 @@ const SCHEMES = {
 };
 const ASSIGNMENT = { summary: 'A written report on the enzyme kinetics lab, submitted as one file using the class template.', steps: ['Fill in the raw data table from your lab notebook', 'Make the Michaelis-Menten plot with labeled axes', 'Write the one-page discussion, interpreting Km and Vmax', 'Upload the finished report to Canvas'], headsUp: 'The discussion is worth 30 of the 50 points, and late reports lose 10% per day.' };
 const QUESTION = 'What’s due before Friday?';
-const ANSWER = 'Three things are due before Friday:\n\n- **Problem set 12** (MATH 201): tonight at 11:59 PM\n- **Reading response 12** (HIS 110): tomorrow at 9:00 AM\n- **Lab 9 report** (BIO 101): in 2 days at 11:59 PM\n\nReading response 11 for HIS 110 is overdue, and Canvas still accepts it.';
+const ANSWER = 'Three assignments are due before Friday:\n\n- **Problem set 12** (MATH 201): tonight at 11:59 PM\n- **Reading response 12** (HIS 110): tomorrow at 9:00 AM\n- **Lab 9 report** (BIO 101): in 2 days at 11:59 PM\n\nReading response 11 for HIS 110 is overdue, and Canvas still accepts it.';
 
 function standInClaude(work, extensionId) {
   const cli = path.join(work, 'claude');
@@ -259,7 +272,7 @@ process.stdin.on('end', () => {
   let text;
   if (args[args.indexOf('--tools') + 1] === '') {
     if (input.includes('<gradebook>')) text = JSON.stringify(schemes[Object.keys(schemes).find((code) => input.includes('syllabus for ' + code))] || { found: false });
-    else if (input.includes('<announcement ')) { const out = {}; for (const m of input.matchAll(/<announcement number="(\\d+)"[^>]*>\\nTitle: ([^\\n]+)/g)) out[m[1]] = summaries[m[2]] || 'An update from your instructor.'; text = JSON.stringify(out); }
+    else if (input.includes('<announcement ')) { const out = {}; for (const m of input.matchAll(/<announcement number="(\\d+)"[^>]*>\\nTitle: ([^\\n]+)/g)) out[m[1]] = summaries[m[2]] || 'An update for this class.'; text = JSON.stringify(out); }
     else text = JSON.stringify(${JSON.stringify(ASSIGNMENT)});
   } else {
     say({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: 'overview.md' } }] } });
@@ -312,6 +325,9 @@ async function main() {
     // never answers), so in this throwaway copy only it is granted at install. Nothing visible changes.
     manifest.permissions = [...new Set([...manifest.permissions, 'nativeMessaging'])];
     fs.writeFileSync(path.join(ext, 'manifest.json'), JSON.stringify(manifest, null, 2));
+    // The background script of the copy starts with the pictures' clock (its pages get it from open()).
+    fs.writeFileSync(path.join(ext, 'picture-clock.js'), CLOCK_SHIM + '\n');
+    fs.writeFileSync(path.join(ext, 'background.js'), "import './picture-clock.js';\n" + fs.readFileSync(path.join(ext, 'background.js'), 'utf8'));
 
     execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', `/CN=${HOST}`,
       '-addext', `subjectAltName=DNS:${HOST}`, '-keyout', path.join(work, 'key.pem'), '-out', path.join(work, 'cert.pem')], { stdio: 'ignore' });
@@ -356,7 +372,7 @@ async function main() {
     await page.eval(`(location.hash = '#todo', 1)`);
     await sleep(400);
     await page.eval(`(openAssignment(data.items.find((i) => i.id === 101 || String(i.id).endsWith(':101')) || data.items.find((i) => /Lab 9/.test(i.title || i.name)), (() => { const c = data.courses.find((x) => x.code === 'BIO 101'); return { ...c, color: classColors(data.courses.map((x) => x.id)).get(c.id) }; })()), 1)`);
-    ready.sheet = await page.until(`Boolean(document.querySelector('dialog[open] .todo-summary')) && !document.querySelector('dialog[open] .btn.busy') && !/^(Loading|Collecting)/.test(document.querySelector('dialog[open] .sheet-status').textContent)`);
+    ready.sheet = await page.until(`Boolean(document.querySelector('dialog[open] .todo-summary')) && !document.querySelector('dialog[open] .btn.busy') && !/^(Reading|Collecting)/.test(document.querySelector('dialog[open] .sheet-status').textContent)`);
     await page.eval(`(document.querySelector('dialog[open]').scrollTop = 0, document.activeElement && document.activeElement.blur(), 1)`);
     await shot('4-assignment.png');
     await page.eval(`(document.querySelector('dialog[open]').close(), 1)`);
