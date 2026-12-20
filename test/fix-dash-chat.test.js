@@ -230,6 +230,11 @@ test('Erase everything in another tab while an answer is coming: nothing of the 
   await page.settle();
   for (const k of ['cm.chat', 'cm.targets', 'cm.hiddenCourses']) assert.equal(page.localStorage.getItem(k), null, k);
   assert.equal(page.log().includes('My earlier question'), false);
+  // What this tab remembered is gone too: the next change here writes only itself, not the erased choices with it.
+  assert.equal(await page.run('targets.size'), 0);
+  page.find(page.$('app'), '.chip', 'BIO 110C').click();
+  await page.settle();
+  assert.deepEqual(JSON.parse(page.localStorage.getItem('cm.hiddenCourses')), [1]);
   // The next question starts a conversation of its own: no session from before the erase is picked up again.
   await page.ask('A new question');
   assert.equal(plain(page.ports[1].asked).sessionId, null);

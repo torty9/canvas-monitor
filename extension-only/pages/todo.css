@@ -281,6 +281,8 @@ body::before {
 
 /* ----- 4. Focus: one ring, for every control ----- */
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* On words in a line (a link, a text button, a disclosure's label), close and softly rounded, so it never touches the next word. */
+a:not(.btn):focus-visible, .linkish:focus-visible, summary:focus-visible { outline-offset: 1px; border-radius: var(--r-xs); }
 
 /* ----- 5. Buttons -----
    In the content layer a button is a filled capsule (no glass: it lies on a card). The bar and the page header
@@ -512,8 +514,8 @@ dialog .actions .btn.danger {
 /* In Settings, on the card, the same button is red words on a red tint: 5.5:1 in light and 5.0:1 in dark there
    (on the dialog's darker glass the tint would fall under 4.5:1, which is why the dialog keeps its drawn edge).
    Hovered, the tint stays and an edge is drawn, so the words never lose contrast. */
-.btn.danger:not(dialog .btn) { --btn-bg: var(--red-soft); --btn-bg-hover: var(--red-soft); --btn-bg-active: var(--red-soft); --btn-shadow: none; color: var(--red); }
-.btn.danger:not(dialog .btn):hover { --btn-shadow: inset 0 0 0 1px var(--red); }
+.btn.danger:not(dialog .btn):not(:disabled) { --btn-bg: var(--red-soft); --btn-bg-hover: var(--red-soft); --btn-bg-active: var(--red-soft); --btn-shadow: none; color: var(--red); }
+.btn.danger:not(dialog .btn):not(:disabled):hover { --btn-shadow: inset 0 0 0 1px var(--red); }
 
 /* ----- A page of reading: the privacy policy, on the ambient field with no card ----- */
 .prose > * { max-width: 64ch; }

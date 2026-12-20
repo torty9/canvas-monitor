@@ -105,7 +105,7 @@ function fakeDashboard({ packet = null, worker = async () => ({ ok: true }), mar
   });
   page.mark = async (i, done) => {
     // As dashboard.js sends it: the whole sentence for the student.
-    if (page.failWith) { doc.dispatchEvent(new context.CustomEvent('easel-marks', { detail: { id: i.id, error: `Couldn’t save that. ${page.failWith}` } })); return false; }
+    if (page.failWith) { doc.dispatchEvent(new context.CustomEvent('easel-marks', { detail: { id: i.id, error: `Couldn’t mark that done. ${page.failWith}` } })); return false; }
     if (done) manualDone.add(i.id); else manualDone.delete(i.id);
     doc.dispatchEvent(new context.CustomEvent('easel-marks', { detail: { id: i.id, error: null } }));
     return true;
@@ -146,10 +146,10 @@ test('the sheet\'s mark button follows every mark of its item, the toast\'s Undo
   page.button('Mark not done').click();
   await page.settle();
   const note = page.dialog().all().find((n) => n.getAttribute('role') === 'alert');
-  assert.deepEqual([note.hidden, note.textContent], [false, 'Couldn’t save that. Storage is full.']);
+  assert.deepEqual([note.hidden, note.textContent], [false, 'Couldn’t mark that done. Storage is full.']);
   // Marks of other items leave it alone; closing the sheet stops listening.
   page.doc.dispatchEvent({ type: 'easel-marks', detail: { id: 12, error: 'other' } });
-  assert.equal(note.textContent, 'Couldn’t save that. Storage is full.');
+  assert.equal(note.textContent, 'Couldn’t mark that done. Storage is full.');
   page.dialog().close();
   assert.equal((page.doc.listeners['easel-marks'] || []).length, 0);
 });

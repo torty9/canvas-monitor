@@ -176,7 +176,7 @@ function buildItems(snapshot, baseUrl, extras = {}) {
         if (steps.every((x) => x.done)) status = status === 'todo' ? 'submitted' : status;
         // Canvas calls the discussion submitted after the first post; while it says a step is
         // still open, there is still something to do. Without step details its word stands.
-        else if (status === 'submitted' && ((s.subs && s.subs.length) || (s.sub_assignment_submissions && s.sub_assignment_submissions.length))) status = 'todo';
+        else if ((status === 'submitted' || status === 'graded') && ((s.subs && s.subs.length) || (s.sub_assignment_submissions && s.sub_assignment_submissions.length))) status = 'todo';
         const next = steps.find((x) => !x.done && x.due) || [...steps].reverse().find((x) => x.due);
         stepDue = next ? next.due : null;
       }

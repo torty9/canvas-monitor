@@ -522,7 +522,9 @@
     if (!status) return draw([h('div', { class: 'card' }, h('p', {}, 'Checking AI…'))]);
     const provider = status.provider === 'chatgpt' ? 'chatgpt' : 'claude';
     draw([
-      h('p', { class: 'lede' }, 'AI is off until you turn it on. It summarizes, calculates grades, and answers your questions on your own Claude or ChatGPT account, and Anthropic or OpenAI get what it works with, your grades included. Summaries and answers may contain mistakes.'),
+      h('p', { class: 'lede' }, status.on
+        ? 'AI is on. It summarizes, calculates grades, and answers your questions on your own Claude or ChatGPT account, and Anthropic or OpenAI get what it works with, your grades included. Summaries and answers may contain mistakes.'
+        : 'AI is off until you turn it on. It summarizes, calculates grades, and answers your questions on your own Claude or ChatGPT account, and Anthropic or OpenAI get what it works with, your grades included. Summaries and answers may contain mistakes.'),
       more('sent', 'What gets sent, and where', sent(provider)),
       picker(provider),
       provider === 'chatgpt' ? chatgptCard() : claudeCard()]);

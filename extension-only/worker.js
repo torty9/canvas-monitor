@@ -463,6 +463,8 @@ async function aiProvider(wanted) {
   // sent what it asks to read, and a run of Claude would write the copy again after the helper forgot it.
   for (const stopChat of [...chats]) stopChat(provider === 'chatgpt' ? 'You switched to ChatGPT, so this answer from Claude was stopped.' : 'You switched to Claude, so this answer from ChatGPT was stopped.');
   await aiKeep({ on: false, provider });
+  // An answer that began while the setting was being written is stopped too.
+  for (const stopChat of [...chats]) stopChat(provider === 'chatgpt' ? 'You switched to ChatGPT, so this answer from Claude was stopped.' : 'You switched to Claude, so this answer from ChatGPT was stopped.');
   // Away from Claude: the helper forgets its copy of the class data, as when AI is turned off,
   // and then Chrome is given back the permission to talk to it. Not waited for.
   if (provider === 'chatgpt') {
@@ -876,6 +878,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // it asks to read, and a run of Claude would write the copy again after the helper forgot it.
       if (msg.on !== true) for (const stopChat of [...chats]) stopChat('You turned off AI, so this answer was stopped.');
       await aiKeep({ on: msg.on === true, provider: choice.provider });
+      if (msg.on !== true) for (const stopChat of [...chats]) stopChat('You turned off AI, so this answer was stopped.');
       // With Claude chosen, the helper forgets its copy of the class data. Not waited for.
       if (msg.on !== true && choice.on && choice.provider === 'claude') helperForget();
       return aiStatus();

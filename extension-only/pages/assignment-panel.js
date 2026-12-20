@@ -48,6 +48,7 @@ const SUBMISSION_LABELS = {
 // details, what a score would do to the grade, and the prompt for the student's own AI. The way to Canvas and the
 // done mark sit in a foot that stays in view.
 async function openAssignment(item, course) {
+  const opener = document.activeElement; // the keyboard goes back here when the sheet closes
   let packet = null, busy = false, summaryShown = false;
   const titleId = 'assignment-title-' + item.id;
   // Said once by a screen reader, from the sheet's one status line: the parts below are drawn
@@ -194,9 +195,9 @@ async function openAssignment(item, course) {
     async function update() {
       const mine = turn += 1;
       const typed = read(input.value);
-      if (typed.empty) return showRange();
       input.setAttribute('aria-invalid', String(Boolean(typed.error)));
       if (typed.empty || typed.error) clearTimeout(sayTimer); // a result still waiting to be said is not said over this
+      if (typed.empty) return showRange();
       if (typed.error) { say(typed.error); return out.replaceChildren(note(typed.error)); }
       try {
         const then = await askWhatIf(typed.score);
@@ -383,8 +384,11 @@ async function openAssignment(item, course) {
     document.removeEventListener('easel-marks', onMarks);
     dialog.remove();
     // Back to the row this came from. The page may have drawn itself again meanwhile, so the row is found by the item's id.
-    const row = [...document.querySelectorAll('[data-item]')].find((el) => el.dataset.item === String(item.id));
-    const back = row && row.querySelector('.link, .row-btn');
+    // What opened it, if it is still there; else the item's row, never one inside a closed disclosure.
+    const shut = (el) => { const d = el.closest('details'); return d && !d.open; };
+    const rows = [...document.querySelectorAll('[data-item]')].filter((el) => el.dataset.item === String(item.id));
+    const back = (opener && opener.isConnected && !shut(opener) && opener !== document.body ? opener : null)
+      || rows.map((r) => r.querySelector('.link, .row-btn')).find((b) => b && !shut(b));
     (back || document.getElementById('tab-' + view) || document.body).focus();
   }, { once: true });
   // A click on the dimmed area around the sheet closes it: one that also began there, so
@@ -402,8 +406,9 @@ async function openAssignment(item, course) {
     const head = dialog.querySelector('.sheet-head');
     const foot = dialog.querySelector('.sheet-foot');
     const room = () => {
-      dialog.style.scrollPaddingTop = `${(head ? head.offsetHeight : 0) + 12}px`;
-      dialog.style.scrollPaddingBottom = `${(foot ? foot.offsetHeight : 0) + 16}px`;
+      const stuck = (el) => el && getComputedStyle(el).position === 'sticky';
+      dialog.style.scrollPaddingTop = `${(stuck(head) ? head.offsetHeight : 0) + 12}px`;
+      dialog.style.scrollPaddingBottom = `${(stuck(foot) ? foot.offsetHeight : 0) + 16}px`;
     };
     const watch = new ResizeObserver(room);
     for (const part of [head, foot]) if (part) watch.observe(part);

@@ -281,6 +281,8 @@ body::before {
 
 /* ----- 4. Focus: one ring, for every control ----- */
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* On words in a line (a link, a text button, a disclosure's label), close and softly rounded, so it never touches the next word. */
+a:not(.btn):focus-visible, .linkish:focus-visible, summary:focus-visible { outline-offset: 1px; border-radius: var(--r-xs); }
 
 /* ----- 5. Buttons -----
    In the content layer a button is a filled capsule (no glass: it lies on a card). The bar and the page header
@@ -368,7 +370,7 @@ a:not([class]), .linkish { text-decoration: underline; text-underline-offset: 2p
   position: absolute; left: 12px; top: -100px; z-index: var(--z-skip);
   --btn-bg: var(--surface); --btn-bg-hover: var(--surface); --btn-bg-active: var(--surface); --btn-shadow: var(--capsule-shadow);
 }
-.skip:focus { top: 12px; }
+.skip:focus { top: 60px; }
 [hidden] { display: none !important; }
 .ic { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -619,7 +621,9 @@ button.check.on .tick { background: var(--c); color: #fff; }
   color: inherit; text-decoration: none; font: inherit; text-align: left; background: none; border: 0; border-radius: 0; cursor: pointer;
 }
 .row .link:hover { text-decoration: none; }
-.row .link:focus-visible { outline-offset: -3px; border-radius: var(--r-m); }
+/* Inside the row, and rounded like the list it sits in: where the row meets the list's rounded corner the ring follows
+   that corner instead of being cut off by it. */
+.row .link:focus-visible { outline-offset: -4px; border-radius: var(--r-l); }
 /* A row is a button, and a button holds only words: its parts are spans laid out as blocks. */
 .link .title, .link .meta, .link .note, .link .when .t, .link .when .r { display: block; }
 .main { flex: 1 1 auto; min-width: 0; }
@@ -651,6 +655,10 @@ button.check.on .tick { background: var(--c); color: #fff; }
 .row .side { flex: none; align-self: center; display: flex; gap: 6px; padding-right: 12px; }
 .plain { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 14px 12px 0; }
 .plain .lead { min-height: 0; align-self: stretch; }
+/* The two buttons go together; on a narrow window they wrap under the words, never against the list's edge,
+   where the list would cut off their focus ring. */
+.plain .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+@media (max-width: 560px) { .plain .acts { margin-left: 46px; } }
 .logrow { position: relative; display: flex; gap: 14px; padding: 11px 16px; font-size: 14px; }
 .logrow + .logrow::after { content: ""; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--sep); }
 .logrow .at { flex: none; width: 124px; color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; padding-top: 1px; }
@@ -722,7 +730,7 @@ footer { color: var(--text-2); font-size: 13px; margin-top: 40px; text-align: ce
 /* ----- Class cards ----- */
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 14px; align-items: stretch; }
 .card { background: var(--surface); border-radius: var(--r-l); padding: 18px; box-shadow: var(--card-shadow); display: flex; flex-direction: column; min-width: 0; }
-.card .code { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.card h2.code { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
 .card .name { color: var(--text-2); font-size: 13px; margin-top: 1px; overflow-wrap: anywhere; }
 .grades { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px; margin-top: 14px; }
 .gtile { background: var(--fill); border-radius: var(--r-m); padding: 10px 12px; min-width: 0; }
@@ -766,7 +774,7 @@ footer { color: var(--text-2); font-size: 13px; margin-top: 40px; text-align: ce
 .need .answer { font-size: 15px; line-height: 1.6; text-wrap: pretty; }
 /* The grade being aimed for: a pill in the sentence that opens the list of grades to pick from. */
 .pick { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 14px; font-weight: 600; color: var(--text); background: var(--fill);
-  border: 0; border-radius: var(--r-full); min-height: 28px; padding: 0 8px 0 11px; margin: 0 2px; cursor: pointer; white-space: nowrap; vertical-align: baseline; transition: background-color var(--t-fast), scale var(--t-slide) var(--spring); }
+  border: 0; border-radius: var(--r-full); min-height: 28px; padding: 0 8px 0 11px; margin: 0 4px; cursor: pointer; white-space: nowrap; vertical-align: baseline; transition: background-color var(--t-fast), scale var(--t-slide) var(--spring); }
 .pick:hover { background: var(--fill-strong); }
 .pick:active { scale: .96; transition-duration: var(--t-press); }
 .pick .ic { width: 12px; height: 12px; stroke-width: 2.6; transform: rotate(90deg); transition: transform var(--t-fast) var(--ease); }
@@ -1142,12 +1150,12 @@ details.disclose > .inner .sheet-actions { margin-top: 4px; }
   .tabs button[aria-selected="true"], .seg button[aria-pressed="true"], .seg button[aria-selected="true"] { forced-color-adjust: none; color: HighlightText; }
   /* Both forms: the plain count is given its own colour by a rule with one more class than the first. */
   .tabs button[aria-selected="true"] .n, .tabs button[aria-selected="true"] .n:not(.new) { color: inherit; }
-  .stat.on { outline: 3px solid Highlight; outline-offset: -3px; }
+  .stat.on::before { outline: 3px solid Highlight; outline-offset: -3px; }
   button.check .tick { forced-color-adjust: none; border: 2px solid ButtonText; box-shadow: none; background: Canvas; color: transparent; }
   button.check:hover .tick { background: Canvas; color: ButtonText; }
   button.check.on .tick { background: Highlight; border-color: Highlight; color: HighlightText; }
   .chip .sw, .cdot, .dot { forced-color-adjust: none; }
-  .bar::before { display: none; }
+  .bar::before { forced-color-adjust: none; background: Canvas; -webkit-mask-image: none; mask-image: none; }
 }
 
 /* ----- After the review of 2026-12-20 ----- */
@@ -1160,10 +1168,53 @@ details.disclose > .inner .sheet-actions { margin-top: 4px; }
    The panel lines up under the bar. On a narrower window it floats over the page as before. */
 .chat { top: 68px; bottom: 16px; right: 16px; height: auto; width: 380px; }
 @media (min-width: 1240px) {
-  body:has(.chat:not([hidden])) { --chat-room: 412px; }
-  .wrap, .bar { translate: calc(var(--chat-room, 0px) / -2) 0; transition: translate var(--t-sheet) var(--spring), opacity var(--t-fast) ease; }
+  body:has(.chat:not([hidden])) { padding-right: 412px; }
 }
 @media (max-width: 560px) { .chat { inset: 0; width: auto; } }
 /* The first screen's label sits on its own line above the field and the button. */
-.setup .connect { flex-wrap: wrap; row-gap: 0; }
+.setup .connect { flex-wrap: wrap; }
+@media (min-width: 561px) { .setup .connect { row-gap: 0; } }
 .setup-label { display: block; flex: 1 1 100%; font-size: 13px; font-weight: 600; color: var(--text-2); margin: 0 0 6px 2px; text-align: left; }
+/* A button busy with its own work keeps the keyboard (aria-disabled, not disabled) and shows it is busy. */
+.btn[aria-disabled="true"] { opacity: .45; cursor: default; }
+/* Forced colours: the strip has one edge, and lines only between its numbers. */
+@media (forced-colors: active) {
+  .stats { border: 1px solid CanvasText; }
+  .stat { border: 0; }
+  .stat + .stat { border-left: 1px solid CanvasText; }
+}
+/* ----- After the second check of 2026-12-20: every state, every width ----- */
+/* A toast is as wide as its words need, up to the window, not half the window. */
+.toast { width: max-content; }
+/* The Updates control: the ring of the focused half stays inside the track. */
+.seg button:focus-visible { outline-offset: -2px; }
+/* An open part of the sheet: its header's hover and focus keep to the top of the box. */
+details.disclose[open] > summary { border-radius: var(--r-l) var(--r-l) 0 0; }
+details.disclose > summary:focus-visible { outline-offset: -2px; }
+.pick:focus-visible { outline-offset: 0; }
+.need-rows .row-btn:focus-visible { border-radius: var(--r-s); }
+/* A list inside a card is one step less round than the card. */
+.card .list { border-radius: var(--r-m); }
+/* A badge that wraps under the title starts where the title does. */
+.link .title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; row-gap: 2px; }
+.link .title .badge { margin-left: 0; }
+.chip.off:hover { background: var(--hover); }
+.chat-suggest button { text-wrap: balance; border-radius: 18px; }
+#app details.more + section { margin-top: 26px; }
+.gtile .k { align-items: flex-start; text-wrap: balance; }
+.gtile .k .ic { margin-top: 2px; }
+.fact .v, .fact .s { text-wrap: balance; }
+.target[aria-pressed="true"]:focus-visible { outline-offset: -2px; }
+.need .other input[aria-invalid="true"], .wi-in input[aria-invalid="true"], .field input[aria-invalid="true"] { box-shadow: inset 0 0 0 1.5px var(--red); }
+/* On a narrow window the tabs keep their numbers (the blue count of new updates above all). */
+@media (max-width: 760px) { html:not(.scrolled) .tabs .fold.n { max-width: 3em; opacity: 1; margin-left: 6px; } }
+/* Ask Easel open on a window just wide enough for it: the bar is compact, so no label is cut off. */
+@media (min-width: 1240px) and (max-width: 1359px) {
+  body:has(.chat:not([hidden])) .bar .fold:not(.n) { max-width: 0; opacity: 0; margin-left: 0; margin-right: 0; }
+}
+/* On a narrow window the sheet's header scrolls with it: fixed, it took a third of the height. */
+@media (max-width: 560px) { .sheet-head { position: static; } }
+@media (forced-colors: active) {
+  .target[aria-pressed="true"] { border-color: Highlight; outline: 2px solid Highlight; outline-offset: -3px; }
+  .tour-hole { forced-color-adjust: none; box-shadow: 0 0 0 3px Highlight, 0 0 0 200vmax rgba(0, 0, 0, .6); }
+}

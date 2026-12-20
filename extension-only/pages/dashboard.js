@@ -133,7 +133,7 @@ function ago(iso, long) {
 function announce(text, urgent) {
   // While a sheet is open, everything outside it is left out of what a screen reader can reach: its own line is used.
   const sheet = document.querySelector('dialog[open]');
-  const el = (sheet && sheet.querySelector(urgent ? '[data-shout]' : '[data-say]')) || document.getElementById(urgent ? 'shout' : 'say');
+  const el = (sheet && (sheet.querySelector(urgent ? '[data-shout]' : '[data-say]') || sheet.querySelector('[data-say]'))) || document.getElementById(urgent ? 'shout' : 'say');
   el.textContent = '';
   if (text) setTimeout(() => { el.textContent = text; }, 60);
 }
@@ -160,7 +160,6 @@ function fileProblem(text) {
 let markWhat = 'Couldn’t save that';
 async function post(path, payload, what = 'Couldn’t save that') {
   markError = null;
-  markWhat = what;
   try {
     const res = await easelFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     const body = await res.json();
@@ -170,6 +169,7 @@ async function post(path, payload, what = 'Couldn’t save that') {
     return true;
   } catch (e) {
     markError = (e && e.message) || '';
+    markWhat = what;
     markErrorAt = loads;
     return false;
   } finally {
@@ -306,7 +306,8 @@ function row(i, course, now, opts = {}) {
   const due = i.due ? new Date(i.due) : null;
   const done = isDone(i);
   const metaBits = [];
-  if (i.group) metaBits.push(i.group + (i.groupWeight ? ` (${i.groupWeight}% of the grade)` : ''));
+  // In a class card the class goes without saying, and the category's weight is in "How this grade is built".
+  if (i.group) metaBits.push(i.group + (i.groupWeight && !opts.inCard ? ` (${i.groupWeight}% of the grade)` : ''));
   if (i.custom) metaBits.push('Added by you');
   else if (opts.scores && i.status === 'graded' && i.score != null) metaBits.push(i.points ? `${amount(i.score)} of ${pts(i.points)}` : pts(i.score));
   else if (i.points) metaBits.push(pts(i.points));
@@ -341,8 +342,8 @@ function row(i, course, now, opts = {}) {
     const today = wholeToday(i, now);
     const cls = done ? '' : !today && ms < 0 ? 'late' : ms < DAY ? 'soon' : '';
     when = h('span', { class: 'when' },
-      h('span', { class: 't' }, i.allDay ? (opts.withDate ? fmtShort.format(due) : 'All day') : opts.withDate ? fmtShortTime.format(due) : fmtTime.format(due)),
-      opts.day >= 2 ? null : h('span', { class: 'r ' + cls }, dueWords(i, now)));
+      h('span', { class: 't' }, i.allDay || opts.inCard ? (opts.withDate ? fmtShort.format(due) : 'All day') : opts.withDate ? fmtShortTime.format(due) : fmtTime.format(due)),
+      opts.day >= 2 || opts.inCard ? null : h('span', { class: 'r ' + cls }, dueWords(i, now)));
   }
 
   const manual = isManual(i);
@@ -361,7 +362,7 @@ function row(i, course, now, opts = {}) {
     }, h('span', { class: 'tick' }, icon('check')));
   }
   const uid = 'r' + (rowSeq += 1);
-  const meta = metaLine('span', course.code, metaBits);
+  const meta = opts.inCard ? h('span', { class: 'meta' }, metaBits.join(' · ')) : metaLine('span', course.code, metaBits);
   meta.id = uid + 'm';
   const noteSpans = notes.map((n, k) => h('span', { class: 'note', id: `${uid}n${k}` }, n));
   if (when) when.id = uid + 'w';
@@ -569,14 +570,20 @@ function render() {
   // something new drawn above it, a grade that arrives, must not move the keyboard to another control.
   const FOCUSABLE = 'button, a[href], input, select, textarea, summary';
   const was = document.activeElement;
+  // The key is the nearest thing with an id of its own (an item's row, a class card, a disclosure) and the kind of
+  // control, never words that change with the time ("in 5 hours") or a state ("on").
+  const has = (el, c) => ` ${el.className} `.includes(` ${c} `);
+  const kindOf = (el) => (has(el, 'check') ? 'check' : has(el, 'link') ? 'link' : has(el, 'row-btn') ? 'need'
+    : el.closest('.side') ? 'remove' : el.tagName === 'SUMMARY' ? 'summary'
+    : `${el.tagName}.${String(el.className).split(' ')[0]}|${el.getAttribute('aria-label') || (el.tagName === 'INPUT' ? '' : el.textContent.trim().slice(0, 40))}`);
   const keyOf = (el) => {
-    const row = el.closest('[data-item]');
-    const card = el.closest('.card, section, details');
-    const where = row ? 'i' + row.dataset.item : card ? (card.querySelector('h2, summary') || card).textContent.slice(0, 60) : '';
-    return [where, el.tagName, el.className, el.getAttribute('aria-label') || el.textContent.trim().slice(0, 80)].join('|');
+    const scope = el.closest('[data-item], [data-key]');
+    return `${scope ? (scope.dataset.item != null ? 'i' + scope.dataset.item : 'k' + scope.dataset.key) : ''}|${kindOf(el)}`;
   };
+  // A control inside a closed disclosure can't take the keyboard: it is no place to put it back.
+  const reachable = (el) => { const d = el.closest('details'); return !d || d.open || (el.tagName === 'SUMMARY' && (el.parentElement || el.parentNode) === d); };
   const inside = !viewChanged && app.contains(was) && was !== app;
-  const at = inside ? [...app.querySelectorAll(FOCUSABLE)].indexOf(was) : -1;
+  const at = inside ? [...app.querySelectorAll(FOCUSABLE)].filter(reachable).indexOf(was) : -1;
   const wasKey = inside ? keyOf(was) : null;
   const caret = at >= 0 && was.tagName === 'INPUT' && was.type === 'text' ? [was.selectionStart, was.selectionEnd] : null;
   app.replaceChildren(...out);
@@ -585,8 +592,9 @@ function render() {
     for (const r of l.children ? [...l.children] : []) if (r.tagName !== 'H3') r.setAttribute('role', 'listitem');
   }
   if (at >= 0) {
-    const all = [...app.querySelectorAll(FOCUSABLE)];
-    const el = all.find((x) => keyOf(x) === wasKey) || all[at];
+    const all = [...app.querySelectorAll(FOCUSABLE)].filter(reachable);
+    const hits = all.filter((x) => keyOf(x) === wasKey);
+    const el = hits.length === 1 ? hits[0] : all[Math.min(at, all.length - 1)];
     if (el) {
       el.focus({ preventScroll: true });
       if (caret && el.tagName === 'INPUT' && el.type === 'text') el.setSelectionRange(caret[0], caret[1]);
@@ -611,7 +619,8 @@ function viewTodo(m) {
   const nodate = lists.nodate.filter(shown).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const todo = upcomingAll.filter((i) => !isDone(i) && i.kind !== 'event');
   // Everything you marked by hand that is not already visible in the upcoming list.
-  const marked = [...lists.marked.filter(shown), ...(showDone ? [] : upcomingAll.filter(isManual))].sort(byDue);
+  // (In the all-clear, below, finished work in Upcoming is under "Done" instead.)
+  let marked = [...lists.marked.filter(shown), ...(showDone ? [] : upcomingAll.filter(isManual))].sort(byDue);
   // What the switch puts away or brings back: the finished work in Upcoming.
   const upcomingDone = upcomingAll.filter(isDone).length;
   // The number on it is everything done on this page, the same with the switch on or off: Upcoming's
@@ -668,15 +677,15 @@ function viewTodo(m) {
   const upcomingShown = inPick(upcoming);
   const nodateShown = inPick(nodate);
 
-  // Filters. On the quiet page they stay only while they have something to bring back: a class that is switched off, or finished work.
-  if (!quiet || anyOff || upcomingDone) {
+  // Filters. On the quiet page they stay only while a class is switched off; the all-clear's own "Done" list holds the finished work.
+  if (!quiet || anyOff) {
     const doneBox = h('input', { type: 'checkbox', role: 'switch', onchange: (e) => { showDone = e.target.checked; store.set('cm.showDone', showDone); render(); } });
     doneBox.checked = showDone;
     out.push(h('div', { class: 'filters' }, h('div', { class: 'chips', role: 'group', 'aria-label': 'Classes shown' }, courseChips(m)), h('span', { class: 'spacer' }),
       pick
         ? h('span', { class: 'only' }, `Only showing: ${pick.label.toLowerCase()}`,
           h('button', { class: 'btn small', type: 'button', onclick: () => { statFilter = null; render(); } }, 'Show everything'))
-        : h('label', { class: 'switch' }, doneBox, h('span', { class: 'track' }), doneCount ? `Show done (${doneCount})` : 'Show done')));
+        : quiet ? null : h('label', { class: 'switch' }, doneBox, h('span', { class: 'track' }), doneCount ? `Show done (${doneCount})` : 'Show done')));
   }
 
   if (overdueShown.length) {
@@ -693,7 +702,9 @@ function viewTodo(m) {
     // Nothing left to do: the all-clear leads the page. Calendar events still ahead stay listed under it, and what
     // is done waits behind one click, so the screen that should reward the student is not a list of ticks.
     const clear = quiet && !pick;
-    const doneUp = clear ? upcomingShown.filter(isDone) : [];
+    // Everything done in Upcoming, whether the switch shows it or not: the switch opens or closes the list.
+    const doneUp = clear ? upcomingAll.filter(isDone) : [];
+    if (clear) marked = lists.marked.filter(shown).sort(byDue);
     const listed = clear ? upcomingShown.filter((i) => !isDone(i)) : upcomingShown;
     if (clear) {
       // "In all 4 classes" only when every class Canvas lists was read this time and none is switched off.
@@ -729,7 +740,7 @@ function viewTodo(m) {
     // with nothing still ahead.
     if (clear ? listed.length : (!pick || upcomingShown.length)) out.push(up);
     if (doneUp.length) {
-      const det = h('details', { class: 'more', ontoggle: (e) => store.set('cm.doneOpen', e.target.open) },
+      const det = h('details', { class: 'more', 'data-key': 'done-upcoming', ontoggle: (e) => store.set('cm.doneOpen', e.target.open) },
         h('summary', {}, icon('chevron', 'chev'), `Done (${doneUp.length})`),
         h('div', { class: 'list' }, doneUp.map((i) => row(i, classOf(i.courseId), now, { withDate: true }))));
       det.open = store.get('cm.doneOpen', false);
@@ -757,9 +768,9 @@ function viewTodo(m) {
   for (const c of data.courses) {
     if (!classIds.has(c.id) || !shown({ courseId: c.id }) || !c.weighted) continue;
     for (const g of c.groups || []) {
-      const named = (text) => String(text || '').toLowerCase().includes(g.name.toLowerCase());
+      const named = (text) => Boolean(g.name.trim()) && String(text || '').toLowerCase().includes(g.name.trim().toLowerCase());
       const covered = data.items.some((i) => i.custom && i.courseId === c.id && named(i.name))
-        || (data.events || []).some((e) => e.courseId === c.id && named(e.title));
+        || (data.events || []).some((e) => e.courseId === c.id && e.key && named(e.title));
       if (g.weight > 0 && g.count === 0 && !covered) gaps.push({ c, g });
     }
   }
@@ -767,11 +778,12 @@ function viewTodo(m) {
     out.push(h('section', {},
       h('h2', {}, 'Nothing posted yet'),
       h('p', { class: 'hint' }, 'These count toward your grade, but Canvas lists nothing for them yet. Add the date when you know it.'),
-      h('div', { class: 'list' }, gaps.map(({ c, g }) => h('div', { class: 'plain' },
+      h('div', { class: 'list' }, gaps.map(({ c, g }) => h('div', { class: 'plain', 'data-key': `gap-${c.id}-${g.id}` },
         h('span', { class: 'lead' }, h('span', { class: 'cdot', style: `--c:${courseById.get(c.id).color}` })),
         h('div', { class: 'main' }, h('div', { class: 'title' }, g.name), metaLine('div', c.code, [`${g.weight}% of the grade`])),
-        h('a', { class: 'btn small', href: `${c.url}/assignments/syllabus`, target: '_blank', rel: 'noopener' }, 'Syllabus in Canvas'),
-        h('button', { class: 'btn small tint', type: 'button', 'aria-haspopup': 'dialog', 'aria-label': `Add item: ${c.code} ${g.name}`, onclick: () => openAdd({ courseId: c.id, name: g.name }) }, 'Add item'))))));
+        h('div', { class: 'acts' },
+          h('a', { class: 'btn small', href: `${c.url}/assignments/syllabus`, target: '_blank', rel: 'noopener' }, 'Syllabus in Canvas'),
+          h('button', { class: 'btn small tint', type: 'button', 'aria-haspopup': 'dialog', 'aria-label': `Add item: ${c.code} ${g.name}`, onclick: () => openAdd({ courseId: c.id, name: g.name }) }, 'Add item')))))));
   }
 
   const hid = m.hidden.filter((x) => shown(x.i)).sort((a, b) => byDue(a.i, b.i));
@@ -1012,7 +1024,7 @@ function needBlock(c, course) {
   const other = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: '85', 'aria-label': `Other target for ${c.code}, in percent`,
     'aria-invalid': otherWrong.has(id) ? 'true' : null, 'aria-describedby': 'targets-wrong-' + id,
     oninput: (e) => otherDraft.set(id, e.target.value),
-    onkeydown: (e) => { if (e.key === 'Enter') take(e.target); },
+    onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); take(e.target); } },
     onblur: (e) => take(e.target) });
   other.value = otherDraft.has(id) ? otherDraft.get(id) : picked ? '' : String(aim);
   const shut = (e) => {
@@ -1044,7 +1056,7 @@ function needBlock(c, course) {
             : ['For ', pick, ' you need ', h('b', {}, `${amount(result.need)}%`), ' on ', h('b', {}, ahead.unposted[0].name), '.'])
           : ['For ', pick, ' you need to average ', h('b', {}, `${amount(result.need)}%`), ' on everything left.']),
     menu,
-    count ? h('details', { class: 'calc', ontoggle: (e) => store.set('cm.need.' + c.id, e.target.open), open: store.get('cm.need.' + c.id, false) },
+    count ? h('details', { class: 'calc', 'data-key': 'need-' + c.id, ontoggle: (e) => store.set('cm.need.' + c.id, e.target.open), open: store.get('cm.need.' + c.id, false) },
       h('summary', {}, icon('chevron', 'chev'), 'Score needed on each'),
       h('ul', { class: 'calc-rows need-rows' },
         left.slice(0, 40).map((r) => {
@@ -1086,20 +1098,20 @@ function viewClasses(m) {
     // different score can be tried. To Do no longer lists most of it, so this is the way back to it.
     const finished = data.items.filter((i) => i.courseId === c.id && canvasDone(i) && i.kind !== 'ungraded')
       .sort((a, b) => String(b.due || '').localeCompare(String(a.due || '')) || a.name.localeCompare(b.name));
-    return h('div', { class: 'card' },
+    return h('div', { class: 'card', 'data-key': 'class-' + c.id },
       h('div', { style: 'min-width:0' },
         h('h2', { class: 'code' }, h('span', { class: 'cdot', style: `--c:${course.color}` }), c.code, c.isNew && h('span', { class: 'badge new', style: 'margin:0' }, 'New')),
         h('div', { class: 'name' }, c.name)),
       grade.tiles, grade.verdict,
       need ? need.node : null,
-      built.length ? h('details', { class: 'calc', ontoggle: (e) => store.set('cm.built.' + c.id, e.target.open), open: store.get('cm.built.' + c.id, false) },
+      built.length ? h('details', { class: 'calc', 'data-key': 'built-' + c.id, ontoggle: (e) => store.set('cm.built.' + c.id, e.target.open), open: store.get('cm.built.' + c.id, false) },
         h('summary', {}, icon('chevron', 'chev'), 'How this grade is built'), h('div', { class: 'inner' }, built)) : null,
-      finished.length ? h('details', { class: 'calc finished', ontoggle: (e) => store.set('cm.finished.' + c.id, e.target.open), open: store.get('cm.finished.' + c.id, false) },
+      finished.length ? h('details', { class: 'calc finished', 'data-key': 'finished-' + c.id, ontoggle: (e) => store.set('cm.finished.' + c.id, e.target.open), open: store.get('cm.finished.' + c.id, false) },
         h('summary', {}, icon('chevron', 'chev'), `Done in Canvas (${finished.length})`),
         h('div', { class: 'inner' },
           h('p', { class: 'hint' }, 'Graded, submitted, or excused. Click one to see it or to try another score.'),
-          h('div', { class: 'list' }, finished.map((i) => row(i, course, Date.now(), { withDate: true, scores: true }))))) : null,
-      sy && sy.highlights.length ? h('details', { class: 'calc', ontoggle: (e) => store.set('cm.syl.' + c.id, e.target.open), open: store.get('cm.syl.' + c.id, false) },
+          h('div', { class: 'list' }, finished.map((i) => row(i, course, Date.now(), { withDate: true, scores: true, inCard: true }))))) : null,
+      sy && sy.highlights.length ? h('details', { class: 'calc', 'data-key': 'syl-' + c.id, ontoggle: (e) => store.set('cm.syl.' + c.id, e.target.open), open: store.get('cm.syl.' + c.id, false) },
         h('summary', {}, icon('chevron', 'chev'), `Dates and grading in the syllabus (${sy.highlights.length})`),
         h('ul', { class: 'keylines' }, sy.highlights.map((line) => h('li', {}, line)))) : null,
       classNotes(c),
@@ -1283,8 +1295,15 @@ function openAdd(prefill = {}) {
     const error = h('div', { class: 'form-error', role: 'alert', hidden: true });
     const submit = h('button', { class: 'btn primary', type: 'submit' }, 'Add');
     const dialog = h('dialog', { class: 'sheet narrow', tabindex: '-1', 'aria-labelledby': 'add-title' });
-    const form = h('form', { class: 'form', onsubmit: async (e) => {
+    const form = h('form', { class: 'form', novalidate: '', onsubmit: async (e) => {
       e.preventDefault();
+      if (!name.value.trim()) {
+        error.textContent = 'Enter a name for the item.';
+        name.setAttribute('aria-invalid', 'true');
+        name.focus();
+        return;
+      }
+      name.removeAttribute('aria-invalid');
       submit.disabled = true; submit.textContent = 'Adding…';
       const ok = await post('/api/custom', {
         name: name.value, courseId: Number(course.value), kind: kind.value,
@@ -1388,17 +1407,21 @@ function toast(text, actionLabel, action) {
   const old = document.querySelector('.toast');
   if (old) old.remove();
   clearTimeout(toastTimer);
-  const close = () => { clearTimeout(toastTimer); el.remove(); if (lastUndo === undo) lastUndo = null; };
+  let timer = null; // this toast's own: a late event from one that was replaced can't touch it
+  const close = () => { clearTimeout(timer); el.remove(); if (lastUndo && lastUndo.el === el) lastUndo = null; };
   const undo = actionLabel ? () => { close(); action(); } : null;
   const el = h('div', { class: 'toast' }, h('span', {}, text),
     actionLabel ? h('button', { type: 'button', onclick: undo }, actionLabel) : null);
   // Gone after a while, but never while it is pointed at or holds the keyboard; one with Undo stays longer.
-  const arm = () => { clearTimeout(toastTimer); toastTimer = setTimeout(close, actionLabel ? 15000 : 6000); };
-  el.addEventListener('pointerenter', () => clearTimeout(toastTimer));
+  const arm = () => { clearTimeout(timer); timer = setTimeout(close, actionLabel ? 15000 : 6000); toastTimer = timer; };
+  el.addEventListener('pointerenter', () => clearTimeout(timer));
   el.addEventListener('pointerleave', arm);
-  el.addEventListener('focusin', () => clearTimeout(toastTimer));
+  el.addEventListener('focusin', () => clearTimeout(timer));
   el.addEventListener('focusout', arm);
-  lastUndo = undo;
+  lastUndo = undo ? { el, run: undo } : null;
+  // A toast inside a sheet goes when the sheet closes, and so does its Undo.
+  const sheet = document.querySelector('dialog[open]');
+  if (sheet) sheet.addEventListener('close', close, { once: true });
   // Inside the sheet when one is open: anything behind a sheet cannot be reached.
   (document.querySelector('dialog[open]') || document.body).append(el);
   arm();
@@ -1407,10 +1430,13 @@ function toast(text, actionLabel, action) {
   announce(actionLabel ? `${text}${/[.!?]$/.test(text) ? '' : '.'} To undo, press ${UNDO_KEY}.` : text);
 }
 document.addEventListener('keydown', (e) => {
-  if (!lastUndo || e.key.toLowerCase() !== 'z' || e.shiftKey || e.altKey || !(e.metaKey || e.ctrlKey)) return;
-  if (e.target && e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;
+  if (!lastUndo || String(e.key || '').toLowerCase() !== 'z' || e.shiftKey || e.altKey || !(e.metaKey || e.ctrlKey)) return;
+  if (e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
+  // Only while its toast is on screen, and not from a sheet the toast is behind.
+  const sheet = document.querySelector('dialog[open]');
+  if (!lastUndo.el.isConnected || (sheet && !sheet.contains(lastUndo.el))) return;
   e.preventDefault();
-  lastUndo();
+  lastUndo.run();
 });
 // After Undo the row is back on the list: the keyboard goes to it if it had nowhere left to be.
 function backToRow(id) {

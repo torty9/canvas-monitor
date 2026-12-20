@@ -90,6 +90,12 @@ test('a discussion with checkpoints is due at its next unfinished step', () => {
   const finished = build([{ id: 1, name: 'Discussion', points_possible: 15, checkpoints,
     submission: { subs: [{ tag: 'reply_to_topic', submitted_at: 'x' }, { tag: 'reply_to_entry', workflow_state: 'graded', score: 5 }] } }]).items[0];
   assert.equal(finished.status, 'submitted');
+
+  // The first post is graded and the replies are still due: still to do, though Canvas calls the whole thing graded.
+  const halfGraded = build([{ id: 1, name: 'Discussion', points_possible: 15, checkpoints,
+    submission: { workflow_state: 'graded', score: 9, subs: [{ tag: 'reply_to_topic', submitted_at: '2026-12-08T00:00:00Z', workflow_state: 'graded', score: 9 }] } }]).items[0];
+  assert.equal(halfGraded.status, 'todo');
+  assert.equal(halfGraded.due, '2026-12-12T05:59:00Z');
 });
 
 test('links only ever point at the Canvas host', () => {

@@ -10,7 +10,7 @@ const hw = (id, days, extra = {}) => ({ id, name: 'Homework ' + id, due_at: iso(
 const quiet = { announcements: [], events: [], warnings: [] };
 // The rows under the heading that starts with these words, as their titles.
 const under = (page, heading) => {
-  const part = page.$('app').querySelectorAll('section, details').find((s) => page.text(s.querySelector('h2, summary')).startsWith(heading));
+  const part = page.$('app').querySelectorAll('section, details').find((s) => (page.text(s.querySelector('h2, summary')) || '').startsWith(heading));
   return part ? part.querySelectorAll('.row, .plain').map((r) => page.text(r.querySelector('.title'))) : null;
 };
 const rowOf = (page, title) => page.$('app').querySelectorAll('.row').find((r) => page.text(r.querySelector('.title')).startsWith(title));
@@ -249,6 +249,12 @@ test('Add item offers every class, also one with nothing graded in Canvas; with 
   await page.settle();
   const sheet = page.sheet();
   assert.deepEqual(sheet.querySelector('#add-course').children.map((o) => page.text(o)), ['BIO 110C', 'ENG 150', 'HIS 315K', 'M 408D']);
+  // With no name, the sheet says so in its own words, beside the field, and nothing is added.
+  sheet.querySelector('button[type=submit]').click();
+  await page.settle();
+  assert.ok(page.sheet(), 'still open');
+  assert.match(page.text(sheet), /Enter a name for the item\./);
+  assert.equal(sheet.querySelector('#add-name').getAttribute('aria-invalid'), 'true');
   sheet.querySelector('#add-name').value = 'Final exam';
   sheet.querySelector('#add-course').value = '1303';
   sheet.querySelector('button[type=submit]').click();
@@ -393,7 +399,12 @@ test('"Show done (N)" counts every done item on the page: an overdue item marked
   page.find(page.$('app'), '.chip', 'HIS 315K').click();
   page.find(page.$('app'), '.chip', 'BIO 110C').click();
   await page.settle();
-  assert.equal(label(), 'Show done (2)');
+  // Only BIO is shown, and all of it is done: the page is the all-clear. The switch has nothing to do there;
+  // the item gone late is under Marked done, and the one ahead under the all-clear's own Done list.
+  assert.equal(label(), null);
+  assert.match(page.text(page.$('app').querySelector('.empty')), /^Nothing due/);
+  assert.deepEqual(under(page, 'Marked done'), ['Homework 11Marked done']);
+  assert.deepEqual(under(page, 'Done (1)'), ['Homework 12Marked done']);
 });
 
 test('an overdue item marked done is the only done thing on the page: the switch reads "Show done (1)", switch on or off', async () => {
@@ -512,4 +523,49 @@ test('with everything done, To Do is the all-clear, and what was done waits behi
   assert.equal(done.open, false);
   // A done item's time is never in red.
   assert.equal(done.querySelectorAll('.when .r').filter((r) => /late|soon/.test(r.className)).length, 0);
+});
+
+test('after the page draws itself again, the keyboard is on the same control: the same card, the same row, never one in a closed list', async () => {
+  const page = await opened(term(NOW), { now: NOW });
+  await show(page, 'classes');
+  const cardOf = (el) => { let n = el; while (n && !(n.getAttribute && n.getAttribute('data-key') && /^class-/.test(n.getAttribute('data-key')))) n = n.parentNode; return n && n.getAttribute('data-key'); };
+  // The second card's "How this grade is built": every card has one with the same words.
+  const cards = page.$('app').querySelectorAll('.card');
+  const summaries = cards.map((c) => c.querySelectorAll('summary').find((s) => page.text(s) === 'How this grade is built')).filter(Boolean);
+  if (summaries.length >= 2) {
+    summaries[1].focus();
+    const was = cardOf(page.doc.activeElement);
+    await page.run('render()');
+    await page.settle();
+    assert.equal(page.text(page.doc.activeElement), 'How this grade is built');
+    assert.equal(cardOf(page.doc.activeElement), was);
+  }
+  // On To Do, a row's link, while an hour passes and its words change ("in 5 hours" to "in 4 hours").
+  await show(page, 'todo');
+  rowOf(page, 'Essay 2').querySelector('button.link').focus();
+  await page.advance(3600e3);
+  await page.run('render()');
+  await page.settle();
+  assert.match(page.text(page.doc.activeElement), /^Essay 2/);
+});
+
+test('Ctrl+Z undoes only while its toast is on screen and in reach: not from a sheet in front of it, not after it is gone', async () => {
+  const page = await opened(term(NOW), { now: NOW });
+  const ctrlZ = async (target) => { page.doc.dispatchEvent({ type: 'keydown', key: 'z', ctrlKey: true, target: target || page.doc.body, preventDefault() {} }); await page.settle(); };
+  rowOf(page, 'Problem set 4').querySelector('button.check').click();
+  await page.settle();
+  // The Add item sheet opens in front of the toast: the key does nothing there.
+  await page.run('openAdd()');
+  await page.settle();
+  await ctrlZ();
+  assert.deepEqual((await page.data()).manualDone, [2]);
+  page.sheet().close();
+  await page.settle();
+  // The toast goes: the key does nothing any more.
+  await page.advance(16000);
+  assert.equal(page.doc.querySelector('.toast'), null);
+  await ctrlZ();
+  assert.deepEqual((await page.data()).manualDone, [2]);
+  // A key with no name (autofill sends those) throws nothing.
+  page.doc.dispatchEvent({ type: 'keydown', ctrlKey: true, target: page.doc.body, preventDefault() {} });
 });

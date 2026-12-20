@@ -318,6 +318,8 @@ test('Settings, AI: "Set up Claude" says where the setup stands, and never that 
   assert.equal(card().kids[0].textContent, 'Claude');
   const row = page.$('ai-switch');
   assert.deepEqual([row.all().find((n) => n.tagName === 'LABEL').textContent, page.textOf('ai-note'), page.$('switch').checked, page.$('switch').getAttribute('role')], ['AI', 'Claude Code · Pro plan', true, 'switch']);
+  // The first line above says what is so: on, not "off until you turn it on".
+  assert.match(page.$('ai-app').kids[0].textContent, /^AI is on\. /);
   assert.equal(page.textOf('try'), 'Test AI');
   assert.deepEqual([page.$('more-can').open, page.textOf('more-can-title')], [false, 'What it can and can’t do']);
   assert.doesNotMatch(card().textContent, /AI is (on|off)|Not connected|isn’t connected/i);
