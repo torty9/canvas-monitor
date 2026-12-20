@@ -1158,4 +1158,6 @@ details.disclose > .inner .sheet-actions { margin-top: 4px; }
   .wrap, .bar { translate: calc(var(--chat-room, 0px) / -2) 0; transition: translate var(--t-sheet) var(--spring), opacity var(--t-fast) ease; }
 }
 @media (max-width: 560px) { .chat { inset: 0; width: auto; } }
-.setup-label { display: block; font-size: 13px; font-weight: 600; color: var(--text-2); margin: 0 0 6px 2px; text-align: left; }
+/* The first screen's label sits on its own line above the field and the button. */
+.setup .connect { flex-wrap: wrap; row-gap: 0; }
+.setup-label { display: block; flex: 1 1 100%; font-size: 13px; font-weight: 600; color: var(--text-2); margin: 0 0 6px 2px; text-align: left; }
