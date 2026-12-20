@@ -348,7 +348,9 @@ function dashboardPage({ now = Date.now(), hash = '', toured = true, narrow = fa
   // Something in the browser's storage changed (the background script wrote, or another tab did).
   page.changed = async (keys) => { for (const fn of storageListeners) fn(Object.fromEntries(keys.map((k) => [k, {}])), 'local'); await page.advance(200); };
   // Another tab of Easel wrote to the page's own storage (localStorage).
-  page.otherTab = async (key, value) => { held.set(key, JSON.stringify(value)); for (const fn of winListeners.storage || []) fn({ key }); await page.settle(); };
+  page.otherTab = async (key, value) => { held.set(key, JSON.stringify(value)); for (const fn of winListeners.storage || []) fn({ key, newValue: JSON.stringify(value) }); await page.settle(); };
+  // Another tab removed the key, as Erase everything does.
+  page.otherTabRemoves = async (key) => { held.delete(key); for (const fn of winListeners.storage || []) fn({ key, newValue: null }); await page.settle(); };
   page.$ = (id) => doc.getElementById(id);
   page.text = (node) => (node ? node.textContent.replace(/\s+/g, ' ').trim() : null);
   // The first element under `root` that matches and holds this text.

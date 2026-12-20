@@ -91,9 +91,9 @@ function syllabusWanted(records, courseIds, limit = 4, now = Date.now()) {
 function syllabusSummary(rec) {
   if (!rec) return null;
   const sources = [];
-  if (rec.bodyText) sources.push('Canvas syllabus page');
-  for (const p of rec.pages) if (p.text) sources.push(`page “${p.title}”`);
-  for (const f of rec.files) if (f.text) sources.push(`file “${f.name}”`);
+  if (rec.bodyText) sources.push('the Canvas syllabus page');
+  for (const p of rec.pages) if (p.text) sources.push(`the page “${p.title}”`);
+  for (const f of rec.files) if (f.text) sources.push(`the file “${f.name}”`);
   const text = [rec.bodyText, ...rec.pages.map((p) => p.text), ...rec.files.map((f) => f.text || '')].join('\n');
   return {
     checkedAt: rec.checkedAt,
@@ -110,10 +110,11 @@ function syllabusSummary(rec) {
 function syllabusEvents(course, outcome, info) {
   const events = [];
   const say = (type, message) => events.push({ type, courseId: course.id, message });
-  const from = info.sources.join(', ');
+  const s = info.sources;
+  const from = s.length < 3 ? s.join(' and ') : `${s.slice(0, -1).join(', ')}, and ${s[s.length - 1]}`;
   if (outcome === 'new' && !info.sources.length) say('syllabus-read', `Looked for a syllabus for ${course.code}: Canvas has none posted.`);
-  else if (outcome === 'new') say('syllabus-read', `Read the syllabus for ${course.code}: ${info.chars.toLocaleString('en-US')} characters from ${from}.`);
-  else if (outcome === 'changed') say('syllabus-changed', `The syllabus for ${course.code} changed in Canvas. Saved the new version (${from || 'now empty'}).`);
+  else if (outcome === 'new') say('syllabus-read', `Read the syllabus for ${course.code} from ${from}.`);
+  else if (outcome === 'changed') say('syllabus-changed', from ? `The syllabus for ${course.code} changed in Canvas. Saved the new version, from ${from}.` : `The syllabus for ${course.code} changed in Canvas. It’s now empty.`);
   for (const problem of outcome === 'same' ? [] : info.problems) say('syllabus-problem', `${course.code}: couldn’t read “${problem}”`);
   return events;
 }

@@ -240,6 +240,7 @@ async function chatgptChat({ client, files, overview, message, history, signal, 
     // Rounds of looking things up, until the model answers without asking for anything more.
     const answer = async () => {
       for (let round = 0; round < MAX_ROUNDS; round++) {
+        if (stopped()) return ''; // stopped between rounds (AI off, a switch, an erase): nothing more is sent
         const last = round === MAX_ROUNDS - 1;
         const out = await client.respond({ model, instructions: SYSTEM_PROMPT, input, reasoning: { effort: 'low' }, include: ['reasoning.encrypted_content'],
           ...(last ? {} : { tools: TOOLS }) }, { signal, onText: (text) => emit({ type: 'text', text }) });

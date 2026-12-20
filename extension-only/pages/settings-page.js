@@ -99,13 +99,13 @@
     // Not Canvas: Chrome's permission for it is given back. (Not when the site was only down: it may well be Canvas.)
     if (!isCanvas) {
       await giveBack(address);
-      return say(`${host} isn’t Canvas. If it’s your school’s sign-in page, sign in first, then copy the link from the page that lists your classes.`);
+      return say(`${host} doesn’t look like Canvas. If it’s your school’s sign-in page, sign in, then copy the link from the page that lists your classes.`);
     }
     const before = canvas;
     try {
       await new EaselState(storage).setCanvas(address);
     } catch (err) {
-      return say((err && err.message) || 'Couldn’t keep that link.');
+      return say((err && err.message) || 'Couldn’t save the link. Try again.');
     }
     if (before && before !== address) await giveBack(before);
     // The dashboard reads the new Canvas as soon as it opens.
@@ -122,7 +122,7 @@
       h('div', { class: 'field' },
         h('label', { for: 'canvas-link' }, 'Canvas link'),
         input,
-        h('div', { class: 'help', id: 'canvas-help' }, 'The link, not your username or password. Any Canvas page works: your dashboard, a class, or an assignment.')),
+        h('div', { class: 'help', id: 'canvas-help' }, 'The link, not your username or password. Any Canvas page works: your Canvas dashboard, a class, or an assignment.')),
       h('p', { class: busy ? 'status-line' : 'form-error', id: 'canvas-note' }, busy && h('span', { class: 'pulse', 'aria-hidden': 'true' }), note),
       h('div', { class: 'actions' },
         h('button', { class: 'btn primary', type: 'submit', id: 'canvas-connect', disabled: busy }, busy ? 'Checking…' : 'Connect'),
@@ -146,14 +146,14 @@
         h('div', { class: 'set-text' },
           h('span', { class: 'set-name', id: 'canvas-host' }, host || 'Not connected'),
           h('span', { class: 'set-note' }, canvas
-            ? 'Easel reads your classes here, using the login this browser already has. It never changes anything in Canvas.'
+            ? 'Easel reads your classes here, using the login this browser already has. It never submits work, changes a grade, or posts in Canvas.'
             : 'Paste the link to your Canvas to start.')),
         canvas && !open && h('button', { class: 'btn', type: 'button', id: 'canvas-change', onclick: () => {
           changing = true;
           render();
           document.getElementById('canvas-link').focus();
         } }, 'Change')),
-      open && canvas && h('p', {}, 'Connect a different Canvas link. Your settings stay. Your marks and added items for ', h('b', {}, host), ' stay in this browser and come back if you connect it again. Everything else Easel read from ', h('b', {}, host), ' is replaced after the new Canvas has been read. Its class files are removed.'),
+      open && canvas && h('p', {}, 'Your settings stay. What you marked done and added for ', h('b', {}, host), ' stays in this browser, and comes back if you connect it again. Everything else Easel read from ', h('b', {}, host), ' is replaced when the new Canvas is read, and its class files are removed. Its syllabi, and what AI wrote about its classes, stay until you erase them.'),
       open && form()));
     const again = keep && document.getElementById(keep);
     if (again && !again.disabled && document.activeElement !== again) again.focus();

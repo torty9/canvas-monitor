@@ -141,7 +141,7 @@ test('banners: the list of classes that could not be read has a banner of its ow
   assert.equal(page.text(page.$('banners')), 'Couldn’t read the full list of classes this time.Details Error 503Try again');
   page = await opened(term([course(1, 'BIO 101', [at(1, 'Homework 1', 2 * DAY)])], { warnings: ['Classes: Canvas took too long', 'HIS 202: Canvas answered 500'] }), { now: NOW });
   assert.equal(page.text(page.$('banners')), 'Couldn’t read the full list of classes this time.Details Canvas took too longTry again'
-    + 'Couldn’t read HIS 202 this time. Its list may be out of date.Details HIS 202: Error 500Try again');
+    + 'Couldn’t read HIS 202 this time. What’s shown for it may be out of date.Details HIS 202: Error 500Try again');
 });
 
 // ----- A reason is a sentence of its own -----
@@ -160,14 +160,14 @@ test('a reason after "Couldn’t…" is its own sentence, and without one the op
   page.doc.addEventListener('easel-marks', (e) => marks.push(plain(e.detail)));
   await page.run('setMark(999, true)');
   await page.settle();
-  assert.deepEqual(marks[0], { id: 999, error: 'Couldn’t save that. Unknown assignment.' });
-  assert.equal(page.text(page.$('banners')), 'Couldn’t save that. Unknown assignment.');
+  assert.deepEqual(marks[0], { id: 999, error: 'Couldn’t mark that done. Unknown assignment.' });
+  assert.equal(page.text(page.$('banners')), 'Couldn’t mark that done. Unknown assignment.');
   // With no reason at all: still a banner, with nothing made up.
   answerFor(page, '/api/mark', refused());
   await page.run('setMark(1, true)');
   await page.settle();
-  assert.deepEqual(marks[1], { id: 1, error: 'Couldn’t save that.' });
-  assert.equal(page.text(page.$('banners')), 'Couldn’t save that.');
+  assert.deepEqual(marks[1], { id: 1, error: 'Couldn’t mark that done.' });
+  assert.equal(page.text(page.$('banners')), 'Couldn’t mark that done.');
   // Gone with the next look at storage that works, as before.
   await page.minute();
   assert.equal(page.text(page.$('banners')), '');
@@ -217,11 +217,11 @@ test('the grade card: a reason as a sentence, the service by name, and the diffe
   assert.equal(verdict(card(75, { state: 'none' }), 'data.chatReady = false; aiSwitchedOn = false'), 'Easel can calculate this grade from the syllabus when AI is on. Turn on AI');
 
   // Easel's number beside Canvas's.
-  assert.equal(verdict(card(76, { state: 'ready', percent: 80.3 })), 'Agrees with Canvas.');
+  assert.equal(verdict(card(76, { state: 'ready', percent: 80.3 })), 'Matches the grade in Canvas.');
   assert.equal(verdict(card(77, { state: 'ready', percent: 81 })),
-    'Easel calculates 1 percentage point higher than Canvas shows. Canvas may weight this class differently from the syllabus.');
+    'Easel’s calculation is 1 percentage point higher than the grade in Canvas. Canvas may weight this class differently from the syllabus.');
   assert.equal(verdict(card(78, { state: 'ready', percent: 77.5 })),
-    'Easel calculates 2.5 percentage points lower than Canvas shows. Canvas may weight this class differently from the syllabus.');
+    'Easel’s calculation is 2.5 percentage points lower than the grade in Canvas. Canvas may weight this class differently from the syllabus.');
 });
 
 test('the need sentence counts nothing: "on everything left"; the list under it says "submitted" and "has passed"', async () => {
@@ -234,7 +234,7 @@ test('the need sentence counts nothing: "on everything left"; the list under it 
   assert.match(page.text(need.querySelector('.answer')), /^For 90% you need to average [\d.]+% on everything left\.$/);
   assert.equal(page.text(need.querySelector('summary')), 'Score needed on each');
   const rows = need.querySelectorAll('li').map((li) => page.text(li.querySelector('.d')));
-  assert.deepEqual(rows, ['Homework · submitted, not graded yet', 'Homework · due Dec 2, 10:20 AM · has passed', '20% of the grade · not in Canvas yet']);
+  assert.deepEqual(rows, ['Homework · submitted, not graded yet', 'Homework · due Dec 2, 10:20 AM · has passed', '20% of the grade · nothing posted yet']);
 });
 
 // ----- A file that could not be read -----
@@ -267,7 +267,7 @@ test('Updates: "No dates announced" when there are announcements, "Nothing annou
     return page.text(page.$('app').querySelector('.empty'));
   };
   assert.equal(await empty(term([course(1, 'BIO 101', [at(1, 'Homework 1', 2 * DAY)])], { announcements: [ann] })), 'No dates announcedNo announcement from the last 10 days mentions a date.');
-  assert.equal(await empty(term([course(1, 'BIO 101', [at(1, 'Homework 1', 2 * DAY)])])), 'Nothing announcedThe classes shown have no announcements from the last 3 weeks.');
+  assert.equal(await empty(term([course(1, 'BIO 101', [at(1, 'Homework 1', 2 * DAY)])])), 'No announcementsNone from the classes shown in the last 3 weeks.');
 });
 
 // ----- Pages that could not be drawn -----
@@ -280,10 +280,10 @@ test('a tab that cannot be drawn, and storage that cannot be opened: Details onl
 
   page = await opened(term([course(1, 'BIO 101', [at(1, 'Homework 1', 2 * DAY)])]), { now: NOW });
   await page.run('(async () => { data = null; easelFetch = async () => { throw new Error("The disk is full."); }; await load(false); })')();
-  assert.equal(page.text(page.$('app')), 'Couldn’t open what Easel keepsReload this page. If that doesn’t help, quit Chrome and open it again.Details The disk is full.');
-  assert.equal(page.text(page.$('syncText')), 'Couldn’t open what Easel keeps');
+  assert.equal(page.text(page.$('app')), 'Couldn’t open your Easel dataReload this page. If that doesn’t help, quit Chrome and open it again.Details The disk is full.');
+  assert.equal(page.text(page.$('syncText')), 'Couldn’t open your Easel data');
   await page.run('(async () => { data = null; easelFetch = async () => { throw new Error(""); }; await load(false); })')();
-  assert.equal(page.text(page.$('app')), 'Couldn’t open what Easel keepsReload this page. If that doesn’t help, quit Chrome and open it again.');
+  assert.equal(page.text(page.$('app')), 'Couldn’t open your Easel dataReload this page. If that doesn’t help, quit Chrome and open it again.');
 });
 
 // ----- The first screen -----
@@ -301,7 +301,7 @@ test('the first screen: "Welcome to Easel", the promise, three cards and the lin
   assert.equal(page.text(app.querySelector('.promise')), 'Read-only · Kept in this browser · No password · Privacy');
   assert.equal(page.text(app.querySelector('details summary')), 'Where to find the link');
   assert.deepEqual(app.querySelectorAll('.point').map((p) => page.text(p)), [
-    'What’s dueGraded work from every class, by day.', 'Where you standEach grade, and what it’s made of.', 'Only readsNothing changes in Canvas.']);
+    'What’s dueGraded work from every class, by day.', 'Where you standEach grade, and what it’s made of.', 'Only readsNever submits or posts.']);
   // The second card's icon is a chart, not the calendar.
   const icons = app.querySelectorAll('.point svg').map((svg) => svg.childNodes.map((p) => p.getAttribute('d')).join(' '));
   assert.equal(icons[1], page.run('ICONS.chart').join(' '));
@@ -313,7 +313,7 @@ test('the first screen: "Welcome to Easel", the promise, three cards and the lin
   // While Canvas is being read: no welcome.
   await page.setCanvas('https://school.instructure.com');
   await page.changed(['easel.canvas']);
-  assert.match(page.text(app), /^Reading your Canvas…/);
+  assert.match(page.text(app), /^Reading school\.instructure\.com…/);
   assert.doesNotMatch(page.text(app), /Welcome to Easel/);
 });
 
@@ -328,19 +328,19 @@ test('Ask Easel suggests questions about the student’s own classes, by the day
     { id: 1, code: 'MATH 201', syllabus: { chars: 120 }, calculated: work() },
     { id: 2, code: 'BIO 101', syllabus: { chars: 5000 }, calculated: { state: 'none' } },
     { id: 3, code: 'A VERY LONG CODE 12345', syllabus: { chars: 9000 }, calculated: work() },
-  ]), ['What’s due before Friday?', 'What does the BIO 101 syllabus say about late work?', 'What do I need on what’s left in MATH 201?', 'Is there any extra credit I can still do?']);
+  ]), ['What’s due before Friday?', 'What does the BIO 101 syllabus say about late work?', 'What scores do I still need in MATH 201?', 'Is there any extra credit I can still do?']);
   // Slot 3 goes to another class than slot 2 when there is one; with one class, both may name it.
   assert.deepEqual(offer([{ id: 2, code: 'BIO 101', syllabus: { chars: 800 }, calculated: work() }, { id: 1, code: 'MATH 201', calculated: work() }]).slice(1, 3),
-    ['What does the BIO 101 syllabus say about late work?', 'What do I need on what’s left in MATH 201?']);
+    ['What does the BIO 101 syllabus say about late work?', 'What scores do I still need in MATH 201?']);
   assert.deepEqual(offer([{ id: 2, code: 'BIO 101', syllabus: { chars: 800 }, calculated: { state: 'ready', percent: 90, outlook: { remaining: [], unposted: [{ name: 'Final' }] } } }]).slice(1, 3),
-    ['What does the BIO 101 syllabus say about late work?', 'What do I need on what’s left in BIO 101?']);
+    ['What does the BIO 101 syllabus say about late work?', 'What scores do I still need in BIO 101?']);
   // Nothing left to do in a class, or no grade calculated: the general question.
   assert.deepEqual(offer([{ id: 2, code: 'BIO 101', syllabus: { chars: 399 }, calculated: { state: 'ready', percent: 90, outlook: { remaining: [], unposted: [] } } }]).slice(1, 3),
     ['What should I work on first?', 'How are my grades, and what could still change them?']);
   // A class whose chip is off is not asked about.
   page.run('hiddenCourses.add(2)');
   assert.deepEqual(offer([{ id: 2, code: 'BIO 101', syllabus: { chars: 800 }, calculated: work() }, { id: 1, code: 'MATH 201', calculated: work() }]).slice(1, 3),
-    ['What should I work on first?', 'What do I need on what’s left in MATH 201?']);
+    ['What should I work on first?', 'What scores do I still need in MATH 201?']);
   page.run('hiddenCourses.delete(2)');
   // No classes: no suggestions.
   assert.deepEqual(offer([]), []);
@@ -373,7 +373,7 @@ test('Ask Easel: the suggestions are buttons in the panel, follow what is read l
   const page = await withChat([course(1, 'BIO 101', [at(1, 'Homework 1', 2 * DAY)])]);
   const panel = page.doc.querySelector('.chat');
   const buttons = () => panel.querySelectorAll('.chat-suggest button').map((b) => page.text(b));
-  assert.equal(page.text(panel.querySelector('.chat-empty > div')), 'Ask anything about your classes.Answers come from what Easel has read in Canvas: assignments, grades, announcements, each syllabus, and the files in your modules. Ask Easel only reads. It cannot change anything in Canvas.');
+  assert.equal(page.text(panel.querySelector('.chat-empty > div')), 'Ask anything about your classes.Answers come from what Easel has read in Canvas: assignments, grades, announcements, each syllabus, and the files in your modules. Ask Easel only reads. It can’t change anything in Canvas.');
   assert.deepEqual(buttons(), ['What’s due before Friday?', 'What should I work on first?', 'How are my grades, and what could still change them?', 'Is there any extra credit I can still do?']);
   assert.equal(panel.querySelector('textarea').getAttribute('placeholder'), 'Ask a question');
   assert.equal(page.text(panel.querySelector('.chat-head .s')), 'Answers from your own classes');
@@ -403,7 +403,7 @@ test('marking the last thing due today says so; anything else left today or over
   let page = await opened(term([course(1, 'BIO 101', [at(1, 'Problem set 12', 5 * HOUR)]), course(2, 'HIS 202', [at(2, 'Essay 3', 2 * DAY)])]), { now: NOW });
   await mark(page, 'Problem set 12');
   assert.equal(toast(page), 'Marked done: Problem set 12. Nothing else is due today.Undo');
-  assert.equal(page.text(page.$('say')), 'Marked done: Problem set 12. Nothing else is due today. Undo is available.');
+  assert.equal(page.text(page.$('say')), 'Marked done: Problem set 12. Nothing else is due today. To undo, press Ctrl+Z.');
   // Undo puts it back, in the words of before.
   page.doc.querySelector('.toast button').click();
   await page.settle();
@@ -413,7 +413,7 @@ test('marking the last thing due today says so; anything else left today or over
   // Something due another day: as before.
   await mark(page, 'Essay 3');
   assert.equal(toast(page), 'Marked done: Essay 3Undo');
-  assert.equal(page.text(page.$('say')), 'Marked done: Essay 3. Undo is available.');
+  assert.equal(page.text(page.$('say')), 'Marked done: Essay 3. To undo, press Ctrl+Z.');
 
   // Another class has something today, and its chip is off: counted all the same.
   page = await opened(term([course(1, 'BIO 101', [at(1, 'Problem set 12', 5 * HOUR)]), course(2, 'HIS 202', [at(2, 'Quiz 9', 6 * HOUR)])]),

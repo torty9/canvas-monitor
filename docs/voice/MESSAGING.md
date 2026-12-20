@@ -335,6 +335,8 @@ Nothing else: no "for Canvas", no "free", no feature list, no screenshot. These 
 
 The store has no caption field: a caption is either words set into the picture or the alt text and README line that go with it. My recommendation is to set no words into the pictures at all. The screenshots are the real product at 1280 × 800, and the product's own first line (`1 overdue. Next up: Problem set 12, due in 10 hours.`) is a better caption than anything laid over it. Use these as the alt text in the README, as the titles if a caption band is ever added, and as the brief for what each picture must show. Pictures 2, 4 and 5 show AI features, so their captions say so.
 
+The five pictures as they were until 2026-12-19. Since 2026-12-20 they carry captions and come in a new order (1 To Do, 2 the assignment, 3 Ask Easel, 4 Classes, 5 Updates); the captions are in `store/screenshots.js`, and `store/listing.md` describes them.
+
 | Picture | Caption | What it must show |
 |---|---|---|
 | 1 `1-to-do.png` | `Everything due, from every class, by day.` | Morning. One overdue item, one due today, a week of work, four classes. The greeting line doing its job |

@@ -76,7 +76,7 @@ test('api: the view, marks and hand-added items', async () => {
   const { get, post } = await synced();
   const { body } = await get('/api/data');
   assert.deepEqual([body.needsSetup, body.baseUrl, body.chatReady], [false, CANVAS, false]);
-  assert.deepEqual(body.items.map((i) => [i.id, i.status]), [[100, 'todo'], [101, 'submitted']]);
+  assert.deepEqual(body.items.map((i) => [i.id, i.status]), [[100, 'todo'], [101, 'graded']]);
   assert.deepEqual(body.courses.map((c) => [c.code, c.syllabus, c.calculated]), [['BIO 101', null, { state: 'no-syllabus' }]]);
   assert.ok(!JSON.stringify(body).includes('enzyme lab'), 'instructions are not part of the view');
 

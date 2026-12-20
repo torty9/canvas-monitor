@@ -109,7 +109,7 @@ test('while Canvas is first being read, the pulsing dot sits with the words it b
   assert.deepEqual(page.start(), []);
   await page.settle();
   const setup = page.$('app').querySelector('.setup');
-  assert.match(page.text(setup), /^Reading your Canvas…school\.instructure\.com\. This takes a few seconds\.Use a different Canvas link$/);
+  assert.match(page.text(setup), /^Reading school\.instructure\.com…This takes a few seconds\.Use a different Canvas link$/);
   assert.ok(setup.querySelector('.lede .pulse'));
   assert.equal(setup.querySelector('.status .pulse'), null);
   assert.equal(page.doc.documentElement.classList.contains('unconnected'), true);
@@ -203,7 +203,7 @@ test('the first page gives Chrome\'s permission back for a site that turned out 
     return page.text(note);
   };
   // A site of the school's own that is not Canvas: asked for, checked, and given back.
-  assert.match(await connect('www.school.edu', false), /^www\.school\.edu isn’t Canvas\./);
+  assert.match(await connect('www.school.edu', false), /^www\.school\.edu doesn’t look like Canvas\./);
   assert.deepEqual(page.removed, ['https://www.school.edu/*']);
   assert.equal(await page.context.chrome.permissions.contains({ origins: ['https://www.school.edu/*'] }), false);
   // Not responding, or not reachable: that says nothing about whether it is Canvas, so nothing is given back.
@@ -211,6 +211,6 @@ test('the first page gives Chrome\'s permission back for a site that turned out 
   assert.match(await connect('canvas.school.edu', null), /^Couldn’t reach canvas\.school\.edu\./);
   assert.deepEqual(page.removed, ['https://www.school.edu/*']);
   // A site the manifest grants to every install is never given back.
-  assert.match(await connect('status.instructure.com', false), /^status\.instructure\.com isn’t Canvas\./);
+  assert.match(await connect('status.instructure.com', false), /^status\.instructure\.com doesn’t look like Canvas\./);
   assert.deepEqual(page.removed, ['https://www.school.edu/*']);
 });

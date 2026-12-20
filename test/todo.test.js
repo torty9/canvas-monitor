@@ -43,10 +43,10 @@ test('to do: every item lands on the list the dashboard would put it on', () => 
   assert.deepEqual(names(view.nodate), ['Never dated']);
   assert.deepEqual(view.days.map((d) => names(d.items)), [['Due tomorrow', 'Handed in already', 'Midterm exam'], ['Due in three days']]);
   assert.deepEqual(view.hidden.map((x) => [x.item.name, x.reason]), [
-    ['Never dated column', 'Gradebook column with no date and nothing to submit online'],
+    ['Never dated column', 'No date, and nothing to submit online'],
     ['Office hours', 'Calendar event, not an assignment'],
     ['Optional reading', 'Worth 0 points'],
-    ['Lab 4 due', 'Date placeholder. The date is shown on “Lab 4”'],
+    ['Lab 4 due', 'A reminder for “Lab 4”, which has the date'],
   ]);
   // Counted: what is still left to do. Not the exam on the calendar, not what is handed in.
   assert.deepEqual(view.counts, { overdue: 1, todo: 2, dueToday: 0, dueWeek: 2, extraCredit: 1 });

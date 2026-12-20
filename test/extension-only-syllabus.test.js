@@ -183,7 +183,7 @@ test('syllabus log on the storage layer: new, same, changed, and what the dashbo
   assert.equal(await log.save(course, body), 'same');
 
   const info = log.summary(10);
-  assert.deepEqual(info.sources, ['Canvas syllabus page', 'page “Late policy”', 'file “schedule.pdf”']);
+  assert.deepEqual(info.sources, ['the Canvas syllabus page', 'the page “Late policy”', 'the file “schedule.pdf”']);
   assert.deepEqual(info.problems, ['slides.key: Not a document type Easel can read.', 'gone.pdf: Canvas would not open this file.',
     'Syllabus 2019.doc: An old Word file (.doc), which Easel can’t read. Open it in Canvas.']);
   for (const line of ['The final exam is on December 14 at 9 am.', 'Homework is 40% of the grade.', 'Late work loses 10% per day.', 'Quiz 1 is due September 18.']) {
@@ -304,7 +304,7 @@ test('from Canvas to the log: new classes are read, the rest re-checked daily, a
     // The first sync: every class is new to the log.
     const first = await readSyllabi(CANVAS, courses(), log, deps);
     assert.deepEqual(first.map((e) => [e.type, e.courseId, e.message]), [
-      ['syllabus-read', 10, 'Read the syllabus for C 10: 261 characters from Canvas syllabus page, file “schedule.pdf”.'],
+      ['syllabus-read', 10, 'Read the syllabus for C 10 from the Canvas syllabus page and the file “schedule.pdf”.'],
       ['syllabus-problem', 10, 'C 10: couldn’t read “Syllabus 2019.doc: An old Word file (.doc), which Easel can’t read. Open it in Canvas.”'],
       ['syllabus-read', 20, 'Looked for a syllabus for C 20: Canvas has none posted.'],
     ]);
@@ -315,7 +315,7 @@ test('from Canvas to the log: new classes are read, the rest re-checked daily, a
     await state.load();
     assert.deepEqual(state.activity.map((a) => a.type), ['syllabus-read', 'syllabus-problem', 'syllabus-read']);
     const card = state.payload({ syllabus: (id) => log.summary(id) }).courses[0].syllabus;
-    assert.deepEqual([card.highlights, card.sources], [['The final exam is on December 14 at 9 am.', 'Quiz 1 is due September 18.'], ['Canvas syllabus page', 'file “schedule.pdf”']]);
+    assert.deepEqual([card.highlights, card.sources], [['The final exam is on December 14 at 9 am.', 'Quiz 1 is due September 18.'], ['the Canvas syllabus page', 'the file “schedule.pdf”']]);
     assert.deepEqual((await storage.cache.keys()).sort(), ['raw', 'syllabus.10', 'syllabus.20']);
 
     // The next sync, minutes later: only the class Canvas would not open is tried again.
@@ -341,7 +341,7 @@ test('from Canvas to the log: new classes are read, the rest re-checked daily, a
     pageBody = pageBody.replace('December 14', 'December 15');
     time.forward(DAY);
     assert.deepEqual((await readSyllabi(CANVAS, courses(), log, deps)).map((e) => [e.type, e.message]), [
-      ['syllabus-changed', 'The syllabus for C 10 changed in Canvas. Saved the new version (Canvas syllabus page, file “schedule.pdf”).'],
+      ['syllabus-changed', 'The syllabus for C 10 changed in Canvas. Saved the new version, from the Canvas syllabus page and the file “schedule.pdf”.'],
       ['syllabus-problem', 'C 10: couldn’t read “Syllabus 2019.doc: An old Word file (.doc), which Easel can’t read. Open it in Canvas.”']]);
     await state.load();
     assert.deepEqual(state.activity.slice(0, 2).map((a) => a.type), ['syllabus-problem', 'syllabus-changed']);
@@ -359,10 +359,10 @@ test('what is logged about a syllabus, in words', () => {
   const info = (sources, problems = []) => ({ chars: 12345, sources, problems });
   const say = (outcome, i) => syllabusEvents(course, outcome, i).map((e) => `${e.type}: ${e.message}`);
   assert.deepEqual(say('new', info([])), ['syllabus-read: Looked for a syllabus for BIO 101: Canvas has none posted.']);
-  assert.deepEqual(say('new', info(['Canvas syllabus page'], ['gone.pdf: Canvas would not open this file.'])), [
-    'syllabus-read: Read the syllabus for BIO 101: 12,345 characters from Canvas syllabus page.',
+  assert.deepEqual(say('new', info(['the Canvas syllabus page'], ['gone.pdf: Canvas would not open this file.'])), [
+    'syllabus-read: Read the syllabus for BIO 101 from the Canvas syllabus page.',
     'syllabus-problem: BIO 101: couldn’t read “gone.pdf: Canvas would not open this file.”']);
-  assert.deepEqual(say('changed', info([])), ['syllabus-changed: The syllabus for BIO 101 changed in Canvas. Saved the new version (now empty).']);
+  assert.deepEqual(say('changed', info([])), ['syllabus-changed: The syllabus for BIO 101 changed in Canvas. It’s now empty.']);
   assert.deepEqual(say('same', info(['Canvas syllabus page'], ['still unreadable'])), []);
   assert.deepEqual(syllabusEvents(course, 'new', info([]))[0].courseId, 10);
 });

@@ -33,11 +33,11 @@ test('Your data: the export says what it made, in that order, and the reason is 
   await page.settle();
   page.$('export').click();
   await page.settle();
-  assert.equal(page.textOf('note'), 'Exported 14 files to your downloads as easel-data-2026-12-07.zip.');
+  assert.equal(page.textOf('note'), 'Exported easel-data-2026-12-07.zip to your downloads.');
   made = { ...made, count: 1 };
   page.$('export').click();
   await page.settle();
-  assert.equal(page.textOf('note'), 'Exported 1 file to your downloads as easel-data-2026-12-07.zip.');
+  assert.equal(page.textOf('note'), 'Exported easel-data-2026-12-07.zip to your downloads.');
   assert.equal(page.textOf('export'), 'Export');
   page.$('export').focus();
 
@@ -61,12 +61,12 @@ test('Your data: what cannot be opened or erased says why in its own sentence, a
   closed.context.dataInventory = async () => { throw new Error('the database is locked'); };
   closed.run('data-page.js');
   await closed.settle();
-  assert.equal(closed.doc.body.all().some((n) => n.textContent === 'Couldn’t open what Easel keeps. The database is locked. Reload this page.'), true);
+  assert.equal(closed.doc.body.all().some((n) => n.textContent === 'Couldn’t open your Easel data. The database is locked. Reload this page.'), true);
   const bare = await dataPage();
   bare.context.dataInventory = async () => { throw new Error(''); };
   bare.run('data-page.js');
   await bare.settle();
-  assert.equal(bare.doc.body.all().some((n) => n.textContent === 'Couldn’t open what Easel keeps. Reload this page.'), true);
+  assert.equal(bare.doc.body.all().some((n) => n.textContent === 'Couldn’t open your Easel data. Reload this page.'), true);
 
   // Erasing fails with a reason, and without one; the background script does not answer.
   for (const [error, said] of [
@@ -96,8 +96,8 @@ test('Your data: the Erase dialog is two paragraphs, both described to a screen 
   const box = page.$('erase-ask');
   assert.equal(box.open, true);
   assert.equal(page.textOf('erase-ask-title'), 'Erase everything?');
-  assert.equal(page.textOf('erase-ask-text'), 'This erases everything Easel keeps in this browser, including your marks, the items you added, your Ask Easel conversation, and what AI wrote. This can’t be undone. Nothing in Canvas changes.');
-  assert.equal(page.textOf('erase-ask-more'), 'If ChatGPT is connected, Easel signs out of it. If you use Claude, Easel asks its helper to delete the copy of your class data kept for Claude Code, and tells you if it couldn’t.');
+  assert.equal(page.textOf('erase-ask-text'), 'This erases everything Easel keeps in this browser: your Canvas link, what you marked done, the items you added, your Ask Easel conversation, and what AI wrote. You’ll need to connect your Canvas again. This can’t be undone. Nothing in Canvas is erased.');
+  assert.equal(page.textOf('erase-ask-more'), 'If ChatGPT is connected, Easel signs out of it. If you use Claude, Easel asks its helper to delete the copy of your class data kept for Claude Code, and tells you if it couldn’t. What was already sent to Claude or ChatGPT isn’t erased.');
   assert.deepEqual(box.getAttribute('aria-describedby').split(' '), ['erase-ask-text', 'erase-ask-more']);
   for (const id of box.getAttribute('aria-describedby').split(' ')) assert.ok(page.$(id), id);
   assert.equal(box.getAttribute('aria-labelledby'), 'erase-ask-title');
@@ -135,7 +135,7 @@ test('Your data: what erasing could not finish is said in the new words', async 
   await page.settle();
   page.$('erase-yes').click();
   await page.settle();
-  assert.equal(page.textOf('note'), 'Everything is erased. Easel starts from its first page again. Signed out of ChatGPT here. Easel couldn’t tell ChatGPT just now. To be sure, remove Easel in ChatGPT, under Settings, then “Security and login.” The copy of your class data kept for Claude Code is still in the .easel folder in your home folder, because the helper on this computer is an older one that can’t delete it. Delete that folder to remove it.');
+  assert.equal(page.textOf('note'), 'Everything is erased. Easel starts from its first page again. Signed out of ChatGPT here. Easel couldn’t tell ChatGPT just now. To be sure, remove Easel in your ChatGPT settings. The copy of your class data kept for Claude Code is still in the .easel folder in your home folder, because the helper on this computer is an older one that can’t delete it. Delete that folder to remove it.');
   // No answer from the background script.
   const silent = await dataPage();
   silent.window.localStorage.setItem('cm.view', '"classes"');
@@ -167,10 +167,10 @@ test('Settings, AI: Chrome’s no to Claude is said by the button that was press
   again.chrome.permissions.allow = false;
   again.run('ai-page.js');
   await again.settle();
-  assert.equal(again.textOf('cc-state'), 'Chrome has stopped Easel from reaching Claude Code on this computer, so AI can’t run on Claude until you allow it.');
+  assert.equal(again.textOf('cc-state'), 'Easel isn’t allowed to reach Claude Code on this computer, so AI can’t run on Claude. Click Allow, then choose Allow when Chrome asks.');
   again.$('allow').click();
   await again.settle();
-  assert.equal(again.textOf('cc-why'), 'Chrome didn’t allow Easel to reach Claude Code. Click Allow again and choose Allow in the Chrome prompt.');
+  assert.equal(again.textOf('cc-why'), 'Easel still isn’t allowed to reach Claude Code. Click Allow, then choose Allow when Chrome asks.');
   assert.equal(again.textOf('allow'), 'Allow');
 });
 
@@ -242,7 +242,7 @@ test('ChatGPT sign-in: every way it fails says which button starts it again', as
   await s.gpt.signOut();
   s.ai.person = { sub: 'user-other', email: 'roommate@example.edu' };
   const result = await s.gpt.finish(s.ai.approve((await s.gpt.begin()).url));
-  assert.equal(result.error, 'That’s a different ChatGPT account from the one Easel was connected to. To switch, click “Use a different ChatGPT account.”');
+  assert.equal(result.error, 'That’s a different ChatGPT account from the one Easel was connected to. Click “Use a different ChatGPT account” to switch.');
 });
 
 test('Ask Easel on ChatGPT: an error with no words in it says what to do', async () => {

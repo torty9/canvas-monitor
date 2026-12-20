@@ -34,7 +34,7 @@ const AI_HELPER = 'com.easel.ai'; // registered by the setup command in Settings
 // The names the helper understands. It never runs the largest model, whatever is asked for.
 const AI_HELPER_MODELS = { summary: 'haiku', grades: 'sonnet', chat: 'sonnet' };
 
-const words = (err) => String((err && err.message) || err || 'failed').slice(0, 300);
+const words = (err) => String((err && err.message) || err || 'Try again.').slice(0, 300);
 
 // Addresses ending in instructure.com are allowed from the start (see manifest.json). A school
 // with an address of its own is allowed once, by the student, on the dashboard's first page.
@@ -296,7 +296,7 @@ async function assignmentMaterials(courseId, assignmentId) {
   try {
     const api = await new EaselApi(fencedStorage()).refresh();
     const canvas = api.state.canvas;
-    if (!canvas || !(await mayRead(canvas))) throw new Error('Easel can’t read Canvas yet. Click Refresh on the dashboard first.');
+    if (!canvas || !(await mayRead(canvas))) throw new Error('Easel can’t read Canvas yet. Click Refresh first.');
     const packet = await collectAssignment(canvas, courseId, assignmentId, { before: read.before });
     // Closed while it was being gathered: an unfinished one is not kept in place of the last.
     if (read.over()) return { ok: false, error: CLOSED, closed: true };
@@ -455,16 +455,17 @@ async function aiSetup(start) {
 
 // Claude or ChatGPT. AI stays on across the change only if the one changed to is already
 // connected; otherwise it is off until the student connects it, which is their yes.
-async function aiProvider(asked) {
-  const provider = asked === 'chatgpt' ? 'chatgpt' : 'claude';
+async function aiProvider(wanted) {
+  const provider = wanted === 'chatgpt' ? 'chatgpt' : 'claude';
   const before = await aiChoice();
   if (before.provider === provider) return aiStatus();
+  // An answer that is being written is stopped first, whichever way the switch goes: ChatGPT would go on being
+  // sent what it asks to read, and a run of Claude would write the copy again after the helper forgot it.
+  for (const stopChat of [...chats]) stopChat(provider === 'chatgpt' ? 'You switched to ChatGPT, so this answer from Claude was stopped.' : 'You switched to Claude, so this answer from ChatGPT was stopped.');
   await aiKeep({ on: false, provider });
   // Away from Claude: the helper forgets its copy of the class data, as when AI is turned off,
   // and then Chrome is given back the permission to talk to it. Not waited for.
   if (provider === 'chatgpt') {
-    // An answer Claude is still writing is stopped first: its run would write the copy again after the helper forgot.
-    for (const stopChat of [...chats]) stopChat('You switched to ChatGPT, so this answer from Claude was stopped.');
     stopSignIn();
     leaveHelper(before.on || before.claudeUsed);
   }
@@ -596,13 +597,13 @@ async function chatBlocked() {
     const gpt = await chatgpt.status();
     if (gpt.planUse) return on ? null : 'Ask Easel is off. Open Settings to turn on AI.';
     if (!on) return 'Ask Easel is off. Open Settings and connect ChatGPT to turn it on.';
-    if (gpt.signedIn) return 'ChatGPT didn’t allow Easel to use your plan. Open Settings and connect ChatGPT again.';
+    if (gpt.signedIn) return 'Easel isn’t allowed to use your ChatGPT plan. Open Settings and click “Continue with ChatGPT”.';
     if (gpt.known) return 'The ChatGPT sign-in expired. Open Settings and sign in to ChatGPT again.';
     return 'ChatGPT isn’t connected. Open Settings and connect ChatGPT.';
   }
   if (!on) return 'Ask Easel is off. Open Settings to turn on AI.';
   // Looked at each time: it costs nothing, and without it the helper cannot even be asked.
-  if (!(await helperAllowed())) return 'Chrome has stopped Easel from reaching Claude Code on this computer. Open Settings and click Allow under AI.';
+  if (!(await helperAllowed())) return 'Easel isn’t allowed to reach Claude Code on this computer. Open Settings and click Allow under AI.';
   if (!helperInReach()) {
     await resuming;
     return restarted ? 'Easel can’t reach Claude Code yet. Quit Chrome and open it again.'
@@ -659,14 +660,15 @@ chrome.runtime.onConnect.addListener((port) => {
     try { if (native) native.disconnect(); } catch { /* already gone */ }
     try { port.disconnect(); } catch { /* already gone */ }
   };
-  const fail = (message) => {
-    if (!over) port.postMessage({ type: 'error', message });
+  const fail = (message, extra) => {
+    if (!over) port.postMessage({ type: 'error', message, ...extra });
     finish();
   };
-  // Stopped from here: by an erase, or because the student left the AI that was answering.
-  const erased = (why = 'Everything Easel kept was just erased, so this answer was stopped.') => {
+  // Stopped from here: by an erase, or because the student left the AI that was answering. After an erase
+  // the page keeps nothing of the exchange: what it would save would bring back what was erased.
+  const erased = (why) => {
     stop.abort();
-    fail(why);
+    fail(why || 'Everything Easel kept was just erased, so this answer was stopped.', why ? undefined : { erased: true });
   };
   chats.add(erased);
   // The page went away or pressed Stop: Chrome closes the helper's pipe, and the helper stops the CLI.
@@ -769,7 +771,7 @@ async function optionalOrigins() {
 async function eraseEverything() {
   // Nothing still running writes from here on. What is being written right now is waited for.
   era++;
-  syncing = reading = readingMaterials = null;
+  stopReading(); // the requests on their way are ended, and the next read waits for these to end
   await Promise.allSettled([...writing]);
   aiApi = null;
   for (const stopChat of [...chats]) stopChat();
@@ -869,15 +871,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   else if (msg.type === 'ai-restart') answer = restartForHelper();
   else if (msg.type === 'ai-set') {
     answer = aiChoice().then(async (choice) => {
+      // Off, whatever the switch said before (a switch of provider has already turned it off): an answer that is
+      // being written is stopped first, so that nothing more is handed over. ChatGPT would go on being sent what
+      // it asks to read, and a run of Claude would write the copy again after the helper forgot it.
+      if (msg.on !== true) for (const stopChat of [...chats]) stopChat('You turned off AI, so this answer was stopped.');
       await aiKeep({ on: msg.on === true, provider: choice.provider });
-      if (msg.on !== true && choice.on) {
-        // An answer that is being written is stopped first, so that nothing more is handed over: ChatGPT
-        // would go on being sent what it asks to read, and a run of Claude would write the copy again
-        // after the helper forgot it.
-        for (const stopChat of [...chats]) stopChat('You turned off AI, so this answer was stopped.');
-        // With Claude chosen, the helper forgets its copy of the class data. Not waited for.
-        if (choice.provider === 'claude') helperForget();
-      }
+      // With Claude chosen, the helper forgets its copy of the class data. Not waited for.
+      if (msg.on !== true && choice.on && choice.provider === 'claude') helperForget();
       return aiStatus();
     });
   }

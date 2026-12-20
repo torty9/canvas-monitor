@@ -57,6 +57,12 @@ assistant's included, read or click on Web Store pages. Everything below is read
   "Erase everything" removes the Ask Easel conversation first, so closing the tab early
   leaves none of it. The privacy policy was rewritten with it (see "When the privacy policy
   changes"). The helper download did not change: it is still build `d8c2930c73df`.
+  Before it was uploaded, on 2026-12-20, six reviews went through it (wording, the listing,
+  accessibility, the code, the privacy claims, the look). With them: three bugs that broke a
+  promise of the policy (a ChatGPT answer went on after a switch to Claude; an erase did not stop
+  reads under way; an open tab could write the erased conversation back), a list of each class's
+  finished work with its score, the policy said in full about what Ask Easel sends and about ages
+  and schools, keyboard and screen-reader fixes, one meaning per colour, and captioned pictures.
   Change it in `extension-only/manifest.json` and `package.json` before each new upload.
 - **Contact.** The privacy policy names the repository's issue page. The dashboard also
   requires a support email on your account, which is shown publicly on the listing. Use
@@ -77,8 +83,8 @@ assistant's included, read or click on Web Store pages. Everything below is read
 | Category | Education |
 | Language | English |
 | Store icon | `store/store-icon-128.png`: the same logo with the 16-pixel transparent margin the store's image guidelines ask for (a 96-pixel tile). The extension's own icons are edge to edge so they do not look shrunk in the toolbar; this one is only for the listing. Made with `scripts/make-icons.js` (`png(128, raster(128, { pad: 16 }))`) |
-| Screenshots | `store/screenshots/1-to-do.png` to `5-ask-easel.png`, 1280×800, taken from the extension itself running against made-up classes: no real names or grades, no Canvas logo. Pictures 2, 4 and 5 show the optional AI features turned on (the calculated grade, an assignment's summary, Ask Easel); the sentences in them were written for the pictures. Picture 3 is taken with AI off, and 1 shows nothing written by AI (only the Ask Easel button), so if you would rather show only what works without AI, use 1 and 3. Retaken on 2026-12-19 for `1.2.0` (the words of that pass; before that on 2026-12-07 for `1.1.0`, the new look). From that day on they always show the same made-up week, Tuesday, December 1, 2026, whenever they are taken, so the dates the classes name in words fit the due dates beside them with `node store/screenshots.js`, which makes all six again; see the top of that file for what it needs |
-| Small promo tile | `store/screenshots/promo-440x280.png` (optional), made by the same script from `extension-only/icons/easel.svg` and two lines of its own (See what's due. / See where you stand.) |
+| Screenshots | `store/screenshots/1-to-do.png`, `2-assignment.png`, `3-ask-easel.png`, `4-classes.png`, `5-updates.png`, in that order, 1280×800, each under a caption band (a headline and one line, written in `store/screenshots.js`), taken from the extension itself running against made-up classes: no real names or grades, no Canvas logo. Pictures 2, 3 and 4 show the optional AI features turned on (an assignment's summary, Ask Easel, the calculated grade; caption 3 says "With AI on"); the sentences AI wrote in them were written for the pictures. Picture 5 is taken with AI off, and 1 shows nothing written by AI (only the Ask Easel button), so if you would rather show only what works without AI, use 1 and 5. Retaken on 2026-12-20 for `1.2.0` after its review (captions, a new order, the class colours; before that on 2026-12-19 and on 2026-12-07 for `1.1.0`, the new look). Upload all five again: the old files 2 to 5 had other names and other pictures. From that day on they always show the same made-up week, Tuesday, December 1, 2026, whenever they are taken, so the dates the classes name in words fit the due dates beside them with `node store/screenshots.js`, which makes all six again; see the top of that file for what it needs |
+| Small promo tile | `store/screenshots/promo-440x280.png` (optional), made by the same script from `extension-only/icons/easel.svg` and two lines of its own (See what's due. / See where you stand.), white on a full colour field taken from the dashboard's own (the store asks for little white or light grey, and for words that read at half size). Upload it again |
 | Homepage URL | The repository, or leave empty |
 | Support URL | The repository's issue page, or leave empty |
 
@@ -113,25 +119,25 @@ six pictures in `store/screenshots/` again when they were retaken. The Featured 
 
 **Single purpose**
 
-> Shows a student what is due in their Canvas courses and how their grade is built.
+> Brings a student's own Canvas coursework into one place: what is due, what their teachers posted, and how their grade is built, with optional AI answers about it that the student turns on.
 
 **Permission justifications**
 
 | Permission | Justification |
 |---|---|
-| `storage` | Keeps what was read from the student's Canvas, and the student's own marks and added items, in the browser on their device. |
+| `storage` | Keeps what was read from the student's Canvas, the student's own marks and added items, and, if the student turns on the optional AI, their ChatGPT sign-in and what AI wrote for them, in the browser on their device. |
 | Host permission `https://*.instructure.com/*` | Reads the signed-in student's own courses, assignments, grades, announcements, syllabus, and the modules, pages and files of those courses from their school's Canvas, with GET requests only. A wildcard is needed because every school has its own subdomain. |
 | Host permission `https://*.inscloudgate.net/*` | Canvas serves file downloads (a syllabus PDF, an assignment's template, lecture slides in a module) from this domain. |
-| Optional host permission `https://*/*` | Some schools run Canvas on their own domain, for example canvas.school.edu. The student types that address once and the extension asks for access to that one site. A student who chooses to run the optional AI features on their own ChatGPT plan presses "Continue with ChatGPT", and the extension asks for access to OpenAI's sign-in and API (auth.openai.com and api.openai.com), where it sends the course text to be summarized under the student's own account. It never requests access to all sites. |
+| Optional host permission `https://*/*` | Some schools run Canvas on their own domain, for example canvas.school.edu. The student types that address once and the extension asks for access to that one site. A student who chooses to run the optional AI features on their own ChatGPT plan presses "Continue with ChatGPT", and the extension asks for access to OpenAI's sign-in and API (auth.openai.com and api.openai.com), where it sends, under the student's own account, what each AI feature works with: course text to summarize, the syllabus to calculate a grade, and for a question the question and the student's grades. It never requests access to all sites. |
 | Optional host permission `http://127.0.0.1/*` | Asked for together with the two OpenAI sites, and only when the student presses "Continue with ChatGPT". OpenAI's sign-in for open-source apps finishes by sending the browser to an address on the student's own computer, and accepts no other kind. The extension needs this permission to see that the sign-in tab has arrived there and read the answer from its address. The sign-in tab itself loads that address at the end of the sign-in; the extension fetches nothing from it, and nothing listens there. |
 | Optional permission `nativeMessaging` | Not asked for at install. Chrome asks for it when a student presses "Set up Claude" under AI in Settings, or presses "Allow" where Easel says that Chrome no longer lets it reach Claude (under AI in Settings and in Ask Easel); never by itself. It lets a student who uses Claude Code have it write summaries and answer questions on their own computer, through a small helper program the student installs themselves with one setup command shown there. The extension only ever talks to that one helper (`com.easel.ai`), which accepts this extension alone. Without the helper the permission does nothing, and the extension works fully without either. The extension gives the permission back when the student switches to ChatGPT or erases everything. |
 
-The dashboard has one box for all host permissions (1,000 characters). Paste this (979):
+The dashboard has one box for all host permissions (1,000 characters). Paste this (976):
 
 ```
 https://*.instructure.com/*: reads the signed-in student's own courses, assignments, grades, announcements, syllabus, modules, pages and files from their school's Canvas, with GET requests only. A wildcard is needed because every school has its own subdomain.
 https://*.inscloudgate.net/*: Canvas serves file downloads (a syllabus PDF, lecture slides in a module) from this domain.
-Optional https://*/*: some schools run Canvas on their own domain (e.g. canvas.school.edu); the student types it once and the extension asks for that one site. A student who turns on the optional AI with their own ChatGPT plan is asked for auth.openai.com and api.openai.com, to sign in and send course text to OpenAI under their own account. It never requests all sites.
+Optional https://*/*: some schools run Canvas on their own domain; the student types it once and the extension asks for that one site. A student who turns on the optional AI with their own ChatGPT plan is asked for auth.openai.com and api.openai.com, to sign in and send course text, questions and grades to OpenAI under their own account. It never requests all sites.
 Optional http://127.0.0.1/*: asked for with the OpenAI sites only. OpenAI's sign-in ends with the tab loading an address on the student's computer; the extension reads the answer from that address and fetches nothing from it.
 ```
 
@@ -141,12 +147,11 @@ Optional http://127.0.0.1/*: asked for with the OpenAI sites only. OpenAI's sign
 **Data usage: what the extension collects**
 
 Tick **Website content** (the student's course pages, assignments and grades, and the
-text of the documents in their courses' modules, are read and kept on their device). Tick **Personally identifiable information** and
+text of the documents in their courses' modules, are read and kept on their device). Tick **Personal communications** (the student's Ask Easel messages are kept on their device and, with AI on, sent to the AI service they chose). Tick **Personally identifiable information** and
 **Authentication information** as well: a student who connects ChatGPT has their name
 and email address, and the sign-in token OpenAI issues, kept in the browser on their
 device (the email is shown under AI in Settings; the token is what keeps them signed
-in). Nothing else applies: no health, financial, location, web history or activity data,
-and no personal communications.
+in). Nothing else applies: no health, financial, location, web history or activity data. Web history stays unticked: the addresses of open instructure.com tabs are looked at only to offer the student's Canvas by name on the first page, and none is kept.
 
 Then the three certifications, all true:
 
@@ -156,7 +161,7 @@ Then the three certifications, all true:
 
 On transfer to third parties, if the form or a reviewer asks: none to the makers of Easel
 or to anyone the student did not choose. With the optional AI feature turned on by the
-student, course text goes to the AI service of the student's choice, under the student's
+student, course text, the student's questions and their grades go to the AI service of the student's choice, under the student's
 own account: with Claude, the extension hands it to Claude Code, a program on the
 student's own computer, which sends it to Anthropic; with ChatGPT, the extension sends it
 to OpenAI's API itself, using the sign-in the student gave on OpenAI's own page (OpenAI's
@@ -171,18 +176,19 @@ Free. All regions, unless you want to limit it. Visibility as decided above.
 
 ## Notes for the reviewer (the "test instructions" box)
 
-The box (Test instructions, "Additional instructions") takes 500 characters. Paste this (499):
+Instructure ended Canvas "Free for Teacher" in 2026, so the reviewer can no longer make a Canvas account of their own: give them a test student on a Canvas you control, with made-up classes, and fill in the three <> before pasting (keep it under 500).
 
-> Easel needs a Canvas login. A free account at canvas.instructure.com ("Free for Teacher") works: create a course, enrol a student account, open Easel from the toolbar and enter https://canvas.instructure.com. On its first page Easel checks, without a click, up to three open instructure.com tabs for Canvas. It only sends GET requests, to Canvas and *.inscloudgate.net (files). AI is optional and off: ChatGPT uses OpenAI's sign-in; Claude uses a helper the user installs (optional nativeMessaging).
+The box (Test instructions, "Additional instructions") takes 500 characters. Paste this (475):
+
+> Easel needs a Canvas login. Test student, made-up classes: <Canvas link>, user <name>, password <password>. Open Easel from the toolbar and paste that link; if Chrome asks about that site, choose Allow. On its first page Easel checks up to three open instructure.com tabs for Canvas. It only sends GET requests, to Canvas and *.inscloudgate.net (files). AI is optional and off: ChatGPT uses OpenAI's sign-in; Claude uses a helper the user installs (optional nativeMessaging).
 
 The longer version below explains the same in full, for a reviewer who asks.
 
 > Easel needs a Canvas login to show data. Its dashboard opens once by itself right after
 > installing, and from the toolbar icon after that. Without a Canvas login, the first page
 > is what appears: it asks for the link to a Canvas site and reads no class data until one
-> is given. It does check, without a click, up to three open instructure.com tabs to see whether they are Canvas, so it can offer one by name. A free Canvas account at canvas.instructure.com ("Free for Teacher") is enough to
-> see it work: sign in there, create a course and enrol a student account, then open the
-> extension and enter https://canvas.instructure.com.
+> is given. It does check, without a click, up to three open instructure.com tabs to see whether they are Canvas, so it can offer one by name. The test student given above, on a Canvas with made-up classes, is enough to see it
+> work: open the extension and paste that Canvas link.
 > The extension only issues GET requests to that Canvas site and to
 > *.inscloudgate.net, where Canvas serves files. The optional AI features are off by
 > default and are not needed to review the extension. They run on the user's own account:

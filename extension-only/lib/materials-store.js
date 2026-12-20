@@ -240,7 +240,7 @@ function materialEvents(course, rec, what) {
   }
   const read = rec.files.filter((f) => f.heldVersion && f.chars > 0).length;
   const failed = rec.files.filter((f) => !materialSkipReason(f) && !(f.chars > 0)).length;
-  return [{ type: 'materials-read', courseId: course.id, message: `Finished reading the files of ${course.code}: ${read || 'none'} read${failed ? `, ${failed} couldn’t be read` : ''}.` }];
+  return [{ type: 'materials-read', courseId: course.id, message: `Finished reading the files of ${course.code}: ${[read && `${read} read`, failed && `${failed} couldn’t be read`].filter(Boolean).join(', ') || 'no files to read'}.` }];
 }
 
 // Reads the materials that are due: classes not read yet or not checked for half a day, and

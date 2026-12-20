@@ -284,3 +284,18 @@ Kept as they are, on every page: the four promises (`VOICE.md` 5.12), `the login
 9. Appears, after, because, more than, automatically?
 10. Sentence case, the right stop or none, no exclamation mark, one ellipsis character only for something in progress?
 11. Would it still be right for a student having the worst week of the term?
+
+---
+
+## 9. After the review of 2026-12-20
+
+Six reviewers read 1.2.0 before upload: the wording, the store listing, accessibility, the code, the privacy claims, and the look. What they changed in this standard:
+
+1. **A control's name does not end the sentence if it can be helped.** "click “Refresh files.”" reads as though the full stop were part of the button. Reword so the name sits inside the sentence: `Click “Refresh files” to try again.` 3.3 still holds where there is no other way.
+2. **"Save" is allowed for storing one thing.** `Couldn’t save the link. Try again.` "Kept" stays for how long data stays (`kept in this browser`). "What Easel keeps" is never a noun the student has to name: it is `your Easel data`.
+3. **Undo belongs to the toast.** A control that stays on screen names the change it makes: `Mark not done`. The toast says how to undo from the keyboard: `To undo, press Command-Z.` (Ctrl+Z off a Mac).
+4. **"Dashboard" is Canvas's word.** Easel's own pages say `Back to Easel`, `Back to Classes`, `A short walk around Easel`. `your Canvas dashboard` where Canvas's page is meant.
+5. **"Not in Canvas" meant four things.** Now: an item the student added says `Added by you` and nothing else; a category with nothing posted is `Nothing posted yet`; a category's result is `Nothing posted`.
+6. **One name for the calculated grade,** in Settings and the policy alike: `calculated grade`. Not "how a syllabus builds the grade" or "a grade breakdown".
+7. **Absolutes are checked against the code, every time.** `Easel sends it nowhere else.` replaces "and to no one else", which cannot be shown of Claude Code or a school's account. `It never submits work, changes a grade, or posts in Canvas.` replaces "cannot change anything in Canvas": Canvas records what an account opens, and may count a page Easel read as viewed.
+8. **What Ask Easel sends is said as it is:** every question carries an overview of every class with its grade. Settings says so in its first lines, before AI is turned on.

@@ -84,7 +84,7 @@ function indexedArea(name = 'easel', factory = root.indexedDB) {
           db.onclose = () => { opening = null; };
           resolve(db);
         };
-        request.onerror = () => reject(request.error || new Error('The browser couldn’t open what Easel keeps.'));
+        request.onerror = () => reject(request.error || new Error('Chrome couldn’t open your Easel data.'));
         request.onblocked = () => reject(new Error('An older copy of Easel is open in another tab. Close Easel’s other tabs.'));
       }).catch((err) => {
         opening = null;

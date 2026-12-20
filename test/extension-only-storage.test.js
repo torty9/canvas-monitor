@@ -297,7 +297,7 @@ test('state: a sync turns into the dashboard view', async () => {
   // Whatever is there on the very first sync is the starting point, not news.
   assert.deepEqual(view.courses.map((c) => [c.id, c.code, c.syllabus, c.materials, c.calculated, c.isNew]), [[10, 'BIO 101', null, null, null, false]]);
   assert.deepEqual(view.activity, []);
-  assert.deepEqual(view.items.map((i) => [i.id, i.kind, i.status]), [[100, 'graded', 'todo'], [101, 'graded', 'submitted']]);
+  assert.deepEqual(view.items.map((i) => [i.id, i.kind, i.status]), [[100, 'graded', 'todo'], [101, 'graded', 'graded']]);
   assert.equal(view.announcements[0].mentions[0], 'The final exam is Friday at 9 am.');
   assert.equal(view.announcements[0].summary, null);
   assert.equal(view.events[0].key, true);

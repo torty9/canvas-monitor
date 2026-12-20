@@ -183,7 +183,7 @@ test('syllabus: a file that will not download says why, and is tried again withi
   // The day Canvas hands it over, it is read and the problem is gone.
   routes = pdfRoutes({ url: `${BASE}/files/7/download` }, [[/^\/files\/7\/download/, () => new Response(PDF, { headers: { 'Content-Type': 'application/pdf' } })]]);
   await readSyllabi(BASE, [course], log, deps);
-  assert.deepEqual([log.summary(10).problems, log.summary(10).sources], [[], ['Canvas syllabus page', 'file “Ant304- FALL 2026 - Syllabus.pdf”']]);
+  assert.deepEqual([log.summary(10).problems, log.summary(10).sources], [[], ['the Canvas syllabus page', 'the file “Ant304- FALL 2026 - Syllabus.pdf”']]);
   time.forward(11 * 60 * 1000);
   assert.deepEqual(log.wanted([10]), [], 'and it is not asked for again until tomorrow');
 });

@@ -52,7 +52,8 @@ test('Updates: a failure to write announcement summaries is said once, quietly, 
   assert.deepEqual(notes(page), ['Couldn’t write summaries. Claude is overloaded right now. Wait a minute, then try again. Try again']);
   // Not an alert, not a banner, not a live region: it is there when the student looks.
   const note = page.$('app').querySelectorAll('.ai-note')[0];
-  for (let n = note; n; n = n.parentNode) assert.ok(!n.getAttribute || (!n.getAttribute('role') && !n.getAttribute('aria-live')), 'quiet');
+  // (The tab panel around everything is a container, not an announcement.)
+  for (let n = note; n; n = n.parentNode) assert.ok(!n.getAttribute || ((!n.getAttribute('role') || n.getAttribute('role') === 'tabpanel') && !n.getAttribute('aria-live')), 'quiet');
   assert.equal(page.text(page.$('banners')), '');
   // Drawn again, still once, and not asked again by itself.
   await show(page, 'todo');
@@ -102,12 +103,14 @@ test('the assignment sheet says what changed once, from one status line; its par
   field.value = '8';
   field.fire('input');
   await page.advance(300);
+  await page.advance(1000); // said once typing has paused
   await page.advance(100);
   assert.match(page.text(said), /^Canvas grade: \d+([.,]\d+)?%/);
   const first = page.text(said);
   // The same result again is not said again; a mistake is.
   field.fire('input');
   await page.advance(300);
+  await page.advance(1000);
   await page.advance(100);
   assert.equal(page.text(said), first);
   field.value = 'abc';

@@ -160,8 +160,8 @@ test('Try a score: the notes under a typed score', async () => {
   const notes = page.findAll('wi-note').map((n) => n.textContent);
   assert.deepEqual(notes, [
     '20 of 10 points is 200%. It’s graded at 9 now. The grades shown use your score in its place.',
-    'That’s more than the 10 points this is worth. For a percentage, enter it with the sign, like 20%.',
-    'The grade in Canvas isn’t only the scores it lists. Some may be hidden, or it may count by grading period. So that line is an estimate.',
+    'That’s more than the 10 points this is worth. For a percentage, enter it with a % sign, like 20%.',
+    'The Canvas grade here is an estimate. Canvas may count scores it doesn’t list, or count by grading period.',
   ]);
 });
 
@@ -209,7 +209,7 @@ test('Couldn’t collect the files: the reason is its own sentence, then what th
     [async () => { throw new Error('Could not establish connection. Receiving end does not exist.'); },
       'Couldn’t collect the files. Easel isn’t responding. Click “Refresh files” to try again.' + tail],
     [async () => { throw new Error('Extension context invalidated.'); },
-      'Couldn’t collect the files. Easel was updated. Reload this page, then click “Refresh files.”' + tail],
+      'Couldn’t collect the files. Easel was updated. Reload this page, then click “Refresh files” to try again.' + tail],
     [async () => ({ ok: false }), 'Couldn’t collect the files.' + tail],
     [async () => null, 'Couldn’t collect the files. Easel isn’t responding. Reload this page and try again.' + tail],
   ]) {

@@ -28,7 +28,7 @@ test('the three tabs draw from a term of Canvas, each with its way to Settings',
   assert.deepEqual(under(page, 'Overdue'), ['Problem set 4']);
   assert.deepEqual(under(page, 'Upcoming'), ['Exam 2Calendar event', 'Problem set 5', 'Lab reportSubmitted', 'Essay 2', 'Midterm examCalendar event', 'Draft 1']);
   assert.deepEqual(under(page, 'No due date'), ['Final project', 'Reading journal']);
-  assert.deepEqual(under(page, 'Not in Canvas'), ['Exams']);
+  assert.deepEqual(under(page, 'Nothing posted yet'), ['Exams']);
   assert.deepEqual(under(page, 'Not shown above (2)'), ['Museum visit (extra credit)Extra credit', 'Office hours']);
   assert.equal(page.text(page.$('count-todo')), '4');
   assert.equal(page.$('tab-todo').getAttribute('aria-label'), 'To Do, 4 left');
@@ -110,7 +110,40 @@ test('sparse and odd answers from Canvas: every tab and every sheet still draws'
     assert.doesNotMatch(page.text(page.$('app')), /couldn’t draw|can’t be shown|undefined|\bnull\b|NaN/, tab);
     assert.ok(page.$('app').querySelector('footer'), tab);
   }
-  assert.equal(page.text(page.$('banners')), 'Couldn’t read announcements this time.Details Error 403Try againCouldn’t read BIO and a class this time. Their lists may be out of date.Details BIO: Error 500 · a class: odd warning without a colonTry again');
+  assert.equal(page.text(page.$('banners')), 'Couldn’t read announcements this time.Details Error 403Try againCouldn’t read BIO and a class this time. What’s shown for them may be out of date.Details BIO: Error 500 · a class: odd warning without a colonTry again');
+});
+
+test('a graded category with an event of its name on the class calendar is not listed again under Nothing posted yet', async () => {
+  const groups = [{ id: 10, name: 'Problem sets', group_weight: 70 }, { id: 11, name: 'Final exam', group_weight: 30 }];
+  const school = 'https://school.instructure.com';
+  const withEvent = (events) => ({ ...quiet, snapshot: [course(1, 'MATH 201', [hw(11, 2)], { weighted: true, groups })], events });
+  const exam = { id: 9, context_code: 'course_1', title: 'Final exam', start_at: iso(NOW + 9 * DAY), all_day: false, html_url: `${school}/calendar?event_id=9` };
+  // Nothing on the calendar: the category is the only sign of the exam, and is listed.
+  let page = await opened(withEvent([]), { now: NOW });
+  assert.deepEqual(under(page, 'Nothing posted yet'), ['Final exam']);
+  // The calendar has it: the event is on the list with its date, once, and the category is not listed again.
+  page = await opened(withEvent([exam]), { now: NOW });
+  assert.equal(under(page, 'Nothing posted yet'), null);
+  assert.deepEqual(under(page, 'Upcoming').filter((t) => /Final exam/.test(t)), ['Final examCalendar event']);
+});
+
+test('Classes lists each class’s finished work, newest first, with its score, and each one opens its sheet', async () => {
+  const page = await opened(term(NOW), { now: NOW });
+  await show(page, 'classes');
+  const cards = page.$('app').querySelectorAll('.card');
+  const finished = (card) => card.querySelectorAll('details.finished');
+  // BIO has one graded and one submitted; ENG and HIS have nothing finished, and no empty list is drawn.
+  assert.deepEqual(cards.map((c) => finished(c).length), [1, 0, 0]);
+  const box = finished(cards[0])[0];
+  assert.equal(page.text(box.querySelector('summary')), 'Done in Canvas (2)');
+  assert.deepEqual(box.querySelectorAll('.row .title').map((t) => page.text(t)), ['Lab reportSubmitted', 'Problem set 3Graded']);
+  assert.match(page.text(box.querySelectorAll('.row')[1].querySelector('.meta')), /9 of 10 pts/);
+  // Nothing in it can be marked done by hand: Canvas already counts it as done.
+  assert.equal(box.querySelectorAll('button.check').length, 0);
+  box.querySelectorAll('.row')[1].querySelector('button.link').click();
+  await page.settle();
+  assert.match(page.text(page.sheet()), /Problem set 3/);
+  page.sheet().close();
 });
 
 test('a hand-added item whose class has left Canvas: To Do still draws, the item sits under a stand-in class and can be removed', async () => {
@@ -125,7 +158,7 @@ test('a hand-added item whose class has left Canvas: To Do still draws, the item
   const kept = page.storage;
   page = await opened(null, { now: NOW, before: (p) => { p.storage = kept; } });
 
-  assert.deepEqual(page.rows(), ['Homework 11', 'Final examNot in Canvas', 'Term paperNot in Canvas']);
+  assert.deepEqual(page.rows(), ['Homework 11', 'Final exam', 'Term paper']);
   const row = rowOf(page, 'Final exam');
   assert.equal(page.text(row.querySelector('.meta')), 'No longer in Canvas · Added by you');
   assert.equal(page.text(page.$('syncText')), 'Updated just now');
@@ -143,18 +176,18 @@ test('a hand-added item whose class has left Canvas: To Do still draws, the item
   assert.equal(remove.getAttribute('aria-label'), 'Remove: Final exam');
   remove.click();
   await page.settle();
-  assert.deepEqual(page.rows(), ['Homework 11', 'Term paperNot in Canvas']);
+  assert.deepEqual(page.rows(), ['Homework 11', 'Term paper']);
   assert.deepEqual((await page.data()).items.filter((i) => i.custom).map((i) => i.name), ['Term paper']);
   assert.equal(page.text(page.doc.querySelector('.toast')), 'Removed: Final exam');
   assert.equal(page.doc.querySelector('.toast button'), null);
   await page.advance(6100);
   assert.equal(page.doc.querySelector('.toast'), null);
-  assert.deepEqual(page.rows(), ['Homework 11', 'Term paperNot in Canvas']);
+  assert.deepEqual(page.rows(), ['Homework 11', 'Term paper']);
   // The other tabs were never in question.
   await show(page, 'classes');
   assert.match(page.text(page.$('app')), /^ClassesThe grade in Canvas, beside/);
   await show(page, 'todo');
-  assert.deepEqual(page.rows(), ['Homework 11', 'Term paperNot in Canvas']);
+  assert.deepEqual(page.rows(), ['Homework 11', 'Term paper']);
 });
 
 test('after another Canvas is connected, items added by hand for the first one do not stop the page', async () => {
@@ -221,7 +254,7 @@ test('Add item offers every class, also one with nothing graded in Canvas; with 
   sheet.querySelector('button[type=submit]').click();
   await page.settle();
   assert.equal(page.sheet(), null, 'added, and the sheet closed');
-  assert.deepEqual(under(page, 'No due date'), ['Final examNot in Canvas', 'Final project', 'Reading journal']);
+  assert.deepEqual(under(page, 'No due date'), ['Final exam', 'Final project', 'Reading journal']);
   assert.match(page.text(rowOf(page, 'Final exam')), /M 408D · Added by you/);
   assert.ok(page.$('app').querySelectorAll('.chip').some((c) => page.text(c) === 'M 408D'));
 
@@ -293,7 +326,7 @@ test('what was sound stays sound: marks, hidden classes, finished work and the b
   assert.equal(page.text(page.doc.querySelector('.toast')), 'Marked done: Problem set 4Undo');
   // The toast is read out from the page's status line, once.
   await page.advance(100);
-  assert.equal(page.text(page.$('say')), 'Marked done: Problem set 4. Undo is available.');
+  assert.equal(page.text(page.$('say')), 'Marked done: Problem set 4. To undo, press Ctrl+Z.');
   assert.equal(page.doc.querySelector('.toast').getAttribute('role'), null);
   // Undo from the toast.
   page.doc.querySelector('.toast button').click();
@@ -304,8 +337,8 @@ test('what was sound stays sound: marks, hidden classes, finished work and the b
   // A mark that cannot be kept: the same word goes out, with the sentence the student is shown.
   await page.run('setMark(999, true)');
   await page.settle();
-  assert.deepEqual(marks[2], { id: 999, error: 'Couldn’t save that. Unknown assignment.' });
-  assert.match(page.text(page.$('banners')), /Couldn’t save that\. Unknown assignment\./);
+  assert.deepEqual(marks[2], { id: 999, error: 'Couldn’t mark that done. Unknown assignment.' });
+  assert.match(page.text(page.$('banners')), /Couldn’t mark that done\. Unknown assignment\./);
 
   // Hide a class: its rows go, the choice is kept.
   page.find(page.$('app'), '.chip', 'HIS 315K').click();
@@ -428,11 +461,11 @@ test('a mark that could not be kept is said once: the banner goes with the next 
   const page = await opened(term(NOW), { now: NOW });
   await page.run('setMark(999, true)');
   await page.settle();
-  assert.match(page.text(page.$('banners')), /Couldn’t save that\. Unknown assignment\./);
+  assert.match(page.text(page.$('banners')), /Couldn’t mark that done\. Unknown assignment\./);
   // Still there when the page only draws itself again.
   page.$('tab-classes').click();
   await page.settle();
-  assert.match(page.text(page.$('banners')), /Couldn’t save that\. Unknown assignment\./);
+  assert.match(page.text(page.$('banners')), /Couldn’t mark that done\. Unknown assignment\./);
   // Gone after the page's next look at what is kept, and after a Refresh.
   await page.minute();
   assert.equal(page.text(page.$('banners')), '');
@@ -441,4 +474,42 @@ test('a mark that could not be kept is said once: the banner goes with the next 
   page.$('refresh').click();
   await page.settle();
   assert.equal(page.text(page.$('banners')), '');
+});
+
+test('a toast with Undo stays long enough to reach, never goes while it holds the keyboard, and Ctrl+Z undoes it', async () => {
+  const page = await opened(term(NOW), { now: NOW });
+  rowOf(page, 'Problem set 4').querySelector('button.check').click();
+  await page.settle();
+  // Past the 6 seconds of a toast with nothing to do, it is still there; after 15 it is gone.
+  await page.advance(6100);
+  assert.ok(page.doc.querySelector('.toast'));
+  await page.advance(9000);
+  assert.equal(page.doc.querySelector('.toast'), null);
+  // Marked again: while the keyboard is on the toast, it stays.
+  rowOf(page, 'Problem set 4').querySelector('button.check').click();
+  await page.settle();
+  rowOf(page, 'Problem set 4').querySelector('button.check').click();
+  await page.settle();
+  assert.deepEqual((await page.data()).manualDone, [2]);
+  page.doc.querySelector('.toast').fire('focusin');
+  await page.advance(20000);
+  assert.ok(page.doc.querySelector('.toast'));
+  // The key does what Undo does: the toast gives way to the one that says the item is back.
+  page.doc.dispatchEvent({ type: 'keydown', key: 'z', ctrlKey: true, target: page.doc.body, preventDefault() {} });
+  await page.settle();
+  assert.deepEqual((await page.data()).manualDone, []);
+  assert.equal(page.text(page.doc.querySelector('.toast')), 'Back on your list: Problem set 4');
+});
+
+test('with everything done, To Do is the all-clear, and what was done waits behind one click', async () => {
+  const one = { snapshot: [course(1, 'BIO 110C', [hw(11, 2), hw(12, 3)]), course(2, 'HIS 315K', [hw(21, 4)])], ...quiet };
+  const page = await opened(one, { now: NOW });
+  for (const title of ['Homework 11', 'Homework 12', 'Homework 21']) { rowOf(page, title).querySelector('button.check').click(); await page.settle(); }
+  const app = page.$('app');
+  assert.match(page.text(app.querySelector('.empty')), /^Nothing due/);
+  const done = app.querySelectorAll('details.more').find((d) => page.text(d.querySelector('summary')).startsWith('Done ('));
+  assert.equal(page.text(done.querySelector('summary')), 'Done (3)');
+  assert.equal(done.open, false);
+  // A done item's time is never in red.
+  assert.equal(done.querySelectorAll('.when .r').filter((r) => /late|soon/.test(r.className)).length, 0);
 });

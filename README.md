@@ -48,8 +48,8 @@ separate from an Easel installed from the Chrome Web Store, with its own data.
 
 ## Using it
 
-**To Do** lists what's due from every class, by day. Click a row's circle to mark it done,
-and click it again to undo. Work that doesn't count toward your grade, such as ungraded
+**To Do** lists what's due from every class, by day. Click a row's circle to mark it done;
+the toast that follows has Undo, and Command-Z (Ctrl+Z) does the same. Work that doesn't count toward your grade, such as ungraded
 and 0-point items, waits under "Not shown above," each with its reason.
 
 **An assignment** opens when you click its row. It says what you need to do, and under
@@ -60,7 +60,8 @@ and "Mark done" is at the bottom.
 
 **Classes** has a card for each class: the grade in Canvas and the categories it's made of.
 With AI on, the card also shows the grade Easel calculates from the syllabus, and what you
-need to average on everything left for the grade you choose.
+need to average on everything left for the grade you choose. "Done in Canvas" lists the
+class's graded and submitted work, newest first, with each score; open one to try another score.
 
 **Updates** shows the recent announcements that mention a date, or every announcement of the
 last 3 weeks. Under "What changed" it lists news such as a new class or a changed syllabus.

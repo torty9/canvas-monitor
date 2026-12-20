@@ -298,9 +298,9 @@ test('a sync asked for by the dashboard: Canvas is read, kept in the browser, an
   ext.calls.length = 0;
   assert.deepEqual(await ext.send({ type: 'read-syllabi' }), { ok: true, logged: 1 });
   view = (await ext.api().request('/api/data')).body;
-  assert.deepEqual(view.courses[0].syllabus.sources, ['Canvas syllabus page', 'file “syllabus.pdf”']);
+  assert.deepEqual(view.courses[0].syllabus.sources, ['the Canvas syllabus page', 'the file “syllabus.pdf”']);
   assert.deepEqual(view.courses[0].syllabus.highlights, ['The final exam is on December 14 at 9 am.']);
-  assert.match(view.activity[0].message, /^Read the syllabus for BIO 101: \d+ characters from Canvas syllabus page, file “syllabus\.pdf”\.$/);
+  assert.match(view.activity[0].message, /^Read the syllabus for BIO 101 from the Canvas syllabus page and the file “syllabus\.pdf”\.$/);
   assert.ok(ext.calls.includes(`${CANVAS}/files/7/download`));
   // Read today: asked again, nothing is fetched.
   ext.calls.length = 0;
@@ -1502,7 +1502,7 @@ test('Claude was working and Chrome no longer counts the permission: said as tha
   let status = await ext.send({ type: 'ai-status' });
   assert.deepEqual([status.on, status.connected, status.claudeCode, status.settingUp], [true, false, { installed: false, claude: false, allowed: false }, undefined]);
   const said = await chatSays(ext);
-  assert.equal(said, 'Chrome has stopped Easel from reaching Claude Code on this computer. Open Settings and click Allow under AI.');
+  assert.equal(said, 'Easel isn’t allowed to reach Claude Code on this computer. Open Settings and click Allow under AI.');
   assert.doesNotMatch(said, /not set up|isn’t set up|not found|wasn’t found|setup command|signed out/);
   // Nothing was asked of the AI meanwhile, and the helper was not reached.
   assert.deepEqual((await ext.send({ type: 'api', path: '/api/assignments/100/summary', body: {} })).body, { unavailable: true });

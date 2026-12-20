@@ -81,7 +81,7 @@ async function easelFetch(path, options = {}) {
   }
   const ok = answer.status >= 200 && answer.status < 300;
   // The page cannot draw anything without its data: that failing is an error, not an answer.
-  if (!ok && path === '/api/data') throw new Error((answer.body && answer.body.error) || 'Easel couldn’t read what it keeps.');
+  if (!ok && path === '/api/data') throw new Error((answer.body && answer.body.error) || 'Couldn’t open your Easel data.');
   return {
     ok,
     status: answer.status,

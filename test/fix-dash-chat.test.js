@@ -99,7 +99,7 @@ test('Ask Easel says why it cannot answer, under a conversation too, and tells "
   // AI is on, but what it runs on does not answer (signed out, removed, a sign-in that ran out).
   await page.setAi({ on: true, provider: 'chatgpt' }, { on: true, connected: false, provider: 'chatgpt' });
   assert.equal(page.panel().querySelector('form').hidden, true);
-  assert.match(page.log(), /^What is due\?Homework 11\.ChatGPT isn’t responding\.AI is on, but Easel can’t reach ChatGPT right now\. It may need to be signed in or set up again\.Check AI in Settings$/);
+  assert.match(page.log(), /^What is due\?Homework 11\.Ask Easel can’t reach ChatGPT right now\.AI is on, but ChatGPT may need to be signed in or set up again\.Check AI in Settings$/);
   assert.doesNotMatch(page.text(page.panel()), /is off|Turn on AI/);
   assert.equal(page.find(page.panel(), 'a', 'Check AI in Settings').href, 'settings.html#ai');
   // The class card speaks of the same thing in the same way.
@@ -117,7 +117,7 @@ test('Ask Easel says why it cannot answer, under a conversation too, and tells "
   const fresh = await withChat({ ai: { on: true }, status: { on: true, connected: false, provider: 'claude' } });
   fresh.$('ask').click();
   await fresh.settle();
-  assert.match(fresh.log(), /^Claude isn’t responding\.AI is on, but Easel can’t reach Claude right now\./);
+  assert.match(fresh.log(), /^Ask Easel can’t reach Claude right now\.AI is on, but Claude may need to be signed in or set up again\./);
   const off = await withChat({ ai: { on: false }, status: { on: false } });
   off.$('ask').click();
   await off.settle();
@@ -212,4 +212,26 @@ test('two tabs of Easel: hidden classes and the conversation are not written ove
   await page.settle();
   assert.deepEqual(JSON.parse(page.localStorage.getItem('cm.chat')).messages.map((m) => m.text), ['From the other tab', 'Answered there.', 'One more there', 'Done there.', 'And here?', 'Answered here.']);
   assert.equal(page.log(), 'From the other tabAnswered there.One more thereDone there.And here?Answered here.');
+});
+
+test('Erase everything in another tab while an answer is coming: nothing of the conversation, the aimed-for grades or the hidden classes comes back', async () => {
+  const page = await withChat({ before: (p) => {
+    p.localStorage.setItem('cm.chat', JSON.stringify({ sessionId: 's1', messages: [{ role: 'user', text: 'My earlier question' }, { role: 'assistant', text: 'Earlier answer.' }] }));
+    p.localStorage.setItem('cm.targets', JSON.stringify({ 1: 93 }));
+    p.localStorage.setItem('cm.hiddenCourses', JSON.stringify([2]));
+  } });
+  page.$('ask').click();
+  await page.settle();
+  await page.ask('Am I failing BIO?');
+  // Settings removes the page's own keys first, then the background script stops the answer, saying it was an erase.
+  for (const k of ['cm.chat', 'cm.targets', 'cm.hiddenCourses']) await page.otherTabRemoves(k);
+  page.ports[0].say({ type: 'error', message: 'Everything Easel kept was just erased, so this answer was stopped.', erased: true });
+  page.ports[0].end();
+  await page.settle();
+  for (const k of ['cm.chat', 'cm.targets', 'cm.hiddenCourses']) assert.equal(page.localStorage.getItem(k), null, k);
+  assert.equal(page.log().includes('My earlier question'), false);
+  // The next question starts a conversation of its own: no session from before the erase is picked up again.
+  await page.ask('A new question');
+  assert.equal(plain(page.ports[1].asked).sessionId, null);
+  assert.deepEqual(plain(page.ports[1].asked.history), []);
 });

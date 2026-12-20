@@ -145,7 +145,7 @@
       h('span', { class: 'track', 'aria-hidden': 'true' })));
   // One small real run, asked for by a click: a made-up announcement, summarized. Only while AI
   // is on: with AI off nothing is asked of Claude or ChatGPT, so the button is dimmed.
-  const testIt = (on) => h('button', { class: 'btn', type: 'button', id: 'try', disabled: Boolean(busy) || !on, onclick: () => ask({ type: 'ai-try' }, 'try') }, busy === 'try' ? 'Asking…' : 'Test AI');
+  const testIt = (on) => h('button', { class: 'btn', type: 'button', id: 'try', disabled: Boolean(busy) || !on, title: on ? null : 'Turn on AI to test it', onclick: () => ask({ type: 'ai-try' }, 'try') }, busy === 'try' ? 'Asking…' : 'Test AI');
   const tested = (who) => {
     const tried = status.tried;
     if (!tried) return null;
@@ -167,8 +167,8 @@
   function checks(cc) {
     const known = typeof cc.signedIn === 'boolean';
     const rows = [
-      ['Easel’s helper is on this computer', cc.installed],
-      ['Claude Code is installed', cc.claude],
+      ['Easel’s helper installed', cc.installed],
+      ['Claude Code installed', cc.claude],
       ['Signed in to Claude', cc.claude && (known ? cc.signedIn : null), planOf(cc)],
     ];
     return h('ul', { class: 'checks', id: 'checks' }, rows.map(([label, ok, note]) =>
@@ -208,7 +208,7 @@
     h('li', {}, h('p', {}, SYSTEM === 'mac' ? 'Paste the setup command with Command-V and press Return.' : 'Paste the setup command with Ctrl+Shift+V and press Return.'), commandBox()));
   // Where the Terminal step stands, as far as this page can tell.
   const terminalState = () => (timedOut
-    ? h('p', { class: 'status-line', id: 'cc-state' }, 'Still waiting for Terminal.')
+    ? h('p', { class: 'status-line', id: 'cc-state' }, 'Easel stopped checking for now. Click “Check again” after the command finishes in Terminal.')
     : h('p', { class: 'status-line', id: 'cc-state' }, h('span', { class: 'pulse', 'aria-hidden': 'true' }), 'Waiting for Terminal…'));
   const again = () => h('button', { class: 'btn', type: 'button', id: 'again', disabled: Boolean(busy), onclick: () => ask({ type: 'ai-status' }, 'again') }, busy === 'again' ? 'Checking…' : 'Check again');
   // A computer the setup command is not for: say so, and point at what does work here.
@@ -231,7 +231,7 @@
   }
   // Said under whichever button was pressed: the start of setup, or the Allow that asks again.
   const notAllowed = (again) => chromeSaidNo && h('p', { class: 'why', id: 'cc-why' }, again
-    ? 'Chrome didn’t allow Easel to reach Claude Code. Click Allow again and choose Allow in the Chrome prompt.'
+    ? 'Easel still isn’t allowed to reach Claude Code. Click Allow, then choose Allow when Chrome asks.'
     : 'Chrome didn’t allow Easel to reach Claude Code, so nothing was set up. Click “Set up Claude” again and choose Allow.');
   const notNow = () => h('button', { class: 'btn', type: 'button', id: 'not-now', disabled: Boolean(busy), onclick: () => { chromeSaidNo = false; ask({ type: 'ai-setup', start: false }, 'not-now'); } }, 'Not now');
 
@@ -261,7 +261,7 @@
         h('p', { class: 'fine' }, 'This page closes and comes back automatically. If it doesn’t, click the Easel icon in the toolbar.'));
     } else if (shut) {
       kids.push(
-        h('p', { id: 'cc-state' }, 'Chrome has stopped Easel from reaching Claude Code on this computer, so AI can’t run on Claude until you allow it.'),
+        h('p', { id: 'cc-state' }, 'Easel isn’t allowed to reach Claude Code on this computer, so AI can’t run on Claude. Click Allow, then choose Allow when Chrome asks.'),
         h('div', { class: 'actions' },
           h('button', { class: 'btn primary', type: 'button', id: 'allow', disabled: Boolean(busy), onclick: async () => {
             if (await allowHelper()) ask({ type: 'ai-status' }, 'allow');
@@ -300,7 +300,7 @@
         h('p', {}, 'Claude Code isn’t on this computer yet.'),
         HAS_COMMAND
           ? [h('p', {}, 'The setup command installs it. Run it once more in Terminal:'), commandBox(), terminalState()]
-          : h('p', { id: 'cc-state' }, h('a', { href: 'https://claude.com/claude-code', target: '_blank', rel: 'noopener' }, 'Install Claude Code'), ', then click “Check again.”'),
+          : h('p', { id: 'cc-state' }, h('a', { href: 'https://claude.com/claude-code', target: '_blank', rel: 'noopener' }, 'Install Claude Code'), ', then click “Check again” on this page.'),
         h('div', { class: 'actions' }, again()));
     } else if (status.signingIn) {
       kids.push(
@@ -324,8 +324,8 @@
         h('div', { class: 'actions' }, testIt(on)),
         tested('Claude'),
         more('can', 'What it can and can’t do',
-          h('p', {}, 'With AI off, Easel asks Claude Code for nothing. With AI on, Easel asks it for summaries, for how a syllabus builds the grade, and for answers in Ask Easel. Each of these counts toward your Claude plan’s limits, like anything else you ask Claude Code.'),
-          h('p', {}, 'For summaries, Claude Code is started with no tools. For questions, it may only read the copy of your class data that Easel hands it. It cannot change Canvas or anything on this computer. Summaries and answers may contain mistakes. Check anything important in Canvas.')));
+          h('p', {}, 'With AI off, Easel asks Claude Code for nothing but whether it’s signed in. With AI on, Easel asks it for summaries, for calculated grades, and for answers in Ask Easel. Each of these counts toward the limits of your Claude plan, like anything else you ask Claude Code.'),
+          h('p', {}, 'For summaries, Claude Code is started with no tools. For questions, it may only read the copy of your class data that Easel hands it. It can’t change anything in Canvas or on this computer. Summaries and answers may contain mistakes. Check anything important in Canvas.')));
     }
     // An older helper goes on working; the same command brings the current one. Said here and nowhere else.
     if (cc.installed && cc.old && HAS_COMMAND) kids.push(h('p', { id: 'cc-old' }, 'The helper on this computer is an older one. Running the setup command again updates it.'), cc.claude ? commandBox() : null);
@@ -395,7 +395,7 @@
   chrome.tabs.onRemoved.addListener((tabId) => {
     if (!flow || tabId !== flow.tabId) return;
     flow = null;
-    gptNote = 'The sign-in tab was closed before the sign-in was finished. Nothing was connected.';
+    gptNote = 'The sign-in tab was closed, so nothing was connected.';
     tell({ type: 'chatgpt-cancel' });
     render();
   });
@@ -409,7 +409,7 @@
   async function signOutChatGPT() {
     await ask({ type: 'chatgpt-sign-out' }, 'gpt-sign-out');
     const out = status && status.chatgptSignedOut;
-    gptNote = out && out.revoked === false ? 'Signed out here. Easel couldn’t tell ChatGPT just now. To be sure, remove Easel in ChatGPT, under Settings, then “Security and login.”' : '';
+    gptNote = out && out.revoked === false ? 'Signed out here. Easel couldn’t tell ChatGPT just now. To be sure, remove Easel in your ChatGPT settings.' : '';
     render();
   }
 
@@ -451,8 +451,8 @@
       tested('ChatGPT'),
       note(),
       more('can', 'What it can and can’t do',
-        h('p', {}, 'With AI off, Easel asks ChatGPT for nothing. With AI on, Easel asks it for summaries, for how a syllabus builds the grade, and for answers in Ask Easel. Each of these counts toward your ChatGPT plan’s limits.'),
-        h('p', {}, 'For a summary, Easel sends ChatGPT the text, and it can only respond. For a question, it may look things up in the copy of your class data that Easel holds, and in nothing else. It cannot change Canvas, and it reaches nothing on this computer. Summaries and answers may contain mistakes. Check anything important in Canvas.')));
+        h('p', {}, 'With AI off, Easel asks ChatGPT for nothing. With AI on, Easel asks it for summaries, for calculated grades, and for answers in Ask Easel. Each of these counts toward the limits of your ChatGPT plan.'),
+        h('p', {}, 'For a summary, Easel sends ChatGPT the text, and it can only respond. For a question, it may look things up in the copy of your class data that Easel holds, and in nothing else. It can’t change anything in Canvas, and it reaches nothing on this computer. Summaries and answers may contain mistakes. Check anything important in Canvas.')));
   }
 
   // Shown once, the first time Easel may use the student's plan (OpenAI asks apps to say so).
@@ -500,12 +500,21 @@
   // The whole of what is handed over, for the one chosen: said in full, one click away.
   const sent = (provider) => [
     h('p', {}, provider === 'chatgpt'
-      ? 'With ChatGPT, nothing is sent while AI is off. When AI is on, what Easel asks about goes from Easel straight to OpenAI, under your own ChatGPT account, and to no one else. For a summary, that’s an announcement, or an assignment’s instructions and rubric, the pages they link to, and what the class says about the assignment elsewhere. For a calculated grade, it’s the syllabus and the names, point values, and categories of your graded work, not your scores. For a question, it’s the question, the conversation so far, and whatever the answer needs from your class data, which includes your scores and grades, your due dates, the items you added or marked done, and the text of your class pages and files. OpenAI’s privacy policy covers what OpenAI does with it.'
-      : 'With Claude, nothing is handed over while AI is off. When AI is on, it runs on Claude Code on this computer and nothing else. What Easel asks about is handed to Claude Code, which sends it to Anthropic under your own Claude account, as it does with anything you ask it. For a summary, that’s an announcement, or an assignment’s instructions and rubric, the pages they link to, and what the class says about the assignment elsewhere. For a calculated grade, it’s the syllabus and the names, point values, and categories of your graded work, not your scores. For a question, it’s the question, the conversation so far, and a copy of your class data, which includes your scores and grades, your due dates, the items you added or marked done, and the text of your class pages and files. Easel itself sends nothing anywhere. Anthropic’s privacy policy covers what Anthropic does with it.'),
+      ? 'With ChatGPT, nothing is sent while AI is off. When AI is on, Easel sends what it asks about straight to OpenAI, under your own ChatGPT account, and to no one else:'
+      : 'With Claude, nothing is handed over while AI is off. When AI is on, it runs on Claude Code on this computer and nothing else. Easel hands what it asks about to Claude Code, which sends it to Anthropic under your own Claude account, as it does with anything you ask it:'),
+    h('ul', { class: 'sent' },
+      h('li', {}, 'For a summary: an announcement, or an assignment’s instructions and rubric, the pages they link to, and what the class says about the assignment elsewhere'),
+      h('li', {}, 'For a calculated grade: the syllabus, and the names, point values, and categories of your graded work, but not your scores'),
+      h('li', {}, provider === 'chatgpt'
+        ? 'For a question: the question, the conversation so far, an overview of every class with your grade and what’s due, and whatever else the AI reads from your class data to answer it, such as your scores, announcements, syllabi, and the text of your class pages and files'
+        : 'For a question: the question, the conversation so far, an overview of every class with your grade and what’s due, and whatever else Claude Code reads from its copy of your class data to answer it, such as your scores, announcements, syllabi, and the text of your class pages and files')),
     h('p', {}, provider === 'chatgpt'
-      ? 'Easel never sees your password. You sign in on OpenAI’s own page and allow Easel to use your plan. What Easel asks counts toward your ChatGPT plan’s limits, and Easel charges nothing.'
+      ? 'OpenAI’s privacy policy covers what OpenAI does with it.'
+      : 'Easel itself sends none of it to Anthropic. Anthropic’s privacy policy covers what Anthropic does with it.'),
+    h('p', {}, provider === 'chatgpt'
+      ? 'Easel never sees your password. You sign in on OpenAI’s own page and allow Easel to use your plan. What Easel asks counts toward the limits of your ChatGPT plan, and Easel charges nothing.'
       : 'Easel never sees your password. You sign in on Anthropic’s own page. Your school may give you a Claude account. Easel charges nothing.'),
-    h('p', {}, 'Easel works without AI. Looking at this page asks AI for nothing. With AI on, a summary or a calculated grade is written once and kept, and written again only when its text changes in Canvas. ',
+    h('p', {}, 'Easel works without AI. Looking at this page asks AI for nothing. With AI on, a summary or a calculated grade is written once and kept, and written again only when what it was written from changes in Canvas. ',
       h('a', { href: 'privacy.html' }, 'The privacy policy'), ' says this in full.')];
 
   let drawn = false;
@@ -513,7 +522,7 @@
     if (!status) return draw([h('div', { class: 'card' }, h('p', {}, 'Checking AI…'))]);
     const provider = status.provider === 'chatgpt' ? 'chatgpt' : 'claude';
     draw([
-      h('p', { class: 'lede' }, 'Optional. Easel can write short summaries, work out how each grade is built, and answer questions about your classes. AI runs on your own Claude or ChatGPT account. Summaries and answers may contain mistakes.'),
+      h('p', { class: 'lede' }, 'AI is off until you turn it on. It summarizes, calculates grades, and answers your questions on your own Claude or ChatGPT account, and Anthropic or OpenAI get what it works with, your grades included. Summaries and answers may contain mistakes.'),
       more('sent', 'What gets sent, and where', sent(provider)),
       picker(provider),
       provider === 'chatgpt' ? chatgptCard() : claudeCard()]);

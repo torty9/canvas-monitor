@@ -1,12 +1,12 @@
 // The assignment sheet: its requests are answered from this browser's storage (easelFetch),
 // and the collecting of materials is asked of the background script by message.
 async function collectAssignmentViaExtension(item) {
-  const timeout = new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: 'It took too long. Check that you’re signed in to Canvas, then click “Refresh files.”' }), 140000));
+  const timeout = new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: 'It took too long. Check that you’re signed in to Canvas, then click “Refresh files” to try again.' }), 140000));
   const asked = chrome.runtime.sendMessage({ type: 'assignment-materials', courseId: item.courseId, assignmentId: item.id })
     .then((result) => result || { ok: false, error: 'Easel isn’t responding. Reload this page and try again.' },
       // Only a page left over from before an update is cut off from the extension for good.
       (err) => ({ ok: false, error: /context invalidated/i.test(String(err && err.message))
-        ? 'Easel was updated. Reload this page, then click “Refresh files.”'
+        ? 'Easel was updated. Reload this page, then click “Refresh files” to try again.'
         : 'Easel isn’t responding. Click “Refresh files” to try again.' }));
   return Promise.race([asked, timeout]);
 }
@@ -52,7 +52,7 @@ async function openAssignment(item, course) {
   const titleId = 'assignment-title-' + item.id;
   // Said once by a screen reader, from the sheet's one status line: the parts below are drawn
   // again whole, so they are not live regions themselves. The same words are not said twice in a row.
-  const said = h('div', { class: 'sr', role: 'status' });
+  const said = h('div', { class: 'sr', role: 'status', 'data-say': '' });
   let lastSaid = '';
   const say = (text) => {
     if (!text || text === lastSaid) return;
@@ -87,8 +87,8 @@ async function openAssignment(item, course) {
       tile('Due', due ? fmtShortTime.format(due) : item.found ? (item.found.timed ? fmtShortTime : fmtShort).format(new Date(item.found.at)) : 'No date',
         due ? relative(due, now) : item.found ? 'Has passed · not a Canvas date' : 'Check the syllabus', due && due < now && !isDone(item) ? 'late' : ''),
       item.custom && !hasPoints ? null : tile('Points', hasPoints ? String(points) : item.kind === 'extra' ? 'Bonus' : '0',
-        item.kind === 'extra' ? 'Extra credit' : item.group ? `${item.group}${item.groupWeight ? ` · ${item.groupWeight}% of grade` : ''}` : ''),
-      tile('Submit as', packet ? types || (item.custom ? 'Not in Canvas' : 'Not stated') : '…', (f.extensions || []).length ? f.extensions.map((e) => '.' + e).join(' ') : ''),
+        item.kind === 'extra' ? 'Extra credit' : item.group ? `${item.group}${item.groupWeight ? ` · ${item.groupWeight}% of the grade` : ''}` : ''),
+      item.custom ? null : tile('Submit as', packet ? types || 'Not stated' : '…', (f.extensions || []).length ? f.extensions.map((e) => '.' + e).join(' ') : ''),
       tile('Status', item.custom ? (manual ? 'Marked done' : 'Not done yet') : status, '', isDone(item) ? 'ok' : '')].filter(Boolean));
     const lines = [];
     for (const st of item.steps || []) lines.push(`${st.label}: ${st.due ? fmtShortTime.format(new Date(st.due)) : 'no date'} · ${plural(st.points, 'pt')}${st.done ? ' · done' : ''}`);
@@ -112,7 +112,7 @@ async function openAssignment(item, course) {
   // and, where the syllabus has been read, Easel's own calculation. For work that is graded the
   // number takes the place of the real score. Nothing is saved, and nothing goes to Canvas.
   const whatIf = h('div', { class: 'whatif' });
-  const whatIfBox = disclosure('cm.sheet.whatIf', 'calendar', 'Try a score', `See what it would do to your grade in ${course.code}.`, whatIf);
+  const whatIfBox = disclosure('cm.sheet.whatIf', 'chart', 'Try a score', `See what it would do to your grade in ${course.code}.`, whatIf);
   async function askWhatIf(score) {
     const res = await easelFetch(`/api/assignments/${encodeURIComponent(item.id)}/what-if`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ score }) });
     const body = await res.json();
@@ -156,14 +156,14 @@ async function openAssignment(item, course) {
     };
     const note = (...kids) => h('p', { class: 'wi-note' }, ...kids);
     const estimate = () => (base.canvas.shown && !base.canvas.exact
-      ? note('The grade in Canvas isn’t only the scores it lists. Some may be hidden, or it may count by grading period. So that line is an estimate.') : null);
+      ? note('The Canvas grade here is an estimate. Canvas may count scores it doesn’t list, or count by grading period.') : null);
     // Before a score is typed: how far this one piece of work can move each grade.
     function showRange() {
       out.replaceChildren(...[
         h('ul', { class: 'wi-rows' }, grades.map(([label, g]) => h('li', {},
           h('span', { class: 'k' }, label),
           h('span', { class: 'v' }, h('b', {}, g.now != null ? percent(g.now) : 'No grade yet')),
-          h('span', { class: 'r' }, [g.low != null ? `${percent(g.low)} with a zero` : null, g.high != null ? `${percent(g.high)} with full marks` : null].filter(Boolean).join(' · '))))),
+          h('span', { class: 'r' }, [g.low != null ? `${percent(g.low)} with a zero` : null, g.high != null ? `${percent(g.high)} with a perfect score` : null].filter(Boolean).join(' · '))))),
         base.graded ? note(`Graded at ${points(base.score)} now. Enter another score to see your grade with that in its place.`) : null,
         estimate()].filter(Boolean));
     }
@@ -184,15 +184,19 @@ async function openAssignment(item, course) {
         h('ul', { class: 'wi-rows' }, rows),
         note(full > 0 ? `${points(score)} is ${percent((score / full) * 100)}.` : `${points(score)}.`,
           base.graded ? ` It’s graded at ${amount(base.score)} now. The grades shown use your score in its place.` : ''),
-        typed.bare && full > 0 && score > full * 1.5 ? note(`That’s more than the ${amount(full)} ${full === 1 ? 'point' : 'points'} this is worth. For a percentage, enter it with the sign, like ${amount(Math.min(score, 100))}%.`) : null,
+        typed.bare && full > 0 && score > full * 1.5 ? note(`That’s more than the ${amount(full)} ${full === 1 ? 'point' : 'points'} this is worth. For a percentage, enter it with a % sign, like ${amount(Math.min(score, 100))}%.`) : null,
         estimate()].filter(Boolean));
-      say(spoken.join(' '));
+      clearTimeout(sayTimer);
+      sayTimer = setTimeout(() => say(spoken.join(' ')), 900);
     }
     let turn = 0;
+    let sayTimer = null;
     async function update() {
       const mine = turn += 1;
       const typed = read(input.value);
       if (typed.empty) return showRange();
+      input.setAttribute('aria-invalid', String(Boolean(typed.error)));
+      if (typed.empty || typed.error) clearTimeout(sayTimer); // a result still waiting to be said is not said over this
       if (typed.error) { say(typed.error); return out.replaceChildren(note(typed.error)); }
       try {
         const then = await askWhatIf(typed.score);
@@ -204,10 +208,10 @@ async function openAssignment(item, course) {
     let timer;
     const input = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', placeholder: base.graded ? amount(base.score) : 'Score',
       'aria-label': `A score for ${item.name}, in points${full > 0 ? ' or as a percentage' : ''}`, oninput: () => { clearTimeout(timer); timer = setTimeout(update, 160); } });
-    const quick = (label, value) => h('button', { class: 'btn small', type: 'button', onclick: () => { input.value = value; clearTimeout(timer); update(); } }, label);
+    const quick = (label, value) => h('button', { class: 'btn small', type: 'button', 'aria-label': `Try ${label === '0' ? 'a score of 0' : label}`, onclick: () => { input.value = value; clearTimeout(timer); update(); } }, label);
     whatIf.replaceChildren(
       h('p', { class: 'hint' }, `${full > 0 ? 'Enter a score in points or as a percentage.' : 'Enter a score in points.'} Nothing is saved or sent to Canvas.`),
-      h('div', { class: 'wi-in' }, input, h('span', { class: 'unit' }, full > 0 ? `of ${amount(full)} ${full === 1 ? 'point' : 'points'}, or a %` : 'bonus points'),
+      h('div', { class: 'wi-in' }, input, h('span', { class: 'unit' }, full > 0 ? `of ${amount(full)} ${full === 1 ? 'point' : 'points'}` : 'bonus points'),
         full > 0 ? [quick('100%', '100%'), quick('90%', '90%'), quick('80%', '80%'), quick('70%', '70%'), quick('0', '0')] : null),
       out);
     showRange();
@@ -244,7 +248,7 @@ async function openAssignment(item, course) {
           long ? h('button', { class: 'linkish', type: 'button', onclick: (e) => { quote.textContent = p.quote; e.currentTarget.remove(); } }, 'Show all') : null);
       })),
       c.links?.length ? h('div', { class: 'found-links' },
-        h('div', { class: 'k' }, 'Links those passages point to'),
+        h('div', { class: 'k' }, 'Links in these passages'),
         h('ul', {}, c.links.map((l) => h('li', {}, h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, l.url), h('span', { class: 'meta' }, ` · ${l.where}`))))) : null,
     ].filter(Boolean));
   }
@@ -331,16 +335,17 @@ async function openAssignment(item, course) {
   let labelSaysUndo = false;
   const markNote = h('p', { class: 'form-error', role: 'alert', hidden: true, style: 'flex:1 1 auto;align-self:center;margin:0' });
   const markBtn = canvasDone(item) ? null : h('button', { class: 'btn', type: 'button', onclick: async () => {
-    markBtn.disabled = true;
+    if (markBtn.getAttribute('aria-disabled') === 'true') return;
+    markBtn.setAttribute('aria-disabled', 'true');
     await markDone(item, !labelSaysUndo);
-    markBtn.disabled = false;
+    markBtn.removeAttribute('aria-disabled');
     showMark();
     showFacts();
   } });
   const showMark = () => {
     if (!markBtn) return;
     labelSaysUndo = isManual(item);
-    markBtn.replaceChildren(...(labelSaysUndo ? ['Undo'] : [icon('check'), 'Mark done']));
+    markBtn.replaceChildren(...(labelSaysUndo ? ['Mark not done'] : [icon('check'), 'Mark done']));
   };
   showMark();
   // The dashboard says when a mark has been saved or has failed (see markDone() in dashboard.js).
@@ -391,6 +396,19 @@ async function openAssignment(item, course) {
   waiting('Reading the assignment…');
   document.body.append(dialog);
   dialog.showModal();
+  // The header and footer stay in view as the sheet scrolls. A control the keyboard moves to is kept clear of both,
+  // however tall a long title or a narrow window makes them.
+  if (typeof ResizeObserver === 'function') {
+    const head = dialog.querySelector('.sheet-head');
+    const foot = dialog.querySelector('.sheet-foot');
+    const room = () => {
+      dialog.style.scrollPaddingTop = `${(head ? head.offsetHeight : 0) + 12}px`;
+      dialog.style.scrollPaddingBottom = `${(foot ? foot.offsetHeight : 0) + 16}px`;
+    };
+    const watch = new ResizeObserver(room);
+    for (const part of [head, foot]) if (part) watch.observe(part);
+    dialog.addEventListener('close', () => watch.disconnect(), { once: true });
+  }
   title.focus();
 
   function showPacket() {

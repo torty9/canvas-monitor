@@ -133,7 +133,7 @@ test('the sheet\'s mark button follows every mark of its item, the toast\'s Undo
   await page.settle();
   page.button('Mark done').click();
   await page.settle();
-  assert.deepEqual([Boolean(page.button('Undo')), factOf(page, 'Status')], [true, 'Marked done']);
+  assert.deepEqual([Boolean(page.button('Mark not done')), factOf(page, 'Status')], [true, 'Marked done']);
   // The toast's Undo, outside the sheet's own button.
   await page.mark(ITEM, false);
   assert.deepEqual([Boolean(page.button('Mark done')), factOf(page, 'Status')], [true, 'Not submitted']);
@@ -143,7 +143,7 @@ test('the sheet\'s mark button follows every mark of its item, the toast\'s Undo
   assert.equal(page.manualDone.has(11), true);
   // A failure is said inside the sheet, not behind it, once and as it came.
   page.failWith = 'Storage is full.';
-  page.button('Undo').click();
+  page.button('Mark not done').click();
   await page.settle();
   const note = page.dialog().all().find((n) => n.getAttribute('role') === 'alert');
   assert.deepEqual([note.hidden, note.textContent], [false, 'Couldn’t save that. Storage is full.']);
@@ -225,7 +225,7 @@ test('a press that begins inside the sheet and ends outside it does not close it
 });
 
 test('a failed message to the background script says "updated" only when the extension was', async () => {
-  for (const [message, said] of [['Extension context invalidated.', 'Easel was updated. Reload this page, then click “Refresh files.”'],
+  for (const [message, said] of [['Extension context invalidated.', 'Easel was updated. Reload this page, then click “Refresh files” to try again.'],
     ['Could not establish connection. Receiving end does not exist.', 'Easel isn’t responding. Click “Refresh files” to try again.']]) {
     const page = fakeDashboard({ packet: packetOf(), worker: async () => { throw new Error(message); } });
     page.open(ITEM);

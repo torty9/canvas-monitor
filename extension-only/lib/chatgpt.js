@@ -231,7 +231,7 @@ class ChatGPT {
       const tokens = await this.form(TOKEN, { grant_type: 'authorization_code', client_id: clientId, code, code_verifier: attempt.verifier, redirect_uri: attempt.redirect, resource: API });
       const who = await this.identity(tokens.id_token, clientId, attempt.nonce);
       if (attempt.subject && who.sub !== attempt.subject) {
-        return { ok: false, error: 'That’s a different ChatGPT account from the one Easel was connected to. To switch, click “Use a different ChatGPT account.”' };
+        return { ok: false, error: 'That’s a different ChatGPT account from the one Easel was connected to. Click “Use a different ChatGPT account” to switch.' };
       }
       const before = attempt.clientId ? await this.kept.get('account') : null;
       await this.kept.set('account', { ...this.tokenSet(tokens), email: short(who.email, 200) || null, subject: who.sub, client_id: clientId, id_token: tokens.id_token,

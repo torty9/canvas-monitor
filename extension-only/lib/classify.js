@@ -49,6 +49,8 @@ function subDone(s) {
 function statusOf(a) {
   const s = a.submission || {};
   if (s.excused) return 'excused';
+  // Graded beats submitted: most graded work was also submitted, and Canvas keeps its submitted_at.
+  if (s.workflow_state === 'graded' && s.score != null && !s.missing) return 'graded';
   if (s.submitted_at || s.workflow_state === 'submitted' || s.workflow_state === 'pending_review') {
     return 'submitted';
   }

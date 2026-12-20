@@ -20,7 +20,7 @@ const WHAT = {
   overrides: 'Items you marked done',
   status: 'How the last Refresh went',
   ai: 'Whether you turned AI on, and whether it runs on Claude or ChatGPT',
-  'grade-schemes': 'How each syllabus builds the grade, as AI read it',
+  'grade-schemes': 'What AI read from each syllabus, for calculated grades',
   summaries: 'Summaries AI wrote',
   usage: 'What AI has used',
   raw: 'The last thing Canvas said: your classes, assignments, scores, announcements, and calendar',
@@ -68,7 +68,7 @@ function pageInventory(page) {
       restBytes += bytesOf(text);
     }
   }
-  if (restBytes) out.push({ place: 'page', key: 'dashboard-view', what: 'How you left the dashboard: the tab you were on, classes you hid, and what was open', bytes: restBytes, value: rest });
+  if (restBytes) out.push({ place: 'page', key: 'dashboard-view', what: 'How you left Easel: the tab you were on, classes you hid, and what was open', bytes: restBytes, value: rest });
   return out;
 }
 

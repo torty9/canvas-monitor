@@ -17,7 +17,7 @@ function todoBucket(i, now, marked) {
     if (!future) return null;
     return i.key ? { list: 'upcoming' } : { hidden: 'Calendar event, not an assignment' };
   }
-  if (i.reminderFor) return future ? { hidden: `Date placeholder. The date is shown on “${i.reminderFor}”` } : null;
+  if (i.reminderFor) return future ? { hidden: `A reminder for “${i.reminderFor}”, which has the date` } : null;
   if (i.kind === 'ungraded') {
     if (future || (due == null && !canvasDone && !i.inPerson && !closed)) return { hidden: i.why };
     return null;
@@ -31,7 +31,7 @@ function todoBucket(i, now, marked) {
     // Optional work that was not done is not late work.
     return i.kind === 'extra' ? { hidden: 'Extra credit, and its date has passed' } : { list: 'overdue' };
   }
-  if (i.inPerson) return { hidden: 'Gradebook column with no date and nothing to submit online' };
+  if (i.inPerson) return { hidden: 'No date, and nothing to submit online' };
   return closed ? null : { list: byHand ? 'marked' : 'nodate' };
 }
 

@@ -120,7 +120,7 @@ test('the listing: within the store\'s limits, and saying what the extension doe
   const block = (heading) => description.split('\n\n').find((b) => b.startsWith(heading + '\n')) || '';
   assert.match(block('Ask Easel'), /Ask Easel answers from your assignments, rubrics, grades, syllabus, and announcements, and from the pages and documents in your modules/);
   const ai = block('If you turn on AI');
-  for (const said of [/goes to Anthropic or OpenAI under your own account, and to no one else/, /your scores and grades, your due dates, the items you added or marked done, and the text of your class pages and files/,
+  for (const said of [/goes to Anthropic or OpenAI under your own account\. Easel sends it nowhere else/, /your scores and grades, your due dates, the items you added or marked done, and the text of your class pages and files/,
     /ChatGPT: nothing to install/, /your name, email address, and sign-in are kept in your browser/, /Claude: runs through Claude Code on your computer\. It needs a Mac or Linux computer and one setup command in Terminal/,
     /\.easel in your home folder\) that "Erase everything" in Settings deletes. If it can.t, you delete the folder yourself/]) assert.match(ai, said);
   assert.match(description, /not affiliated with or endorsed by Instructure \(the maker of Canvas\), OpenAI, or Anthropic\.$/);
@@ -157,7 +157,7 @@ test('the privacy policy: one page, with no script, that says what the code does
   const text = wordsOf(policy);
   for (const said of ['never sees, asks for, or stores your password', 'It only ever reads', 'when you open its dashboard, when you open an assignment in it, when you click Refresh', 'never after its pages are closed',
     'When you close the last one, a read that is under way stops', 'With AI off, Easel sends your data to no one',
-    'files you have already submitted', 'the .easel folder in your home folder', 'receive nothing',
+    'files you have already submitted', 'the .easel folder in your home folder', 'receive none of it',
     'off until you turn them on', 'holds no API key', 'not your scores', 'Erase everything', 'not affiliated with or endorsed by Instructure']) {
     assert.ok(text.includes(said), said);
   }
@@ -246,7 +246,7 @@ test('your data: what the dashboard page keeps for itself is listed, exported an
 
   const list = await dataInventory(storage, page);
   const lines = Object.fromEntries(list.filter((x) => x.place === 'page').map((x) => [x.what, x.bytes]));
-  assert.deepEqual(Object.keys(lines).sort(), ['How you left the dashboard: the tab you were on, classes you hid, and what was open', 'The grade you’re aiming for in each class', 'Your Ask Easel conversation']);
+  assert.deepEqual(Object.keys(lines).sort(), ['How you left Easel: the tab you were on, classes you hid, and what was open', 'The grade you’re aiming for in each class', 'Your Ask Easel conversation']);
   assert.equal(lines['Your Ask Easel conversation'], Buffer.byteLength(JSON.stringify(chat)));
   assert.equal(lines['The grade you’re aiming for in each class'], Buffer.byteLength('{"10":93}'));
   assert.ok(list.every((x) => x.bytes > 0 && !('value' in x)), 'sizes, and never the content itself, in the list');
