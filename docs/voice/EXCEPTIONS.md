@@ -9,7 +9,7 @@ The pass that brought the wording to `APPLE.md` changed what is listed below in 
 - Section 3: the sentences are contracted and reworded (`ChatGPT isn’t connected. Open Settings and connect ChatGPT.`, `Easel doesn’t know which Canvas to read yet.`, `That doesn’t look like a Canvas link.`, `… which Easel can’t read. Open it in Canvas.`, `This page closes and comes back automatically. …`). The family `Canvas would not …` now says what Easel couldn’t do, in one form: `Couldn’t open this file in Canvas.`, `Couldn’t read the modules of this class.`
 - Section 6: the store description's heads are in sentence case.
 - `VOICE.md` 7.12: the independence sentence has the serial comma.
-- The privacy policy. The owner said on 2026-12-19 to make whatever changes were needed, and it was rewritten that day for `1.2.0`: the wording of `APPLE.md`, and every sentence checked against the code by a second reader. `apple/PRIVACY-POLICY-PROPOSAL.md` is where it started; the page itself is what counts. It is in the package and not yet published on the web (`store/listing.md`, "When the privacy policy changes").
+- The privacy policy. The owner said on 2026-12-19 to make whatever changes were needed, and it was rewritten that day for `1.2.0`: the wording of `APPLE.md`, and every sentence checked against the code by a second reader. `apple/PRIVACY-POLICY-PROPOSAL.md` is where it started; the page itself is what counts. It is in the package, and was published on the web on 2026-12-21 (`store/listing.md`, "When the privacy policy changes").
 
 **Still exceptions.**
 

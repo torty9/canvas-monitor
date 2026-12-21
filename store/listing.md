@@ -386,13 +386,21 @@ right script it sets everything up, and with one byte of the script changed it s
 before anything is run. Not checked: the command against the published address, which
 needs the new build to be published first.
 
-Changed on 2026-12-19, for `1.2.0`, and **not published yet**: the policy in the words of
+Changed on 2026-12-19, for `1.2.0`: the policy in the words of
 `docs/voice/APPLE.md`, with every sentence checked against the code that day
 (`docs/voice/apple/PRIVACY-POLICY-PROPOSAL.md` is where it started). It now says what the
 old one left out or overstated: which files are read and how large, that a read stops when
 Easel is closed, what a question hands over, when each thing is handed over, what stays
 after signing out of ChatGPT, what the setup command for Claude downloads, and where
 erasing has limits. The package for `1.2.0` carries it, and `store/build/privacy-policy.html`
-is the copy to publish as `privacy.html`. Publish it when `1.2.0` is uploaded, so the
-address in the listing and the page inside Easel say the same. Only `privacy.html` changes
-on the branch: the helper did not change.
+is the copy to publish as `privacy.html`. Only `privacy.html` changes on the branch: the
+helper did not change.
+
+Changed again on 2026-12-20, after the review of `1.2.0` (dated December 20, 2026): what Ask
+Easel sends with every question (an overview with each class's grade), who Easel is for and
+the minimum ages of the AI accounts, Easel and your school, how the data is protected, how
+long things are kept, and what erasing cannot reach. **Published on 2026-12-21** at the owner's
+word, from main at `c83d8b0` (`gh-pages` at `9280813`, only `privacy.html` changed), checked
+live at the address above. It went up before `1.2.0` was uploaded: the store's reviewer reads
+the address in the listing, and it should already say what `1.2.0` does. Until `1.2.0` is
+approved, the page inside the store's `1.1.0` is the older text.
