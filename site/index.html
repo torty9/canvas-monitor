@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Easel: A Chrome extension for students whose classes are in Canvas</title>
+<meta name="description" content="Easel reads your Canvas and shows, on one calm page, what’s due, what each grade is made of, and what changed. Free and read-only. What it reads is kept in your browser.">
+<link rel="canonical" href="https://torty9.github.io/canvas-monitor/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://torty9.github.io/canvas-monitor/">
+<meta property="og:title" content="Easel: A Chrome extension for students whose classes are in Canvas">
+<meta property="og:description" content="What’s due and where your grades stand, from every class, on one calm page. Free and read-only.">
+<meta property="og:image" content="https://torty9.github.io/canvas-monitor/img/social.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The To Do tab in Easel: what’s due from every class, by day.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="img/easel.svg" type="image/svg+xml">
+<link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <nav class="capsule" aria-label="Main">
+    <a class="brand" href="#top">
+      <img src="img/easel.svg" alt="" width="28" height="28">
+      <span>Easel</span>
+    </a>
+    <ul class="nav-links">
+      <li><a href="#features">Features</a></li>
+      <li><a href="#ask">Ask Easel</a></li>
+      <li><a href="#privacy">Privacy</a></li>
+      <li><a href="#questions">Questions</a></li>
+    </ul>
+    <a class="btn btn-tint btn-small" href="https://chromewebstore.google.com/detail/ifibpaanljflbcnfpdohkpmcmoaofpek">Add to Chrome</a>
+  </nav>
+</header>
+
+<main id="main">
+
+  <!-- Hero -->
+  <section class="hero" id="top">
+    <p class="eyebrow">Made by a student, for students</p>
+    <h1>Put your Canvas <span class="grad">where you can see it.</span></h1>
+    <p class="lede">Easel reads your Canvas and shows, on one calm page, what’s due, what each grade is made of, and what changed.</p>
+    <div class="cta">
+      <a class="btn btn-tint btn-large" href="https://chromewebstore.google.com/detail/ifibpaanljflbcnfpdohkpmcmoaofpek">Add to Chrome</a>
+      <a class="more" href="#features">See how it works</a>
+    </div>
+    <p class="fine">Free, for Chrome on a computer.</p>
+    <figure class="shot hero-shot">
+      <picture>
+        <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="img/hero-phone-dark.webp" width="420" height="700">
+        <source media="(max-width: 640px)" srcset="img/hero-phone-light.webp" width="420" height="700">
+        <source media="(prefers-color-scheme: dark)" srcset="img/hero-dark.webp" width="1280" height="800">
+        <img src="img/hero-light.webp" width="1280" height="800" fetchpriority="high" alt="The To Do tab in Easel. A greeting, then four counts: overdue, due today, due in the next 7 days, and extra credit. Below them, the list of graded work from every class: overdue first, then by day.">
+      </picture>
+    </figure>
+  </section>
+
+  <!-- The problem -->
+  <section class="statement">
+    <p class="big reveal">Your due dates are in Canvas. <span class="quiet">Somewhere.</span></p>
+    <p class="reveal">One teacher puts them on the assignment, another in the syllabus, another in an announcement from last Tuesday. The study guide is three modules down. Easel pulls it together.</p>
+  </section>
+
+  <!-- Features -->
+  <div id="features">
+
+    <section class="feature">
+      <div class="copy">
+        <p class="eyebrow reveal">To Do</p>
+        <h2 class="reveal">One list, every class, by day.</h2>
+        <p class="reveal">To Do shows the graded work from all your classes, overdue first, then day by day. Open Easel in the morning and the top of the page says what’s next and when it’s due.</p>
+        <ul class="points reveal" role="list">
+          <li>Work that doesn’t count toward your grade moves out of the way, with its reason.</li>
+          <li>An exam that isn’t listed? Add it.</li>
+          <li>Finished something that still shows as open? Mark it done.</li>
+        </ul>
+      </div>
+      <figure class="shot reveal">
+        <picture>
+          <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="img/todo-close-phone-dark.webp" width="420" height="550">
+          <source media="(max-width: 640px)" srcset="img/todo-close-phone-light.webp" width="420" height="550">
+          <source media="(prefers-color-scheme: dark)" srcset="img/todo-close-dark.webp" width="808" height="905">
+          <img src="img/todo-close-light.webp" width="808" height="905" loading="lazy" alt="Further down the To Do list, day by day: the last work of the term and final exams, some from the class calendar. Below them, under “Nothing posted yet,” a final that counts toward the grade, with an “Add item” button.">
+        </picture>
+      </figure>
+    </section>
+
+    <section class="feature flip">
+      <div class="copy">
+        <p class="eyebrow reveal">Classes</p>
+        <h2 class="reveal">Each grade, and what it’s made of.</h2>
+        <p class="reveal">Classes shows your grade in each class and the categories it’s built from. Where Canvas shows the weights, you see those too: labs 30%, final exam 25%.</p>
+        <ul class="points reveal" role="list">
+          <li><strong>Try a score.</strong> Enter the score you expect on a graded assignment and see what it does to your grade.</li>
+          <li>With AI on, Easel calculates your grade the way the syllabus describes it and shows it beside the one in Canvas.</li>
+          <li>With AI on, choose the grade you want and see what you need to average on everything left.</li>
+        </ul>
+      </div>
+      <figure class="shot reveal">
+        <picture>
+          <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="img/classes-close-phone-dark.webp" width="420" height="522">
+          <source media="(max-width: 640px)" srcset="img/classes-close-phone-light.webp" width="420" height="522">
+          <source media="(prefers-color-scheme: dark)" srcset="img/classes-close-dark.webp" width="793" height="521">
+          <img src="img/classes-close-light.webp" width="793" height="521" loading="lazy" alt="Class cards, with AI on. BIO 101 shows 92.85% in Canvas and 92.85% calculated by Easel from the syllabus, says it matches the grade in Canvas, and says an A needs an average of 93.3% on everything left.">
+        </picture>
+      </figure>
+    </section>
+
+    <section class="feature">
+      <div class="copy">
+        <p class="eyebrow reveal">Found elsewhere in Canvas</p>
+        <h2 class="reveal">What your teacher said, and where.</h2>
+        <p class="reveal">Open an assignment and Easel shows what the syllabus, the class calendar, this term’s announcements, and the pages and files in your modules say about it. Open a lab report, for example, and what the syllabus says about late labs is there too. Each passage is quoted, with its source.</p>
+        <ul class="points reveal" role="list">
+          <li>No due date on the assignment? If the syllabus, the calendar, or an announcement gives a deadline, Easel shows it.</li>
+          <li>Updates puts 3 weeks of announcements from every class in one place and can show only the recent ones that mention a date.</li>
+          <li>“What changed” lists news such as a new class or a changed syllabus.</li>
+        </ul>
+      </div>
+      <figure class="shot portrait reveal">
+        <picture>
+          <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="img/assignment-close-phone-dark.webp" width="384" height="730">
+          <source media="(max-width: 640px)" srcset="img/assignment-close-phone-light.webp" width="384" height="730">
+          <source media="(prefers-color-scheme: dark)" srcset="img/assignment-close-dark.webp" width="720" height="776">
+          <img src="img/assignment-close-light.webp" width="720" height="776" loading="lazy" alt="An open assignment, a lab report. A summary written by AI says what to do, in four steps. Under “Found elsewhere in Canvas,” a passage from the syllabus about the report.">
+        </picture>
+      </figure>
+    </section>
+
+  </div>
+
+  <!-- Ask Easel -->
+  <section class="ask" id="ask">
+    <div class="ask-inner">
+      <div class="ask-copy">
+        <p class="eyebrow reveal">Optional</p>
+        <h2 class="reveal">Ask Easel.</h2>
+        <p class="lede reveal">Ask the way you’d ask a friend who has read the syllabus, the announcements, and the lecture slides. AI writes the answer from what Easel has read in your classes.</p>
+        <ul class="chips reveal" role="list" aria-label="Questions you could ask">
+          <li>What’s due before Friday?</li>
+          <li>What does the rubric for the essay ask for?</li>
+          <li>What does the study guide say is on the final?</li>
+          <li>What does the syllabus say about late work?</li>
+        </ul>
+      </div>
+      <figure class="shot ask-shot reveal">
+        <img src="img/ask-close-dark.webp" width="380" height="640" loading="lazy" alt="Ask Easel, asked what the study guide says is on the final, lists four topics for the BIO 101 final and gives its date, time, and room.">
+      </figure>
+      <div class="ask-facts">
+        <div class="reveal">
+          <h3>Off until you turn it on.</h3>
+          <p>Everything else in Easel works without AI. Summaries, the calculated grade, the average you need, and Ask Easel are off until you turn them on under AI in Settings.</p>
+        </div>
+        <div class="reveal">
+          <h3>On your own account.</h3>
+          <p>AI runs on your own Claude or ChatGPT account. That plan’s limits and terms apply, minimum age included: Claude is for people 18 and over. The text it works with goes to Anthropic or OpenAI under that account, and to no one else.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Privacy -->
+  <section class="privacy" id="privacy">
+    <p class="eyebrow reveal">Privacy</p>
+    <h2 class="reveal">It only reads.<br>Your data stays yours.</h2>
+    <ul class="tiles" role="list">
+      <li class="tile reveal">
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+        <h3>Read-only.</h3>
+        <p>Easel cannot submit, post, or change anything in Canvas. It reads only while Easel is open, never when it’s closed.</p>
+      </li>
+      <li class="tile reveal">
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
+        <h3>No password.</h3>
+        <p>It uses the login your browser already has and never sees your password.</p>
+      </li>
+      <li class="tile reveal">
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></svg>
+        <h3>On your computer.</h3>
+        <p>What Easel reads stays in your browser. If you turn on AI, the text it works with goes to Anthropic or OpenAI under your own account, and to no one else.</p>
+      </li>
+      <li class="tile reveal">
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg>
+        <h3>No Easel account,<br>no ads, no tracking.</h3>
+        <p>The makers of Easel receive nothing. Settings shows what’s kept, exports it, and erases it.</p>
+      </li>
+    </ul>
+    <p class="more-row reveal"><a class="more" href="privacy.html">Read the privacy policy</a></p>
+  </section>
+
+  <!-- Getting started -->
+  <section class="start" id="start">
+    <p class="eyebrow reveal">Getting started</p>
+    <h2 class="reveal">Start with one link.</h2>
+    <ol class="steps" role="list">
+      <li class="reveal"><span class="n" aria-hidden="true">1</span><h3>Add Easel to Chrome.</h3><p>It opens automatically.</p></li>
+      <li class="reveal"><span class="n" aria-hidden="true">2</span><h3>Paste your school’s Canvas link.</h3><p>If it doesn’t end in instructure.com, Chrome asks once whether Easel may read that site.</p></li>
+      <li class="reveal"><span class="n" aria-hidden="true">3</span><h3>Stay signed in to Canvas.</h3><p>In the same browser as Easel. When you open Easel or click Refresh, it reads Canvas.</p></li>
+    </ol>
+  </section>
+
+  <!-- Questions -->
+  <section class="faq" id="questions">
+    <h2 class="reveal">Questions.</h2>
+    <div class="qs">
+      <details class="reveal">
+        <summary>Does it work with my school?</summary>
+        <p>Yes, if your classes are in Canvas and you can sign in to Canvas in Chrome on a computer. If your school’s Canvas link doesn’t end in instructure.com, like canvas.school.edu, Chrome asks once whether Easel may read that one site.</p>
+      </details>
+      <details class="reveal">
+        <summary>Is it free?</summary>
+        <p>Yes. Easel charges nothing, and there’s no Easel account to make. The optional AI uses what your own Claude or ChatGPT plan includes. Which plans allow it is up to Anthropic and OpenAI and, for a school account, your school. That plan’s limits and terms apply, minimum age included: Claude is for people 18 and over.</p>
+      </details>
+      <details class="reveal">
+        <summary>Can Easel change anything in Canvas?</summary>
+        <p>No. Easel only reads. It cannot submit, post, or change anything in Canvas. Marking something done in Easel changes Easel, not Canvas.</p>
+      </details>
+      <details class="reveal">
+        <summary>Where does my data go?</summary>
+        <p>What Easel reads is kept in your browser, on your computer. The makers of Easel receive nothing. If you turn on AI, the text it works with goes to Anthropic or OpenAI under your own account, and to no one else. With Claude, a copy of your class data is also kept on your computer, in the .easel folder in your home folder. Settings shows what’s kept, exports it, and erases it. If it can’t delete that folder, it tells you, and you delete it yourself. Claude Code also keeps its own record of each conversation, which Easel can’t delete.</p>
+      </details>
+      <details class="reveal">
+        <summary>Do I need to use AI?</summary>
+        <p>No. To Do, Classes, Updates, “Try a score,” and “Found elsewhere in Canvas” all work without it. Summaries, the calculated grade, the average you need, and Ask Easel are off until you turn them on under AI in Settings.</p>
+      </details>
+      <details class="reveal">
+        <summary>Which computers does it run on?</summary>
+        <p>Easel runs in Chrome on a Mac, a Windows or Linux computer, or a Chromebook. It doesn’t run on phones. To use Claude for the optional AI, you need a Mac or Linux computer and one setup command in Terminal. On Windows or a Chromebook, use ChatGPT, which needs nothing installed.</p>
+      </details>
+      <details class="reveal">
+        <summary>What does it read from my classes?</summary>
+        <p>Easel reads your assignments and their rubrics, your grades, announcements, the class calendar, the syllabus, and the pages and documents in your modules: PDF, Word, and PowerPoint files. It doesn’t read recordings. When you open an assignment, it also reads the files you submitted for it, which stay in your browser. In a class with many files, the first read takes a few minutes while Easel is open.</p>
+      </details>
+      <details class="reveal">
+        <summary>Does Easel send reminders?</summary>
+        <p>No. Easel sends no notifications, and it reads Canvas only while Easel is open. Open Easel or click Refresh to see what’s new.</p>
+      </details>
+      <details class="reveal">
+        <summary>How do I remove it?</summary>
+        <p>Remove Easel from Chrome, and everything it kept in your browser goes with it. If you used Claude, click “Erase everything” in Settings first, or delete the .easel folder in your home folder afterward. Claude Code keeps its own record of each conversation, which Easel can’t delete.</p>
+      </details>
+      <details class="reveal">
+        <summary>Is Easel made by Instructure?</summary>
+        <p>No. Easel is made by a student, for students: an independent project, not affiliated with or endorsed by Instructure (the maker of Canvas), OpenAI, or Anthropic. Its source code is <a href="https://github.com/torty9/canvas-monitor">open on GitHub</a>.</p>
+      </details>
+    </div>
+  </section>
+
+  <!-- Closing -->
+  <section class="closing">
+    <img class="closing-icon reveal" src="img/easel.svg" alt="" width="112" height="112">
+    <h2 class="reveal">Every class,<br>on one calm page.</h2>
+    <div class="cta reveal">
+      <a class="btn btn-tint btn-large" href="https://chromewebstore.google.com/detail/ifibpaanljflbcnfpdohkpmcmoaofpek">Add to Chrome</a>
+    </div>
+    <p class="fine reveal">Free, for Chrome on a computer.</p>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="foot-inner">
+    <p class="sign"><img src="img/easel.svg" alt="" width="20" height="20"> <strong>Easel.</strong> Put your Canvas where you can see it.</p>
+    <ul class="foot-links" role="list">
+      <li><a href="https://chromewebstore.google.com/detail/ifibpaanljflbcnfpdohkpmcmoaofpek">Chrome Web Store</a></li>
+      <li><a href="privacy.html">Privacy policy</a></li>
+      <li><a href="https://github.com/torty9/canvas-monitor">Source code</a></li>
+      <li><a href="https://github.com/torty9/canvas-monitor/issues">Report a problem</a></li>
+    </ul>
+    <p class="legal">Easel is an independent project, not affiliated with or endorsed by Instructure (the maker of Canvas), OpenAI, or Anthropic. Canvas is a trademark of Instructure, Inc. The pictures on this page show made-up classes.</p>
+  </div>
+</footer>
+
+<script>
+// Easel's website: the only script. Two jobs, both optional; the page is whole without it.
+// 1. Bring each .reveal element in once, as it is scrolled to.
+// 2. Mark the bar's link for the section being read.
+(() => {
+  const reveal = document.querySelectorAll('.reveal');
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+      }
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.05 });
+    reveal.forEach((el) => io.observe(el));
+
+    const links = new Map();
+    document.querySelectorAll('.nav-links a').forEach((a) => {
+      const target = document.querySelector(a.getAttribute('href'));
+      if (target) links.set(target, a);
+    });
+    const spy = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        const a = links.get(e.target);
+        if (!a) continue;
+        if (e.isIntersecting) {
+          links.forEach((l) => l.removeAttribute('aria-current'));
+          a.setAttribute('aria-current', 'true');
+        } else if (a.hasAttribute('aria-current')) {
+          a.removeAttribute('aria-current');
+        }
+      }
+    }, { rootMargin: '-45% 0px -50% 0px' });
+    links.forEach((_, section) => spy.observe(section));
+  } else {
+    reveal.forEach((el) => el.classList.add('in'));
+  }
+})();
+</script>
+</body>
+</html>

@@ -11,3 +11,7 @@ host/easel-ai-host.bat
 *.key
 output/
 tmp/
+# The project's own working material, kept on this computer only
+.claude/
+social/
+docs/icon-options/
