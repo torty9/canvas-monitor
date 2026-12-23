@@ -5,7 +5,7 @@ The dated record that used to stand in `listing.md`. It is history: what to do i
 ## Versions
 
 `1.1.0` went live in the store about 2026-12-10. `1.1.1` was never live. `1.2.0` has not been uploaded
-(as of 2026-12-21). The notes below were written at the time; where one reads as if a version had been
+(as of 2026-12-23). The notes below were written at the time; where one reads as if a version had been
 in the store, the line above is what happened.
 
 The first upload was `1.0.0`, and the store only takes a later upload
@@ -37,6 +37,12 @@ promise of the policy (a ChatGPT answer went on after a switch to Claude; an era
 reads under way; an open tab could write the erased conversation back), a list of each class's
 finished work with its score, the policy said in full about what Ask Easel sends and about ages
 and schools, keyboard and screen-reader fixes, one meaning per colour, and captioned pictures.
+On 2026-12-21 the whole project was audited once more: 140 findings, 136 fixed and two in part
+(dates, grades, what is read and when, erasing, keyboard and narrow windows). `1.2.0` was built
+again with them on 2026-12-23, from `961014e`; a package of that number from before is not the one
+to upload. Tried in Chrome for Testing 153 against a stand-in Canvas: the package as a new
+install, and the package of `1.1.0` updated to it, which kept the classes, marks, own items and
+grade readings. Not tried: a real Canvas.
 
 ## Store pictures
 
@@ -75,6 +81,11 @@ the ChatGPT side. The policy did not change. What GitHub Pages serves was compar
 fresh build: the folder's `connect.sh` has the checksum `extension-only/lib/helper-setup.js`
 carries, and both archives and the top `connect.sh` are the built files byte for byte. The
 folder `h/84137b330a14/` is unchanged. The Easel that names the new folder is `1.1.0`.
+
+Published on 2026-12-23, from the package for `1.2.0` built from `961014e` (`gh-pages` is at
+`b2d0501`): the policy, dated December 21, 2026, says more exactly what each AI feature sends.
+Only `privacy.html` changed on the branch, and what GitHub Pages serves is the built page byte
+for byte. The helper did not change: it is still build `d8c2930c73df`.
 
 ## What was checked, and when
 

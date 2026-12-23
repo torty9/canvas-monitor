@@ -95,6 +95,10 @@ six pictures in `store/screenshots/` again when they were retaken. The Featured 
 
 ## Privacy tab
 
+Changed since the upload of `1.1.0`, so paste them again: the single purpose, the `storage`
+justification, and the box for host permissions. Newly ticked under data usage: Personal
+communications. The `nativeMessaging` justification stays as it was.
+
 **Single purpose**
 
 > Brings a student's own Canvas coursework into one place: what is due, what their teachers posted, and how their grade is built, with optional AI answers about it that the student turns on.
@@ -160,6 +164,10 @@ The box (Test instructions, "Additional instructions") takes 500 characters. Pas
 
 > Easel needs a Canvas login. Test student, made-up classes: <Canvas link>, user <name>, password <password>. Open Easel from the toolbar and paste that link; if Chrome asks about that site, choose Allow. On its first page Easel checks up to three open instructure.com tabs for Canvas. It only sends GET requests, to Canvas and *.inscloudgate.net (files). AI is optional and off: ChatGPT uses OpenAI's sign-in; Claude uses a helper the user installs (optional nativeMessaging).
 
+With no such Canvas to give, say so instead (488 characters). A reviewer may then ask for a login:
+
+> Easel needs a Canvas login, and Canvas no longer gives free accounts, so I can't include one. Without it, the first page asks for a Canvas link and reads no class data; the screenshots show the rest with made-up classes. On that page Easel checks up to three open instructure.com tabs for Canvas. It only sends GET requests, to Canvas and *.inscloudgate.net (files). AI is optional and off: ChatGPT uses OpenAI's sign-in; Claude uses a helper the user installs (optional nativeMessaging).
+
 The longer version below explains the same in full, for a reviewer who asks.
 
 > Easel needs a Canvas login to show data. Its dashboard opens once by itself right after
@@ -199,8 +207,8 @@ disturbing this one): copy the file over `privacy.html`, commit, and push `gh-pa
 page updates a minute or so later. The address stays the same, so the listing needs no
 change.
 
-The copy published now is the one from the package for `1.2.0` (dated December 20, 2026),
-published on 2026-12-21, before the upload: the store's reviewer reads the address in the
+The copy published now is the one from the package for `1.2.0` (dated December 21, 2026),
+published on 2026-12-23, before the upload: the store's reviewer reads the address in the
 listing. Until `1.2.0` is approved, the page inside the store's `1.1.0` is the older text.
 
 ## When the helper changes
