@@ -25,22 +25,12 @@ Rules:
 - Reply with the requested JSON and nothing else: no Markdown, no code fence, no comment before or after.`;
 
 const hashOf = (...parts) => sha1Hex(parts.map((p) => String(p || '').replace(/\s+/g, ' ').trim()).join('\n'));
-const line = (value, max) => String(value == null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, max);
+// Anything but text and numbers is no sentence: it would be kept and shown as "[object Object]".
+const line = (value, max) => (typeof value === 'string' || Number.isFinite(value) ? String(value) : '').replace(/\s+/g, ' ').trim().slice(0, max);
+// An earlier Easel did keep it, in place of what AI had written: such a summary counts as missing, and is written again.
+const written = (text) => !/^(\[object Object\][,\s]*)+$/.test(String(text));
 // Text from Canvas goes between tags. Written this way it cannot close its block or open another.
 const tagSafe = (value) => String(value).replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-// The CLI is asked for bare JSON; this also survives a stray sentence or code fence around it.
-function readSummaryJson(text) {
-  const from = text.indexOf('{');
-  const to = text.lastIndexOf('}');
-  if (from < 0 || to <= from) return null;
-  try {
-    const value = JSON.parse(text.slice(from, to + 1));
-    return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
 
 class Summaries {
   // options: { file, model, load(file, fallback), save(file, value),
@@ -60,14 +50,14 @@ class Summaries {
   // The summary on file for an announcement ({ id, title, text }), or null if there is none for this text.
   announcement(a) {
     const hit = this.cache.announcements[String(a.id)];
-    return hit && hit.hash === hashOf(a.title, a.text) ? hit.text : null;
+    return hit && hit.hash === hashOf(a.title, a.text) && written(hit.text) ? hit.text : null;
   }
 
   // The summary on file for an assignment, or null. `source` is the text it would be written from;
   // `key`, when given, is what names it instead (see assignment-prompt.js).
   assignment(id, source, key = source) {
     const hit = this.cache.assignments[String(id)];
-    return hit && hit.hash === hashOf(key) ? { summary: hit.summary, steps: hit.steps, headsUp: hit.headsUp } : null;
+    return hit && hit.hash === hashOf(key) && [hit.summary, ...(hit.steps || []), hit.headsUp].every(written) ? { summary: hit.summary, steps: hit.steps, headsUp: hit.headsUp } : null;
   }
 
   remember(kind, id, entry) {
@@ -82,7 +72,7 @@ class Summaries {
 
   // One text in, one JSON object out, from whoever answers (options.ask).
   // options: { system, model, think } for the other things read this way (see grades.js); a summary uses none of them.
-  // `kind` is the name the run goes under in the usage log.
+  // `kind` says what the run is for: whoever answers is told it.
   async turn(prompt, { system = SYSTEM_PROMPT, model = this.options.model, think = false, kind = 'summary' } = {}) {
     if (!this.options.ask) throw new Error('AI is off, or Easel can’t reach it right now.');
     const json = await this.options.ask(prompt, { system, model, think, kind });
@@ -164,7 +154,7 @@ class Summaries {
   }
 }
 
-const api = { Summaries, SUMMARY_SYSTEM_PROMPT: SYSTEM_PROMPT, readSummaryJson };
+const api = { Summaries, SUMMARY_SYSTEM_PROMPT: SYSTEM_PROMPT };
 if (typeof module !== 'undefined') module.exports = api;
 else Object.assign(root, api);
 })(globalThis);

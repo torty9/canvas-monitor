@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { BASE, fakeCanvas } = require('./support/fake-canvas');
 const { collectSyllabus } = require('../extension-only/lib/canvas');
 const { SyllabusLog, readSyllabi } = require('../extension-only/lib/syllabus-store');
-const { memoryStorage } = require('../extension-only/lib/storage');
+const { memoryStorage } = require('./support/memory');
 
 const DAY = 24 * 3600 * 1000;
 const course = { id: 10, code: 'BIO 101', name: 'Intro Biology' };
@@ -20,7 +20,7 @@ const read = async (name, bytes) => ({ text: new TextDecoder().decode(bytes), er
 async function collect(routes, want = { courseId: 10 }) {
   const canvas = fakeCanvas(routes);
   try {
-    return { r: await collectSyllabus(BASE, want, { bytes: true }), calls: canvas.calls };
+    return { r: await collectSyllabus(BASE, want), calls: canvas.calls };
   } finally {
     canvas.restore();
   }

@@ -30,11 +30,8 @@ function dropScripts(s) {
 }
 
 function assignmentText(html, base) {
-  const decode = (s) => String(s || '').replace(/&#(x[0-9a-f]+|\d+);/gi, (_, n) => {
-    const code = n[0].toLowerCase() === 'x' ? parseInt(n.slice(1), 16) : Number(n);
-    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
-  }).replace(/&(amp|quot|apos|nbsp|lt|gt|rsquo|lsquo|rdquo|ldquo);/g,
-    (_, n) => ({ amp: '&', quot: '"', apos: "'", nbsp: ' ', lt: '<', gt: '>', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“' })[n]);
+  const { decodeEntities } = typeof module !== 'undefined' ? require('./lib/canvas') : globalThis;
+  const decode = (s) => decodeEntities(String(s || ''), { rsquo: '’', lsquo: '‘' });
   // Far more markup than any instructions need is cut before the patterns run.
   let [s, tail] = splitMarkup(String(html || '').slice(0, HTML_MAX));
   s = dropScripts(s);
@@ -87,14 +84,16 @@ function assignmentLinks(html, base) {
 
 // options.before(ms): asked before every request, as in lib/canvas.js.
 async function collectAssignment(base, courseId, assignmentId, options = {}) {
-  if (![courseId, assignmentId].every((n) => Number.isSafeInteger(n) && n > 0)) throw new Error('Invalid assignment.');
+  const { canvasJson } = typeof module !== 'undefined' ? require('./lib/canvas') : globalThis;
+  const { isCanvasId } = typeof module !== 'undefined' ? require('./lib/raw') : globalThis;
+  if (![courseId, assignmentId].every(isCanvasId)) throw new Error('Invalid assignment.');
   const started = Date.now();
   const before = options.before || ((ms) => AbortSignal.timeout(ms));
   const signal = () => before(Math.max(1, Math.min(20000, 110000 - (Date.now() - started))));
   const get = async (pathname) => {
     const res = await fetch(base + pathname, { credentials: 'include', headers: { Accept: 'application/json' }, signal: await signal() });
     if (!res.ok || (res.url && new URL(res.url).origin !== base)) throw new Error(`Canvas didn’t send this (${res.status}). Check that you’re signed in to Canvas and can open it there.`);
-    return res.json();
+    return canvasJson(res);
   };
   const a = await get(`/api/v1/courses/${courseId}/assignments/${assignmentId}?include[]=submission&include[]=checkpoints`);
   if (a.id !== assignmentId) throw new Error('Canvas sent a different assignment.');
@@ -131,10 +130,10 @@ async function collectAssignment(base, courseId, assignmentId, options = {}) {
       if (/^https?:$/.test(url.protocol)) queue.push({ url: url.href, name: 'Outside tool', depth: 0 });
     } catch { warnings.push('The link to the outside tool couldn’t be read. Open the assignment in Canvas.'); }
   }
-  if (Number.isSafeInteger(a.annotatable_attachment_id)) queue.push({ url: `${base}/files/${a.annotatable_attachment_id}`, name: 'Document to annotate', depth: 0, named: true });
+  if (isCanvasId(a.annotatable_attachment_id)) queue.push({ url: `${base}/files/${a.annotatable_attachment_id}`, name: 'Document to annotate', depth: 0, named: true });
   // Include the student's own previous work, when Canvas exposes it.
   for (const file of a.submission?.attachments || []) {
-    if (Number.isSafeInteger(file.id)) queue.push({ url: `${base}/files/${file.id}`, name: `Previous submission: ${file.display_name || file.filename}`, depth: 0, named: true });
+    if (isCanvasId(file.id)) queue.push({ url: `${base}/files/${file.id}`, name: `Previous submission: ${file.display_name || file.filename}`, depth: 0, named: true });
   }
   const resources = [], pages = [], seen = new Set();
   let total = 0, fileCount = 0;

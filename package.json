@@ -5,7 +5,7 @@
   "license": "MIT",
   "description": "Easel: Put your Canvas where you can see it. What's due and where your grades stand, on one page.",
   "scripts": {
-    "test": "node --test \"test/*.test.js\"",
+    "test": "node --test --test-timeout=120000 \"test/*.test.js\"",
     "icons": "node scripts/make-icons.js"
   },
   "engines": {

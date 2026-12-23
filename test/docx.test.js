@@ -1,4 +1,4 @@
-// The Word reader an extension would use in place of macOS's textutil (see docs/extension-only-plan.md).
+// The Word reader an extension would use in place of macOS's textutil.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const zlib = require('node:zlib');

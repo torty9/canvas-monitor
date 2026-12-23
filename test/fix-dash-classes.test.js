@@ -237,5 +237,5 @@ test('the grade to aim for: what cannot be a target is said, Escape closes the l
   assert.equal(page.text(li.querySelector('.r .sr')), 'score');
   assert.equal(page.text(app.querySelector('.need-rows li .r .sr')), 'needed:');
   // A number too large to be one is not written as a sign.
-  assert.deepEqual([page.run('pct(Infinity)'), page.run('amount(Infinity)'), page.run('amount("1e999")'), page.run('pct(88.46)'), page.run('amount(12.345)')], ['–', '–', '–', '88.5%', (12.35).toLocaleString()]);
+  assert.deepEqual([page.run('pct(Infinity)'), page.run('amount(Infinity)'), page.run('amount("1e999")'), page.run('pct(88.46)'), page.run('amount(12.345)')], ['–', '–', '–', '88.46%', (12.35).toLocaleString()]);
 });

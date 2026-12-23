@@ -6,7 +6,7 @@ const { BASE, fakeCanvas, course } = require('./support/fake-canvas');
 const { collectSnapshot } = require('../extension-only/lib/canvas');
 const { EaselState } = require('../extension-only/lib/state');
 const { EaselApi } = require('../extension-only/lib/api');
-const { memoryStorage } = require('../extension-only/lib/storage');
+const { memoryStorage } = require('./support/memory');
 
 const CLASSES = /^\/api\/v1\/courses\?/;
 const PARTS = /^\/api\/v1\/courses\/\d+\/(assignment_groups|assignments)\?/;

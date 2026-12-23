@@ -1,7 +1,8 @@
 /* One class's syllabus as Easel saved it (syllabus.html). The page's tokens, header and
    headings are todo.css; this is only the text itself: read as text, in the page's own
    font, at a width a line can be followed across, with the line breaks it came with. */
+.syllabus-unread { margin-top: 12px; display: grid; gap: 4px; max-width: 72ch; overflow-wrap: anywhere; }
 .syllabus-part { margin-top: 28px; }
-.syllabus-part h2 { font-size: 20px; margin-bottom: 8px; overflow-wrap: anywhere; }
-.syllabus-text { max-width: 72ch; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16px; line-height: 1.55; }
+.syllabus-part h2 { font-size: 1.25rem; margin-bottom: 8px; overflow-wrap: anywhere; }
+.syllabus-text { max-width: 72ch; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1rem; line-height: 1.55; }
 .syllabus-empty { margin-top: 12px; color: var(--text-2); }

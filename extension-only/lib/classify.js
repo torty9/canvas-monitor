@@ -8,22 +8,61 @@ const EXTRA_CREDIT = /\bextra[\s-]*credit\b|\bbonus\b/i;
 const NOTHING_TO_SUBMIT = new Set(['none', 'on_paper', 'not_graded']);
 
 // Calendar events worth putting on the timeline next to assignments.
-const KEY_EVENT = /\b(exam|final|midterm|test|quiz|due|deadline|presentation)\b/i;
+// "Exam2" is written without its space, and "No class: due to weather" gives a reason, not a deadline.
+const KEY_EVENT = /\b(((exam|final|test|presentation|deadline)s?|examinations?|mid-?terms?|quiz(zes)?)\d*|due(?!\s+to\b(?!\s+(canvas|gradescope|turnitin|me)\b)))\b/i;
 
 // Announcement lines worth surfacing: a deadline-ish word plus something that looks like a date or time.
-const DEADLINE_WORD =
-  /\b(due|deadline|exams?|final|midterm|quiz(zes)?|opens?|closes?|extra credit|bonus|last (day|chance|opportunity)|no exceptions|submit)\b/i;
-const DATE_WORD =
-  /\b(\d{1,2}\/\d{1,2}|(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.? \d{1,2}|mon(day)?|tue(s|sday)?|wed(nesday)?|thu(r|rs|rsday)?|fri(day)?|sat(urday)?|sun(day)?|today|tomorrow|tonight|\d{1,2}(:\d{2})? ?(am|pm))\b/i;
+const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+const DATE = [
+  '\\d{1,2}/\\d{1,2}', '20\\d{2}-\\d{2}-\\d{2}', '\\d{1,2}\\.\\d{1,2}\\.20\\d{2}',
+  `${MONTH}\\.? \\d{1,2}(?:st|nd|rd|th)?`, `\\d{1,2}(?:st|nd|rd|th)? (?:of )?${MONTH}`,
+  'mon(?:day)?', 'tue(?:s|sday)?', 'wed(?:nesday)?', 'thu(?:r|rs|rsday)?', 'fri(?:day)?', 'sat(?:urday)?', 'sun(?:day)?',
+  'today', 'tomorrow', 'tonight', '\\d{1,2}(?::\\d{2})? ?(?:am|pm)',
+].join('|');
+const DATE_WORD = new RegExp(`\\b(?:${DATE})\\b`, 'i');
+const DEADLINE_WORD = new RegExp(`\\b(?:${[
+  'due', 'deadlines?', '(?:exam|test)s?\\d*', 'quiz(?:zes)?\\d*', 'finals?', 'mid-?terms?', 'presentations?', 'extra credit', 'bonus',
+  'opens?', 'closes?', 'last (?:day|chance|opportunity)', 'no exceptions', 'submit', 'submissions?', 'upload',
+  // "turn in your draft", "hand it in"
+  '(?:turn|hand)(?:ed|ing)? (?:in|(?:it|them|this|these|your|the|a|all)\\b[^.!?]{0,40}? in)',
+  'moved', 'cancell?ed', 'postponed', 'rescheduled', 'extended', 'extension', 'no class',
+  // "send me your topic by Friday"
+  `(?:by|before|no later than) (?:(?:this|next|the) )?(?=(?:${DATE})\\b)`,
+].join('|')})\\b`, 'i');
 
 const STEP_LABEL = { reply_to_topic: 'First post', reply_to_entry: 'Replies' };
 
-// "Final Exam (no bonus questions)" says what it is not.
-const isExtra = (name) => EXTRA_CREDIT.test(String(name || '').replace(/\b(no|not|without|non)[\s-]+(extra[\s-]*credit|bonus)\b/gi, ' '));
+// Extra credit is work that is there for that alone: "Extra credit: museum visit", "LBJ Library (extra
+// credit)", "Bonus quiz". Homework that only has some in it counts like any other homework, so what a name
+// says beside its own subject is left out first: "(includes a bonus problem)", "+ extra credit",
+// "2 bonus points available". So is "no bonus questions", which says what it is not, and the Bonus Army.
+// A part with the word right behind it is such an aside only in brackets or after "is": "Homework 9 (problem 5 bonus)",
+// "Homework 9: problem 5 is extra credit". "Practice Problems for Extra Credit" and "Quiz 3 Part 2 Bonus" are all of it.
+const EC = '(?:extra[\\s-]*credit|bonus)';
+const PIECE = '(?:questions?|problems?|exercises?|sections?|parts?|portions?|points?|pts)';
+const ASIDES = [
+  `\\b(?:no|not|without|non)[\\s-]+(?:(?:an?|any|for)\\s+)?${EC}\\b`,
+  `(?<=\\S\\s*)(?:(?:\\bwith|\\bw/|\\bincl(?:udes?|uding|\\.)?|\\bcontains?|\\bcontaining|\\bhas|\\bhaving|\\bplus|\\band|&|\\+)\\s*)(?:(?:an?|the|its|some|one|two|three|up to|\\d+|optional|possible|additional|small)\\s+)*${EC}\\b`,
+  `(?<=\\S\\s*)\\b${EC}(?:\\s+${PIECE})?\\s+(?:is\\s+|are\\s+)?(?:available|included|inside|possible|at the end)\\b`,
+  `(?<=\\S\\s*)\\b${PIECE}\\s+[\\w#&,\\s-]{1,16}?(?:\\s+(?:is|are|for|as))?\\s+${EC}\\b(?=[^()\\[\\]]*[)\\]])`,
+  `(?<=\\S\\s*)\\b${PIECE}\\s+[\\w#&,\\s-]{0,16}?\\b(?:is|are)\\s+${EC}\\b`,
+  '\\bbonus(?=\\s+(?:army|march(?:ers)?|bill|expeditionary)\\b)',
+].map((s) => new RegExp(s, 'gi'));
+const isExtra = (name) => EXTRA_CREDIT.test(ASIDES.reduce((s, re) => s.replace(re, ' '), String(name || '')));
+// A category: "Homework and extra credit" or "Extra credit, participation" holds more than extra credit.
+// "Talks and events (extra credit)" does not.
+function isExtraGroup(name) {
+  if (!isExtra(name)) return false;
+  if (new RegExp(`[(:–—-]\\s*(?:optional,?\\s+)?${EC}\\b[^()]*\\)?\\s*$`, 'i').test(name)) return true;
+  const parts = String(name).split(/\s*(?:[/&+,;]|\band\b)\s*/i);
+  return EXTRA_CREDIT.test(parts[0]) && (!new RegExp(`^\\s*${EC}\\s*$`, 'i').test(parts[0]) || parts.every((s) => EXTRA_CREDIT.test(s)));
+}
 
 function kindOf(a, group, weightsActive) {
   const types = a.submission_types || [];
-  if (isExtra(a.name) || isExtra(group && group.name)) {
+  // Work worth nothing in a category that mentions extra credit is the extra credit in it.
+  const spare = () => !a.points_possible && [a.name, group && group.name].some((s) => EXTRA_CREDIT.test(String(s || '').replace(ASIDES[0], ' ')));
+  if (isExtra(a.name) || isExtraGroup(group && group.name) || spare()) {
     return { kind: 'extra' };
   }
   if (a.grading_type === 'not_graded' || types.includes('not_graded')) {
@@ -41,14 +80,18 @@ function kindOf(a, group, weightsActive) {
   return { kind: 'graded' };
 }
 
+// One step of a discussion. Canvas says when it was handed in and what it scored, and leaves out
+// the word "submitted" or "graded" that whole assignments have.
 function subDone(s) {
-  return Boolean(s && (s.submitted_at || s.workflow_state === 'submitted' || s.workflow_state === 'pending_review' ||
-    (s.workflow_state === 'graded' && s.score != null)));
+  return Boolean(s && (s.excused || s.submitted_at || s.workflow_state === 'submitted' || s.workflow_state === 'pending_review' ||
+    (s.score != null && !s.missing)));
 }
 
 function statusOf(a) {
   const s = a.submission || {};
   if (s.excused) return 'excused';
+  // Sent back by the teacher ("Reassign"): the old score and hand-in stay in Canvas until it is handed in again.
+  if (s.redo_request) return 'todo';
   // Graded beats submitted: most graded work was also submitted, and Canvas keeps its submitted_at.
   if (s.workflow_state === 'graded' && s.score != null && !s.missing) return 'graded';
   if (s.submitted_at || s.workflow_state === 'submitted' || s.workflow_state === 'pending_review') {
@@ -74,6 +117,9 @@ function stepsOf(a) {
     .sort((x, y) => String(x.due || '9').localeCompare(String(y.due || '9')));
 }
 
+// Something of its own beside the assignment it is named after: a retake, corrections, a study guide.
+const BESIDE = /\b(re-?takes?|re-?dos?|re-?tests?|re-?writes?|re-?submissions?|(?<!(genetic|chemical) )make-?\s?ups?|corrections?|revisions?|study guides?|peer reviews?|extra[\s-]*credit)\b/i;
+
 // Some instructors leave the real assignment undated and post a separate
 // 0-point "<Thing> 11 due" placeholder that carries the date. Pair them up so
 // the real assignment shows the date and the placeholder disappears.
@@ -84,14 +130,16 @@ function linkReminders(assignments) {
     const m = /^(.+?)\s*#?(\d+)\s+due\s*$/i.exec((r.name || '').trim());
     if (!m) continue;
     const keyword = m[1].trim().toLowerCase();
-    const num = new RegExp(`\\b${m[2]}\\b`);
+    // Homework 1 is not Homework 1.5, and Quiz 2 is not its retake.
+    const num = new RegExp(`(?<!\\d\\.)\\b${m[2]}\\b(?!\\.\\d)`);
     const targets = assignments.filter(
       (t) =>
         t.id !== r.id &&
         !t.due_at &&
         t.points_possible > 0 &&
         (t.name || '').toLowerCase().startsWith(keyword) &&
-        num.test(t.name)
+        num.test(t.name) &&
+        BESIDE.test(t.name) === BESIDE.test(r.name)
     );
     if (targets.length === 1) links.set(r.id, targets[0]);
   }
@@ -100,7 +148,8 @@ function linkReminders(assignments) {
 
 function courseIdOf(contextCode) {
   const m = /^course_(\d+)$/.exec(String(contextCode || ''));
-  return m ? Number(m[1]) : null;
+  // An id too long for a number is text everywhere (see raw.js).
+  return m ? (Number.isSafeInteger(Number(m[1])) ? Number(m[1]) : m[1]) : null;
 }
 
 function deadlineLines(text) {
@@ -125,6 +174,7 @@ function buildItems(snapshot, baseUrl, extras = {}) {
     return url.startsWith(origin + '/') ? url : fallback;
   };
   const known = new Set();
+  const now = Number.isFinite(extras.now) ? extras.now : Date.now();
 
   for (const { c, groups, as } of snapshot) {
     known.add(c.id);
@@ -173,11 +223,17 @@ function buildItems(snapshot, baseUrl, extras = {}) {
       let status = statusOf(a);
       let stepDue = null;
       if (steps) {
-        if (steps.every((x) => x.done)) status = status === 'todo' ? 'submitted' : status;
+        const told = Boolean((s.subs && s.subs.length) || (s.sub_assignment_submissions && s.sub_assignment_submissions.length));
+        const ahead = steps.find((x) => !x.done && x.due && Date.parse(x.due) > now);
+        // Something was handed in, and Canvas did not say for which step (as in data kept by an older Easel).
+        const begun = !told && Boolean(s.submitted_at || s.score != null || status === 'submitted');
+        if (steps.every((x) => x.done) && !s.redo_request) status = status === 'todo' ? 'submitted' : status;
         // Canvas calls the discussion submitted after the first post; while it says a step is
-        // still open, there is still something to do. Without step details its word stands.
-        else if ((status === 'submitted' || status === 'graded') && ((s.subs && s.subs.length) || (s.sub_assignment_submissions && s.sub_assignment_submissions.length))) status = 'todo';
-        const next = steps.find((x) => !x.done && x.due) || [...steps].reverse().find((x) => x.due);
+        // still open, there is still something to do. Without step details its word stands, unless
+        // a step is still ahead: better shown once too often than a deadline left out.
+        else if (told ? status === 'submitted' || status === 'graded' : status === 'submitted' && ahead) status = 'todo';
+        // What is left of it may have no date. Then the item has none: that of a step already done is not when it is due.
+        const next = (begun && ahead) || steps.find((x) => !x.done && x.due) || (told && steps.some((x) => !x.done) ? null : [...steps].reverse().find((x) => x.due));
         stepDue = next ? next.due : null;
       }
 
@@ -189,6 +245,7 @@ function buildItems(snapshot, baseUrl, extras = {}) {
         kind,
         why: why || null,
         status,
+        redo: Boolean(s.redo_request && !s.excused),
         score: s.score != null ? s.score : null,
         points: a.points_possible || 0,
         due: a.due_at || stepDue || (guess && guess.due) || null,
@@ -250,5 +307,5 @@ function buildItems(snapshot, baseUrl, extras = {}) {
   return { courses, items, announcements, events };
 }
 
-if (typeof module !== 'undefined') module.exports = { buildItems };
-else Object.assign(globalThis, { buildItems }); // for the background script, which is a module
+if (typeof module !== 'undefined') module.exports = { buildItems, isExtra };
+else Object.assign(globalThis, { buildItems, isExtra }); // for the background script, which is a module

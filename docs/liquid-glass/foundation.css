@@ -1,5 +1,5 @@
 /* ===== Easel · Liquid Glass foundation =====
-   Pasted, whole and unchanged, at the top of dashboard.css and of todo.css (see SPEC.md §3). It holds what the
+   Pasted, whole and unchanged, at the top of dashboard.css and of todo.css (see docs/liquid-glass/README.md). It holds what the
    two files must agree on: the tokens, the ambient backdrop, the focus ring, the button family, the switch, and
    the answers to the reader's own settings (less transparency, more contrast, less motion, forced colours, no
    backdrop-filter). Everything else in either file is built from these tokens.
@@ -32,7 +32,6 @@
   --sep: rgba(60, 60, 67, .13);
   --accent-soft: rgba(0, 113, 227, .1);
   --red-soft: rgba(255, 59, 48, .1);
-  --orange-soft: rgba(255, 149, 0, .14);
   --green-soft: rgba(52, 199, 89, .16);
   --purple-soft: rgba(175, 82, 222, .12);
   --backdrop: rgba(0, 0, 0, .32);
@@ -104,31 +103,14 @@
   --r-xl: 28px;
   --r-full: 999px;
 
-  /* Space: a 4px grid. */
-  --sp-1: 4px;
-  --sp-2: 8px;
-  --sp-3: 12px;
-  --sp-4: 16px;
-  --sp-5: 20px;
-  --sp-6: 24px;
-  --sp-8: 32px;
-
-  /* Type: the sizes Easel already uses, named. Nothing outside this scale. */
-  --fs-display: 34px;
-  --fs-display-s: 28px;
-  --fs-title: 22px;
-  --fs-headline: 17px;
-  --fs-body: 15px;
-  --fs-callout: 14px;
-  --fs-footnote: 13px;
-  --fs-caption: 12px;
+  /* Type. Every size of text is in rem, so it follows the font size set in Chrome: 1rem is that size, 16px unless the
+     student has changed it. So no font size on the root, and none in px. */
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
 
   /* Motion. --ease settles without overshoot; the springs carry a little past and come back (1.5% and 7%),
      so their durations are longer than they feel: the first 40% of the time does 95% of the travel. */
   --ease: cubic-bezier(.2, .8, .2, 1);
-  --ease-exit: cubic-bezier(.4, 0, 1, 1);
   --spring: linear(0, .048 4%, .159 8%, .44 16%, .631 22%, .78 28%, .884 34%, .95 40%, .996 48%, 1.012 56%, 1.014 64%, 1.006 80%, 1);
   --spring-bouncy: linear(0, .071 4%, .234 8%, .526 14%, .702 18%, .844 22%, .947 26%, 1.014 30%, 1.052 34%, 1.067 40%, 1.05 50%, 1.011 62%, .996 76%, 1);
   --t-press: .1s;
@@ -167,7 +149,6 @@
     --sep: rgba(84, 84, 88, .6);
     --accent-soft: rgba(10, 132, 255, .2);
     --red-soft: rgba(255, 69, 58, .16);
-    --orange-soft: rgba(255, 159, 10, .16);
     --green-soft: rgba(48, 209, 88, .18);
     --purple-soft: rgba(191, 90, 242, .18);
     --backdrop: rgba(0, 0, 0, .55);
@@ -281,13 +262,15 @@ body::before {
 
 /* ----- 4. Focus: one ring, for every control ----- */
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* On words in a line (a link, a text button, a disclosure's label), close and softly rounded, so it never touches the next word. */
+a:not(.btn):focus-visible, .linkish:focus-visible, summary:focus-visible { outline-offset: 1px; border-radius: var(--r-xs); }
 
 /* ----- 5. Buttons -----
    In the content layer a button is a filled capsule (no glass: it lies on a card). The bar and the page header
-   turn theirs into glass by setting --btn-bg and --btn-shadow (see "glass control" in SPEC.md). */
+   turn theirs into glass by setting --btn-bg and --btn-shadow ("clear glass" in that README). */
 .btn {
   --btn-bg: var(--fill); --btn-bg-hover: var(--fill-strong); --btn-bg-active: var(--fill-strong); --btn-shadow: 0 0 0 0 transparent;
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: 13px; font-weight: 600;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: .8125rem; font-weight: 600;
   color: var(--text); background-color: var(--btn-bg); border: 0; border-radius: var(--r-full); min-height: 32px; padding: 0 14px;
   box-shadow: var(--btn-shadow); cursor: pointer; white-space: nowrap; text-decoration: none; -webkit-tap-highlight-color: transparent;
   transition: background-color var(--t-fast), box-shadow var(--t-fast), opacity var(--t-fast), scale var(--t-slide) var(--spring);
@@ -303,17 +286,6 @@ body::before {
   --btn-bg: var(--accent); --btn-bg-hover: var(--accent-hover); --btn-bg-active: var(--accent-hover); --btn-shadow: var(--tint-rim), var(--tint-shadow);
   color: var(--on-accent); background-image: var(--tint-shade);
 }
-/* A second emphasis: colour in the words, never in a second background. */
-.btn.tint { color: var(--link); --btn-bg: var(--accent-soft); --btn-bg-hover: var(--accent-soft); --btn-bg-active: var(--accent-soft); }
-.btn.small { min-height: 28px; padding: 0 11px; }
-.btn.big { min-height: 40px; padding: 0 20px; font-size: 15px; }
-.btn.icon { width: 32px; padding: 0; }
-.btn.icon .ic { width: 16px; height: 16px; }
-.btn.busy .ic { animation: spin .9s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-/* "Continue with ChatGPT", in ChatGPT's own black and white: a brand mark, so it is solid, not tinted glass. */
-.btn.gpt { --btn-bg: #000; --btn-bg-hover: #000; --btn-bg-active: #000; --btn-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 1px 2px rgba(0, 0, 0, .2), 0 4px 12px rgba(0, 0, 0, .16); color: #fff; background-image: none; }
-@media (prefers-color-scheme: dark) { .btn.gpt { --btn-bg: #fff; --btn-bg-hover: #fff; --btn-bg-active: #fff; --btn-shadow: inset 0 -1px 0 rgba(0, 0, 0, .12), 0 1px 2px rgba(0, 0, 0, .4); color: #000; } }
 
 /* ----- 6. Switch -----
    A filled track in the content layer; the thumb is the one bright moving part, and it stretches while pressed. */

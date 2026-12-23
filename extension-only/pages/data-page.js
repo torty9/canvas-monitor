@@ -14,40 +14,16 @@
       return null; // the browser will not hand it out: then there is nothing of the kind to list
     }
   })();
-  let note = null;
+  let note = null; // what the last export or erase did: { text, left }, `left` being what went wrong or is still to do
   let listOpen = false; // "What is kept", open or not, across redraws
 
-  function h(tag, attrs, ...kids) {
-    const el = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs || {})) {
-      if (v == null || v === false) continue;
-      if (k === 'class') el.className = v;
-      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-      // The pages' policy refuses a style attribute; a style set from script is allowed.
-      else if (k === 'style') el.style.cssText = v;
-      else el.setAttribute(k, v === true ? '' : v);
-    }
-    for (const kid of kids.flat()) {
-      if (kid == null || kid === false) continue;
-      el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
-    }
-    return el;
-  }
   const size = (bytes) => (bytes < 1024 ? `${bytes} ${bytes === 1 ? 'byte' : 'bytes'}` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024).toLocaleString()} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
   let erasing = false;
   let keep = ''; // the id of the button the keyboard was on, found again after a redraw
 
-  // Said once by a screen reader, from the page's one status line (#say): the section is drawn
-  // again whole, so it is not a live region itself.
-  function announce(text) {
-    const line = document.getElementById('say');
-    if (!line || !text) return;
-    line.textContent = '';
-    setTimeout(() => { line.textContent = text; }, 60);
-  }
-  function tell(text) {
-    note = text;
-    announce(text);
+  function tell(text, left = '') {
+    note = { text, left };
+    announce([text, left].filter(Boolean).join(' '));
     return render();
   }
 
@@ -62,15 +38,8 @@
       setTimeout(() => URL.revokeObjectURL(url), 60000);
       await tell(`Exported ${filename} to your downloads.`);
     } catch (err) {
-      await tell(`Couldn’t make the export.${reasonOf(err)} Try again.`);
+      await tell('', `${withReason('Couldn’t make the export', err && err.message)} Try again.`);
     }
-  }
-
-  // Why something failed, as a sentence of its own with a space in front: capital first, stopped at the end. Nothing when there is no reason.
-  function reasonOf(err) {
-    const text = String((err && err.message) || '').trim();
-    if (!text) return '';
-    return ` ${text[0].toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`;
   }
 
   // Asked in a sheet of Easel's own, not the browser's box. Resolves true for a yes.
@@ -129,70 +98,98 @@
       reply = null;
     }
     const said = [];
+    const left = []; // what is not erased, and what the student can do about it
     try {
       if (reply && reply.ok === true) {
         erasePageKeys();
         said.push('Everything is erased. Easel starts from its first page again.');
-        if (reply.chatgpt && reply.chatgpt.revoked === false) said.push(`Signed out of ChatGPT here. ${NOT_TOLD}`);
+        if (reply.chatgpt && reply.chatgpt.revoked === false) left.push(`Signed out of ChatGPT here. ${NOT_TOLD}`);
         // The helper did not delete its copy: it would not, it is too old to know how, or it could not be asked.
         const why = { refused: 'because Easel’s helper wouldn’t delete it', old: 'because the helper on this computer is an older one that can’t delete it', 'not-reached': 'because Easel couldn’t reach its helper' }[reply.helper];
-        if (reply.claude && why) said.push(`The copy of your class data kept for Claude Code is still in the .easel folder in your home folder, ${why}. Delete that folder to remove it.`);
+        if (reply.claude && why) left.push(`The copy of your class data kept for Claude Code is still in the .easel folder in your home folder, ${why}. Delete that folder to remove it.`);
       } else {
-        await eraseData(storage, page);
+        // The sign-in first: a database that can't be opened ends the rest with its reason.
         const signedOut = await eraseChatgptHere();
-        said.push('Everything Easel keeps in this browser is erased. Easel couldn’t finish the rest.');
-        if (signedOut) said.push('The ChatGPT sign-in was removed here, but ChatGPT wasn’t told. To be sure, remove Easel in your ChatGPT settings.');
-        said.push('If you used Claude, a copy of your class data may remain in the .easel folder in your home folder. Delete that folder to remove it.');
+        await eraseData(storage, page);
+        said.push('Everything Easel keeps in this browser is erased.');
+        left.push('Easel couldn’t finish the rest.');
+        if (signedOut) left.push('The ChatGPT sign-in was removed here, but ChatGPT wasn’t told. To be sure, remove Easel in your ChatGPT settings.');
+        left.push('If you used Claude, a copy of your class data may remain in the .easel folder in your home folder. Delete that folder to remove it.');
       }
     } catch (err) {
-      said.push(`Couldn’t erase everything.${reasonOf(err)} Try again.`);
+      left.push(`${withReason('Couldn’t erase everything', err && err.message)} Try again.`);
     }
     erasing = false;
-    await tell(said.join(' '));
+    await tell(said.join(' '), left.join(' '));
     // The sections above show what is gone: no Canvas link, AI off.
     window.dispatchEvent(new Event('easel-erased'));
   }
 
+  const noteLine = () => note && h('p', { id: 'note' }, note.text, note.text && note.left && ' ', note.left && h('span', { class: 'why' }, note.left));
+  const eraseButton = (nothing) => h('button', { class: 'btn danger', type: 'button', id: 'erase', onclick: eraseAll, disabled: erasing || nothing }, erasing ? 'Erasing…' : 'Erase everything');
+
   let drawn = false;
-  async function render() {
+  let shown = ''; // the list as it was last drawn
+  // onlyIfNew: another tab changed something. Drawn again only when that changes the list, so a
+  // line being selected stays selected.
+  async function render(onlyIfNew = false) {
     let list;
     try {
       list = await dataInventory(storage, page);
     } catch (err) {
-      const why = `Couldn’t open your Easel data.${reasonOf(err)} Reload this page.`;
-      announce(why);
-      return app.replaceChildren(h('div', { class: 'card' }, h('p', { class: 'why' }, why)));
+      const why = `${withReason('Couldn’t open your Easel data', err && err.message)} Reload this page.`;
+      // It can still be erased: only the database is closed to Easel, and not everything is in there.
+      if (!note) announce(why);
+      if (document.activeElement && document.activeElement.id === 'erase') keep = 'erase';
+      app.replaceChildren(h('div', { class: 'card' },
+        h('p', { class: 'why' }, why),
+        noteLine(),
+        h('p', {}, !note && 'You can still erase what Easel keeps. ', 'Removing Easel from Chrome also removes everything it kept in this browser.'),
+        h('div', { class: 'actions' }, eraseButton(false))));
+      if (!erasing) {
+        if (keep === 'erase') document.getElementById('erase').focus();
+        keep = '';
+      }
+      return;
     }
+    if (onlyIfNew && (erasing || JSON.stringify(list) === shown)) return;
+    shown = JSON.stringify(list);
     const total = list.reduce((sum, x) => sum + x.bytes, 0);
-    if (app.contains(document.activeElement) && document.activeElement.id) keep = document.activeElement.id;
+    if (app.contains(document.activeElement)) keep = document.activeElement.id || 'state';
     app.replaceChildren(
       h('div', { class: 'card' },
         h('div', { class: 'set' },
           h('div', { class: 'set-text' },
-            h('span', { class: 'set-name', id: 'state' }, list.length ? `${size(total)} kept in this browser` : 'Nothing is kept in this browser yet'),
+            h('span', { class: 'set-name', id: 'state', tabindex: '-1' }, list.length ? `${size(total)} kept in this browser` : 'Nothing is kept in this browser yet'),
             h('span', { class: 'set-note' }, 'On this computer only. The makers of Easel never receive any of it.')),
           h('div', { class: 'actions' },
-            h('button', { class: 'btn', type: 'button', id: 'export', onclick: exportAll, disabled: erasing }, 'Export'),
-            h('button', { class: 'btn danger', type: 'button', id: 'erase', onclick: eraseAll, disabled: erasing || !list.length }, erasing ? 'Erasing…' : 'Erase everything'))),
-        note && h('p', { id: 'note' }, note),
+            h('button', { class: 'btn', type: 'button', id: 'export', onclick: exportAll, disabled: erasing || !list.length }, 'Export'),
+            eraseButton(!list.length))),
+        noteLine(),
         h('p', {}, 'What Easel reads from your Canvas stays in this browser. There’s no Easel account, and nothing is sent anywhere unless you turn on AI. ',
-          h('a', { href: 'privacy.html' }, 'The privacy policy'), ' says this in full.'),
+          h('a', { href: 'privacy.html', id: 'policy' }, 'The privacy policy'), ' says this in full.'),
         h('p', {}, 'The export is a ZIP with one readable file per thing kept. Erasing removes all of it. Removing Easel from Chrome also removes everything it kept in this browser.'),
         h('p', {}, 'If you use Claude, Easel’s helper keeps a copy of your class data for Claude Code in the .easel folder in your home folder. Erasing asks the helper to delete that copy, and tells you if it couldn’t. Removing Easel from Chrome doesn’t delete it. To remove it, delete the .easel folder yourself. Claude Code keeps its own record of each conversation, as it does for anything you ask it.'),
         h('p', {}, 'If you connected ChatGPT, the sign-in Easel holds for it is kept apart from this list. It is never in the export, and erasing signs Easel out of ChatGPT.'),
         list.length ? h('details', { class: 'more', id: 'kept', open: listOpen, ontoggle: (e) => { listOpen = e.target.open; } },
-          h('summary', {}, `What is kept (${list.length})`),
+          h('summary', { id: 'kept-title' }, `What is kept (${list.length})`),
           h('div', { class: 'inner' }, h('ul', { id: 'inventory' }, list.map((x) => h('li', {}, `${x.what} · ${size(x.bytes)}`))))) : null));
-    // The keyboard stays on the button it pressed; once Erase has nothing left to erase, on Export.
-    const again = keep && document.getElementById(keep);
+    // The keyboard stays on the button it pressed. After an erase there is nothing left to export or
+    // erase, and it goes to the line that says so. A student who has gone on to another part of
+    // Settings meanwhile is left there.
+    const lost = !document.activeElement || document.activeElement === document.body;
+    const again = keep && lost && document.getElementById(keep);
     if (again && !again.disabled) again.focus();
-    else if (again && !erasing) document.getElementById('export').focus();
+    else if (again && !erasing) document.getElementById('state').focus();
     if (!erasing) keep = '';
     if (!drawn) {
       drawn = true;
       window.dispatchEvent(new Event('easel-drawn'));
     }
   }
+
+  // An item was added, Canvas was read or everything was erased in another tab (settings-page.js says so).
+  window.addEventListener('easel-changed', () => { if (drawn) render(true); });
 
   render();
 })();

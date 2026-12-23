@@ -10,12 +10,12 @@ const { tidyText } = typeof module !== 'undefined' ? require('./syllabus-text') 
 const MATERIAL_MAX_BYTES = 25 * 1024 * 1024;
 const MATERIAL_READABLE = new Set(['pdf', 'docx', 'doc', 'rtf', 'txt', 'html', 'htm', 'pptx']);
 // What a file is when its name in Canvas has lost its extension: the type Canvas states.
-// file-text.js, which reads the file, knows the same types.
 const BY_TYPE = {
   'application/pdf': 'pdf', 'text/plain': 'txt', 'text/html': 'html', 'application/msword': 'doc', 'application/rtf': 'rtf', 'text/rtf': 'rtf',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
 };
+// The kind of a file by the extension of its name, or else by the type Canvas states for it.
 const fileKind = (name, type) => {
   const ext = ((/\.([a-z0-9]+)$/i.exec(String(name || '')) || [])[1] || '').toLowerCase();
   return MATERIAL_READABLE.has(ext) ? ext : BY_TYPE[String(type || '').split(';')[0].trim().toLowerCase()] || ext;
@@ -44,13 +44,14 @@ function materialSkipReason(f) {
   return null;
 }
 
-// The files of one class that still have to be downloaded, most useful first.
+// The files of one class that still have to be downloaded: the ones not tried yet before those a
+// try has failed on (one may stop the reader every time), and of these the most useful first.
 function materialNeed(rec) {
   return rec.files
     .filter((f) => !materialSkipReason(f) && !(f.heldVersion && f.heldVersion === f.updatedAt) && (f.attempts || 0) < 3)
     .map((f, i) => ({ f, i, first: PRIORITY.test(`${f.name} ${f.from}`) }))
     // After the priority files, the newest part of the course first: that is what the next exam covers.
-    .sort((a, b) => (b.first - a.first) || (b.i - a.i))
+    .sort((a, b) => ((a.f.attempts || 0) - (b.f.attempts || 0)) || (b.first - a.first) || (b.i - a.i))
     .map((x) => x.f.id);
 }
 
@@ -77,6 +78,8 @@ function materialOutline(prev, course, body, now) {
   }));
   const pages = list(body.pages, 60).map((p) => ({
     slug: str(p && p.slug, 200), title: str(p && p.title, 300) || 'Page', updatedAt: isoOrNull(p && p.updatedAt), url: web(p && p.url), text: tidyText(p && p.text),
+    // The files it links to, so that they are known without opening the page again while it does not change.
+    ...(p && Array.isArray(p.files) ? { files: p.files.map(fileId).filter(Boolean).slice(0, 200) } : {}),
     ...(p && p.front ? { front: true } : {}),
   })).filter((p) => p.slug && p.text);
   const announcements = list(body.announcements, 200).map((a) => ({
@@ -129,6 +132,8 @@ function materialOutline(prev, course, body, now) {
     // When a look at the class last fell short, what fell short, and how many looks in a row did:
     // it is tried again soon, and then less and less often (MaterialsLog.wanted).
     failedAt: incomplete ? now : null, failed: fellShort, failures: incomplete ? ((prev && prev.failures) || 0) + 1 : 0,
+    // No look at the class has been a full one yet: the first that is, is said in Easel activity.
+    partial: incomplete && (!prev || Boolean(prev.partial)),
   };
   if (materialNeed(rec).length) rec.announcedDone = false; // say so again once these are read
   // Text of files that are gone from the class is removed with them, once a listing that worked says so.
@@ -145,7 +150,7 @@ function materialSummary(rec) {
     files: rec.files.length, readable: rec.files.filter((f) => !materialSkipReason(f)).length, read, pending: materialNeed(rec).length };
 }
 
-const api = { MATERIAL_MAX_BYTES, MATERIAL_READABLE, materialSkipReason, materialNeed, materialOutline, materialSummary };
+const api = { MATERIAL_MAX_BYTES, MATERIAL_READABLE, fileKind, materialSkipReason, materialNeed, materialOutline, materialSummary };
 if (typeof module !== 'undefined') module.exports = api;
 else Object.assign(root, api);
 })(globalThis);

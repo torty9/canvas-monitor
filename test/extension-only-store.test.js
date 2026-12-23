@@ -9,16 +9,18 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const store = require('../store/package');
 const { exportData, eraseData, dataInventory } = require('../extension-only/lib/your-data');
-const { memoryStorage } = require('../extension-only/lib/storage');
+const { memoryStorage } = require('./support/memory');
 const { unzip } = require('../extension-only/lib/unzip');
 const { EaselState } = require('../extension-only/lib/state');
 
 const ROOT = path.join(__dirname, '..');
 const EXT = path.join(ROOT, 'extension-only');
+// The package is made of what git knows: without a repository there is nothing to test it against.
+const NEEDS_GIT = { skip: !store.inRepository() && store.NEEDS_REPOSITORY };
 // The words of a page, without its markup: what a reader of the privacy policy reads.
 const wordsOf = (html) => html.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(style|head|header)\b[\s\S]*?<\/\1>/g, ' ').replace(/<\/?a\b[^>]*>/g, '').replace(/<[^>]+>/g, ' ').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim();
 
-test('the package: fit to upload, complete, and nothing in it that should not ship', (t) => {
+test('the package: fit to upload, complete, and nothing in it that should not ship', NEEDS_GIT, (t) => {
   assert.deepEqual(store.problems(), []);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'easel-store-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -59,7 +61,7 @@ test('the package: fit to upload, complete, and nothing in it that should not sh
   assert.match(published, /<title>Easel: privacy policy<\/title>/);
 });
 
-test('the package, as a store user gets it: no page calls Easel by a developer\'s name for it', () => {
+test('the package, as a store user gets it: no page calls Easel by a developer\'s name for it', NEEDS_GIT, () => {
   const packaged = new Map(store.files().map(([name, bytes]) => [name, bytes.toString('utf8')]));
   // Tab titles: "Easel" and "<Page> · Easel", whatever the folder's own pages say.
   const title = (name) => /<title>([^<]*)<\/title>/.exec(packaged.get(name))[1];
@@ -163,7 +165,7 @@ test('the privacy policy: one page, with no script, that says what the code does
   }
   // And the code agrees: no timer reads Canvas, nothing is written to Canvas, no address but Canvas's is fetched.
   assert.doesNotMatch(fs.readFileSync(path.join(EXT, 'worker.js'), 'utf8'), /alarms|setInterval/);
-  // Every request to Canvas first asks whether a page of Easel is still open (test/extension-only-extension.test.js
+  // Every request to Canvas first asks whether a page of Easel is still open (test/extension-only-background-erase.test.js
   // closes one in the middle of a read), and a trial run of the AI is refused while AI is off.
   for (const file of ['lib/canvas.js', 'assignment.js', 'materials.js']) {
     const source = fs.readFileSync(path.join(EXT, file), 'utf8');

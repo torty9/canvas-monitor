@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const crypto = require('node:crypto');
-const { memoryArea } = require('../extension-only/lib/storage');
+const { memoryArea } = require('./support/memory');
 const { ChatGPT, ChatGPTError, pickModels, CHATGPT_ORIGINS } = require('../extension-only/lib/chatgpt');
 const { chatgptChat, chatDateSlips, chatTool, chatToolLabel, CHATGPT_CHAT_PROMPT, CHATGPT_CHAT_TOOLS } = require('../extension-only/lib/chatgpt-chat');
 const { dateSlips } = require('../lib/chat');
@@ -129,7 +129,7 @@ test('who signed in is taken only from an ID token that OpenAI signed for this s
     ['from another issuer', (ai) => { ai.idClaims = { iss: 'https://auth.example.com' }; }],
     ['meant for another app', (ai) => { ai.idClaims = { aud: 'oaiapp_other' }; }],
     ['for another sign-in', (ai) => { ai.idClaims = { nonce: 'replayed' }; }],
-    ['run out', (ai) => { ai.idClaims = { exp: Math.floor(NOW.getTime() / 1000) - 5 }; }],
+    ['not saying until when it is good', (ai) => { ai.idClaims = { exp: undefined }; }],
     ['naming nobody', (ai) => { ai.idClaims = { sub: '' }; }],
   ];
   for (const [what, forge] of forgeries) {

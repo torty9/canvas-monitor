@@ -11,7 +11,7 @@ const { buildContext } = require('../extension-only/lib/chat-context');
 const { chatTool, chatDateSlips } = require('../extension-only/lib/chatgpt-chat');
 const { dateSlips } = require('../lib/chat');
 const { ChatGPT } = require('../extension-only/lib/chatgpt');
-const { memoryArea, memoryStorage } = require('../extension-only/lib/storage');
+const { memoryArea, memoryStorage } = require('./support/memory');
 const { dataInventory } = require('../extension-only/lib/your-data');
 const { said, stream, json } = require('./support/fake-openai');
 
@@ -232,12 +232,13 @@ test('a short ChatGPT rate limit is "busy", waited out once when OpenAI says how
 
 test('"What is kept" names the class of each syllabus and each class\'s materials', async () => {
   const storage = memoryStorage({ kept: { classes: { 10: { code: 'BIO 101', name: 'Intro Biology' }, 11: { code: 'CHEM 105', name: 'Chemistry' } } },
-    cache: { 'syllabus.10': { courseId: 10 }, 'syllabus.11': { courseId: 11 }, 'syllabus.12': { courseId: 12 }, 'materials.11': { courseId: 11 }, 'packet.10-100': {}, 'material-text.11.5': 'x' } });
+    cache: { 'syllabus.10': { courseId: 10 }, 'syllabus.11': { courseId: 11 }, 'syllabus.12': { courseId: 12 }, 'materials.11': { courseId: 11 }, 'material-files.11': { courseId: 11 }, 'packet.10-100': {}, 'material-text.11.5': 'x' } });
   const what = Object.fromEntries((await dataInventory(storage)).map((x) => [x.key, x.what]));
   assert.equal(what['syllabus.10'], 'One class’s syllabus, as saved: BIO 101');
   assert.equal(what['syllabus.11'], 'One class’s syllabus, as saved: CHEM 105');
   assert.equal(what['syllabus.12'], 'One class’s syllabus, as saved', 'a class Easel no longer knows');
-  assert.equal(what['materials.11'], 'One class’s modules, pages, and announcements, and the list of its files: CHEM 105');
+  assert.equal(what['materials.11'], 'One class’s modules, pages, and announcements: CHEM 105');
+  assert.equal(what['material-files.11'], 'The list of one class’s files, and which of them Easel has read: CHEM 105');
   assert.equal(what['packet.10-100'], 'One assignment’s collected instructions and files: BIO 101');
   assert.equal(what['material-text.11.5'], 'The text read out of one class file: CHEM 105');
 });

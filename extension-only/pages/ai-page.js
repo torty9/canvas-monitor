@@ -2,8 +2,8 @@
 // it runs on, which is theirs to choose: Claude or ChatGPT, each on the student's own account.
 //
 // ChatGPT is one button, "Continue with ChatGPT": OpenAI's sign-in page opens in a new tab, the
-// student signs in there and allows Easel to use their plan, and this page sees the tab come
-// back and carries on. Nothing is installed. (How that works is in lib/chatgpt.js.)
+// student signs in there and allows Easel to use their plan, and the background script sees the
+// tab come back and carries on. Nothing is installed. (How that works is in lib/chatgpt.js.)
 //
 // Claude is Claude Code on this computer, reached through the helper. Setting it up is one
 // button, "Set up Claude": it copies the setup command, has Chrome ask the student whether
@@ -25,46 +25,40 @@
   let timedOut = false; // the page has stopped asking how the Terminal step is going
   const opened = {}; // which "more" lines are open, so drawing the section again does not close them
 
-  function h(tag, attrs, ...kids) {
-    const el = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs || {})) {
-      if (v == null || v === false) continue;
-      if (k === 'class') el.className = v;
-      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-      // The pages' policy refuses a style attribute; a style set from script is allowed.
-      else if (k === 'style') el.style.cssText = v;
-      else el.setAttribute(k, v === true ? '' : v);
-    }
-    for (const kid of kids.flat(Infinity)) {
-      if (kid == null || kid === false) continue;
-      el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
-    }
-    return el;
-  }
-
   // The section is drawn again whole each time. The keyboard stays on the control it was on,
   // found again by its id, also across the moment in which that control is switched off
-  // while its request is under way.
+  // while its request is under way. When the card has changed and that control is gone, the
+  // keyboard goes on to what the new card is for: its switch, its main button or the command to
+  // copy, and with none of these (a sign-in under way) its heading, so that the next Tab goes on
+  // from here and not from the top of the page. A student who has gone on to another part of
+  // Settings meanwhile is left there.
+  const lost = () => !document.activeElement || document.activeElement === document.body;
+  const MAIN = ['switch', 'allow', 'restart', 'connect', 'sign-in', 'gpt-connect', 'gpt-allow', 'use-chatgpt', 'copy', 'provider-title'];
   let keep = '';
   function draw(kids) {
-    if (app.contains(document.activeElement) && document.activeElement.id) keep = document.activeElement.id;
+    if (app.contains(document.activeElement)) keep = document.activeElement.id || 'provider-title';
     app.replaceChildren(...kids);
-    const again = keep && document.getElementById(keep);
-    if (again && !again.disabled && document.activeElement !== again) again.focus({ preventScroll: true });
+    if (keep && lost()) {
+      const usable = (id) => { const el = document.getElementById(id); return el && !el.disabled ? el : null; };
+      const to = usable(keep) || (busy ? null : MAIN.map(usable).find(Boolean));
+      if (to) to.focus({ preventScroll: true });
+    }
     if (!busy) keep = '';
   }
 
-  // Said once by a screen reader, from the page's one status line (#say in settings.html): the
-  // section is drawn again whole, so it is not a live region itself. What is said is the state
-  // and the reasons on the card, when they change, and always after a press.
-  function say(text) {
-    const line = document.getElementById('say');
-    if (!line || !text) return;
-    line.textContent = '';
-    setTimeout(() => { line.textContent = text; }, 60);
-  }
-  const SAID = ['cc-state', 'cc-old', 'gpt-state', 'tried', 'sign-in-why', 'cc-why', 'gpt-why', 'ai-why'];
+  // What a screen reader is told (announce() in ui.js) is the state and the reasons on the card, when
+  // they change, and always after a press.
+  const SAID = ['cc-missing', 'cc-state', 'cc-old', 'gpt-expired', 'gpt-state', 'tried', 'sign-in-why', 'cc-why', 'gpt-why', 'ai-why'];
   let spoken = '';
+  let quiet = false; // drawn after "Erase everything": what that did is being said, and nothing talks over it
+  // A card that is connected holds none of these: that it has just become so is a sentence of its own.
+  let connected = ''; // the one whose card is the switch, as last drawn: 'claude', 'chatgpt' or ''
+  let held = ''; // what is said when the ChatGPT welcome is closed: nothing behind an open dialog is read out
+
+  // Asking how things are. A page that shows a setup under way is waiting for its end, and the
+  // background script then turns AI on. A page that has only been opened, or follows another tab,
+  // says so: a setup begun earlier and left turns nothing on.
+  const look = () => ({ type: 'ai-status', ...(status && status.settingUp ? {} : { opened: true }) });
 
   async function ask(message, button) {
     busy = button || 'status';
@@ -84,9 +78,34 @@
     spoken = null; // the outcome of a press is said, even in the same words as before
     render();
     // "Set up Claude" has given way to the steps: the keyboard goes on to the command it copied.
-    if (button === 'connect' && document.getElementById('copy')) document.getElementById('copy').focus({ preventScroll: true });
+    if (button === 'connect' && lost() && document.getElementById('copy')) document.getElementById('copy').focus({ preventScroll: true });
+    watchFor(10);
+    if (behind) follow();
+  }
+
+  // AI was switched, set up or erased in another tab, or the ChatGPT sign-in changed there
+  // (settings-page.js says so). What this browser keeps is looked at first: the helper is asked
+  // only when the choice is not the one shown here, and asking about ChatGPT starts nothing.
+  let behind = false; // something changed while this page was busy itself
+  async function follow() {
+    behind = Boolean(busy || flow);
+    if (behind) return;
+    const kept = await easelStorage().kept.get('ai').catch(() => null); // nothing kept: it was just erased
+    if (busy || flow || !status) return;
+    const provider = kept && kept.provider === 'chatgpt' ? 'chatgpt' : 'claude';
+    const same = kept && provider === (status.provider === 'chatgpt' ? 'chatgpt' : 'claude') && Boolean(kept.on) === Boolean(status.on)
+      && (kept.on || Boolean(kept.settingUp) === Boolean(status.settingUp));
+    if (same && provider === 'claude') return;
+    const now = await tell(look());
+    if (!now || now.ok === false || busy || flow) return;
+    // Only what the card shows: the result of "Test AI" stays when nothing else has changed.
+    const facts = (s) => JSON.stringify([s.provider, s.on, s.connected, s.settingUp, s.signingIn, s.claudeCode, s.chatgpt]);
+    if (facts(now) === facts(status)) return;
+    status = now;
+    render();
     watchFor(10);
   }
+  window.addEventListener('easel-changed', (e) => { if (e.detail.some((name) => name === 'easel.ai' || name.startsWith('easel-chatgpt.'))) follow(); });
 
   // While the student is busy somewhere else (pasting the setup command into Terminal, or on
   // Claude's sign-in page), ask the background script now and then how far things are, so this
@@ -119,7 +138,7 @@
     watching = setTimeout(async () => {
       const before = JSON.stringify(status);
       try {
-        status = (await chrome.runtime.sendMessage({ type: 'ai-status' })) || status;
+        status = (await chrome.runtime.sendMessage(look())) || status;
       } catch {
         /* the next round asks again */
       }
@@ -133,6 +152,9 @@
   const more = (key, title, ...kids) => h('details', { class: 'more', id: `more-${key}`, open: Boolean(opened[key]), ontoggle: (e) => { opened[key] = e.target.open; } },
     h('summary', { id: `more-${key}-title` }, title),
     h('div', { class: 'inner' }, kids));
+
+  // The card's heading. The keyboard can be put on it (see draw), and Tab passes it by.
+  const title = (text) => h('h3', { id: 'provider-title', tabindex: '-1' }, text);
 
   // The one row a connected card is: AI on or off, with what it runs on as the small line.
   const switchRow = (on, note) => h('div', { class: 'set', id: 'ai-switch' },
@@ -185,15 +207,28 @@
   const SYSTEM = /CrOS/.test(navigator.userAgent) ? 'chromebook' : /Win/i.test(navigator.platform) ? 'windows' : /Mac/i.test(navigator.platform) ? 'mac' : 'linux';
   const HAS_COMMAND = SYSTEM === 'mac' || SYSTEM === 'linux';
   let copied = null; // true just after the command was copied, false when the browser would not copy it
+  let back = 0;
+  // The button says "Copied" for two seconds. Only its label goes back, so a command being selected stays selected.
+  function justCopied() {
+    copied = true;
+    clearTimeout(back);
+    back = setTimeout(() => {
+      copied = null;
+      if (document.getElementById('copy')) document.getElementById('copy').textContent = 'Copy';
+    }, 2000);
+  }
   async function copy() {
+    let done = true;
     try {
       await navigator.clipboard.writeText(COMMAND);
-      copied = true;
+      justCopied();
     } catch {
-      copied = false;
+      clearTimeout(back);
+      copied = done = false;
     }
     if (!busy) render();
-    say(copied ? 'Copied.' : refused());
+    announce(done ? 'Copied.' : refused());
+    return done;
   }
   const refused = () => `Couldn’t copy the command. It’s selected. Press ${SYSTEM === 'mac' ? 'Command-C' : 'Ctrl+C'}.`;
   const commandBox = () => [
@@ -216,7 +251,7 @@
     h('p', { id: 'no-system' }, SYSTEM === 'chromebook'
       ? 'Claude needs a Mac or Linux computer. ChatGPT works on this Chromebook.'
       : 'Claude needs a Mac or Linux computer. ChatGPT works on Windows.'),
-    h('div', { class: 'actions' }, useChatGPT())];
+    h('div', { class: 'actions' }, useChatGPT(), status.on && notNow())];
 
   // Chrome's own question: may Easel talk to a program on this computer? Only a page can ask
   // it, and Chrome shows it only in answer to a click. Asked again after a yes, it is not shown.
@@ -233,7 +268,13 @@
   const notAllowed = (again) => chromeSaidNo && h('p', { class: 'why', id: 'cc-why' }, again
     ? 'Easel still isn’t allowed to reach Claude Code. Click Allow, then choose Allow when Chrome asks.'
     : 'Chrome didn’t allow Easel to reach Claude Code, so nothing was set up. Click “Set up Claude” again and choose Allow.');
-  const notNow = () => h('button', { class: 'btn', type: 'button', id: 'not-now', disabled: Boolean(busy), onclick: () => { chromeSaidNo = false; ask({ type: 'ai-setup', start: false }, 'not-now'); } }, 'Not now');
+  const notNow = () => h('button', { class: 'btn', type: 'button', id: 'not-now', disabled: Boolean(busy), onclick: () => {
+    chromeSaidNo = false;
+    // While AI is on this is its switch: turned off as the switch does it, which also has the helper forget its copy.
+    ask(status.on ? { type: 'ai-set', on: false } : { type: 'ai-setup', start: false }, 'not-now');
+  } }, 'Not now');
+  // On a card that has something to finish, once the student has begun it, or while AI is on and cannot run.
+  const wayOut = () => (status.on || status.settingUp ? notNow() : null);
 
   function claudeCard() {
     const cc = status.claudeCode || { installed: false, claude: false };
@@ -244,7 +285,7 @@
     const shut = cc.allowed === false && Boolean(status.on || status.settingUp);
     // (On a computer the setup command is not for, there are no steps to show, whatever was pressed elsewhere.)
     const started = !shut && !cc.restart && (cc.installed || (Boolean(status.settingUp) && HAS_COMMAND));
-    const kids = [h('h3', {}, ready || !started ? 'Claude' : 'Setting up Claude')];
+    const kids = [title(!ready && started && status.settingUp && !status.on ? 'Setting up Claude' : 'Claude')];
     // (After "Not now" the card is the start again, as it is for a permission Chrome does not give.)
     const stale = Boolean(cc.restart) && Boolean(status.on || status.settingUp);
     if (stale && cc.restarted) {
@@ -276,8 +317,9 @@
           h('p', {}, 'Uses Claude Code on this computer, with your own Claude account.'),
           h('div', { class: 'actions' },
             h('button', { class: 'btn primary big', type: 'button', id: 'connect', disabled: Boolean(busy), onclick: async () => {
-              copy(); // in answer to the click, which is when a browser allows copying
+              const copying = copy(); // in answer to the click, which is when a browser allows copying
               if (!(await allowHelper())) return render();
+              if (await copying) justCopied(); // said on the steps, however long Chrome's question was open
               // Setup has begun, and that is all: AI turns on when the helper, Claude Code and the sign-in are all there.
               ask({ type: 'ai-setup', start: true }, 'connect');
             } }, 'Set up Claude')),
@@ -297,11 +339,11 @@
     } else if (!cc.claude) {
       kids.push(
         checks(cc),
-        h('p', {}, 'Claude Code isn’t on this computer yet.'),
+        h('p', { id: 'cc-missing' }, status.on ? 'Claude Code wasn’t found on this computer.' : 'Claude Code isn’t on this computer yet.'),
         HAS_COMMAND
           ? [h('p', {}, 'The setup command installs it. Run it once more in Terminal:'), commandBox(), terminalState()]
           : h('p', { id: 'cc-state' }, h('a', { href: 'https://claude.com/claude-code', target: '_blank', rel: 'noopener' }, 'Install Claude Code'), ', then click “Check again” on this page.'),
-        h('div', { class: 'actions' }, again()));
+        h('div', { class: 'actions' }, again(), wayOut()));
     } else if (status.signingIn) {
       kids.push(
         checks(cc),
@@ -314,7 +356,7 @@
         h('p', { id: 'cc-state' }, 'Claude Code is on this computer, but it isn’t signed in.'),
         h('p', {}, 'Sign in with the Claude account you want Easel to use, your school’s if it gave you one. The page that opens is from Anthropic, the maker of Claude, and Claude Code keeps the sign-in. Easel is only told that it worked.'),
         h('div', { class: 'actions' },
-          h('button', { class: 'btn primary', type: 'button', id: 'sign-in', disabled: Boolean(busy), onclick: () => ask({ type: 'ai-sign-in' }, 'sign-in') }, busy === 'sign-in' ? 'Opening Claude…' : 'Sign in with Claude')),
+          h('button', { class: 'btn primary', type: 'button', id: 'sign-in', disabled: Boolean(busy), onclick: () => ask({ type: 'ai-sign-in' }, 'sign-in') }, busy === 'sign-in' ? 'Opening Claude…' : 'Sign in with Claude'), wayOut()),
         status.signIn && !status.signIn.ok && h('p', { class: 'why', id: 'sign-in-why' }, status.signIn.error));
     } else {
       // Everything is there, so there is nothing to set up: one switch, off until the student moves it.
@@ -335,8 +377,10 @@
 
   // ----- ChatGPT: the student's own plan, with nothing installed -----
 
-  let flow = null; // { tabId, redirect } while ChatGPT's sign-in page is open in its tab
-  let gptNote = ''; // why the last sign-in did not finish, or what a sign-out could not do
+  // 'open' while ChatGPT's sign-in page is open in its tab, 'finishing' once that has come back. The
+  // sign-in is the background script's (see worker.js): it goes on when this page is reloaded or left.
+  let flow = null;
+  let gptNote = ''; // why a sign-in could not start, or what a sign-out could not do
   const tell = async (message) => {
     try {
       return (await chrome.runtime.sendMessage(message)) || null;
@@ -363,49 +407,16 @@
     render();
     const begun = await tell({ type: 'chatgpt-begin', ...options });
     busy = null;
-    if (!begun || !begun.ok) {
-      gptNote = (begun && begun.error) || 'Easel isn’t responding. Reload this page.';
-      return render();
-    }
-    try {
-      const tab = await chrome.tabs.create({ url: begun.url });
-      flow = { tabId: tab.id, redirect: begun.redirect };
-    } catch {
-      gptNote = 'Couldn’t open the sign-in page. Click “Continue with ChatGPT” to try again.';
-      await tell({ type: 'chatgpt-cancel' });
-    }
+    if (!begun || !begun.ok) gptNote = (begun && begun.error) || 'Easel isn’t responding. Reload this page.';
+    await followSignIn();
+  }
+  // How far the sign-in is, looked at again each time the background script notes it down.
+  async function followSignIn() {
+    const now = await tell({ type: 'ai-status' });
+    if (now && now.chatgpt) status = now;
     render();
   }
-  // The sign-in tab arrived at the address OpenAI sends it back to. Nothing is at that address:
-  // it only carries the answer, which the background script checks before it uses any of it.
-  chrome.tabs.onUpdated.addListener(async (tabId, change) => {
-    if (!flow || tabId !== flow.tabId || !change.url || !(change.url === flow.redirect || change.url.startsWith(flow.redirect + '?'))) return;
-    flow = null;
-    busy = 'gpt-finish';
-    render();
-    const answer = await tell({ type: 'chatgpt-finish', url: change.url });
-    busy = null;
-    if (answer && answer.chatgpt) status = answer;
-    gptNote = !answer ? 'Easel isn’t responding. Reload this page.' : answer.chatgptSignIn && !answer.chatgptSignIn.ok ? answer.chatgptSignIn.error : '';
-    // The tab has done its work: close it and come back to this page.
-    chrome.tabs.remove(tabId).catch(() => {});
-    chrome.tabs.getCurrent().then((me) => me && chrome.tabs.update(me.id, { active: true })).catch(() => {});
-    render();
-  });
-  chrome.tabs.onRemoved.addListener((tabId) => {
-    if (!flow || tabId !== flow.tabId) return;
-    flow = null;
-    gptNote = 'The sign-in tab was closed, so nothing was connected.';
-    tell({ type: 'chatgpt-cancel' });
-    render();
-  });
-  function cancelChatGPT() {
-    const open = flow;
-    flow = null;
-    if (open) chrome.tabs.remove(open.tabId).catch(() => {});
-    tell({ type: 'chatgpt-cancel' });
-    render();
-  }
+  chrome.storage.onChanged.addListener((changes) => { if (changes['easel-chatgpt-open.tab']) followSignIn(); });
   async function signOutChatGPT() {
     await ask({ type: 'chatgpt-sign-out' }, 'gpt-sign-out');
     const out = status && status.chatgptSignedOut;
@@ -416,20 +427,23 @@
   function chatgptCard() {
     const g = status.chatgpt || {};
     const who = g.email ? ` as ${g.email}` : '';
-    const note = () => [gptNote && h('p', { class: 'why', id: 'gpt-why' }, gptNote), failed()];
+    const why = gptNote || (status.chatgptSignIn && status.chatgptSignIn.error);
+    const note = () => [why && h('p', { class: 'why', id: 'gpt-why' }, why), failed()];
     const signOut = () => h('button', { class: 'btn', type: 'button', id: 'gpt-sign-out', disabled: Boolean(busy), onclick: signOutChatGPT }, busy === 'gpt-sign-out' ? 'Signing out…' : 'Sign out of ChatGPT');
-    const card = (...kids) => h('div', { class: 'card', id: 'provider-card' }, h('h3', {}, 'ChatGPT'), kids);
-    if (flow || busy === 'gpt-finish') {
+    const card = (...kids) => h('div', { class: 'card', id: 'provider-card' }, title('ChatGPT'), kids);
+    if (flow) {
       return card(
         h('p', { class: 'status-line', id: 'gpt-state' }, h('span', { class: 'pulse', 'aria-hidden': 'true' }),
-          busy === 'gpt-finish' ? 'Finishing the sign-in…' : 'The ChatGPT sign-in page is open in another tab. Sign in there and allow Easel to use your plan. This page continues automatically when you’re done.'),
-        flow && h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', id: 'gpt-cancel', onclick: cancelChatGPT }, 'Cancel')));
+          flow === 'finishing' ? 'Finishing the sign-in…' : 'The ChatGPT sign-in page is open in another tab. Sign in there and allow Easel to use your plan. This page continues automatically when you’re done.'),
+        flow === 'open' && h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', id: 'gpt-cancel', disabled: Boolean(busy), onclick: () => ask({ type: 'chatgpt-cancel' }, 'gpt-cancel') }, 'Cancel')));
     }
     if (!g.signedIn) {
       return card(
+        // Signing out turns AI off. So a known account that is signed out while AI is on was not signed out by the student.
+        status.on && g.known && h('p', { class: 'why', id: 'gpt-expired' }, 'Your ChatGPT sign-in expired. Sign in again.'),
         h('p', {}, 'Sign in on OpenAI’s own page and allow Easel to use your plan. Nothing to install.'),
         h('div', { class: 'actions' },
-          h('button', { class: 'btn primary big gpt', type: 'button', id: 'gpt-connect', disabled: Boolean(busy), onclick: () => connectChatGPT() }, 'Continue with ChatGPT')),
+          h('button', { class: 'btn primary big gpt', type: 'button', id: 'gpt-connect', disabled: Boolean(busy), onclick: () => connectChatGPT() }, 'Continue with ChatGPT'), status.on && notNow()),
         h('p', { class: 'fine' }, 'Chrome asks once whether Easel may reach OpenAI, for the sign-in and for what AI writes. Then the ChatGPT sign-in page opens in a new tab, and this page continues automatically.'),
         g.known && h('p', { class: 'fine' }, h('button', { class: 'linkish', type: 'button', id: 'gpt-other', disabled: Boolean(busy), onclick: () => connectChatGPT({ fresh: true }) }, 'Use a different ChatGPT account')),
         h('p', { id: 'gpt-state' }, g.known && g.email ? `Not connected. Last connected as ${g.email}.` : 'Not connected.'),
@@ -439,7 +453,7 @@
       return card(
         h('p', { id: 'gpt-state' }, `You’re signed in to ChatGPT${who}, but Easel wasn’t allowed to use your plan, so AI can’t run on it yet.`),
         h('div', { class: 'actions' },
-          h('button', { class: 'btn primary', type: 'button', id: 'gpt-allow', disabled: Boolean(busy), onclick: () => connectChatGPT({ consent: true }) }, 'Continue with ChatGPT'), signOut()),
+          h('button', { class: 'btn primary', type: 'button', id: 'gpt-allow', disabled: Boolean(busy), onclick: () => connectChatGPT({ consent: true }) }, 'Continue with ChatGPT'), status.on && notNow(), signOut()),
         h('p', { class: 'fine' }, 'The ChatGPT page asks again whether Easel may use your plan. If it doesn’t offer that, your account or your school’s settings may not allow it.'),
         note());
     }
@@ -473,6 +487,8 @@
       box.remove();
       status = { ...status, chatgpt: { ...status.chatgpt, welcomed: true } };
       tell({ type: 'chatgpt-welcomed' });
+      announce(held);
+      held = '';
     });
     document.body.append(box);
     box.showModal();
@@ -503,8 +519,8 @@
       ? 'With ChatGPT, nothing is sent while AI is off. When AI is on, Easel sends what it asks about straight to OpenAI, under your own ChatGPT account, and to no one else:'
       : 'With Claude, nothing is handed over while AI is off. When AI is on, it runs on Claude Code on this computer and nothing else. Easel hands what it asks about to Claude Code, which sends it to Anthropic under your own Claude account, as it does with anything you ask it:'),
     h('ul', { class: 'sent' },
-      h('li', {}, 'For a summary: an announcement, or an assignment’s instructions and rubric, the pages they link to, and what the class says about the assignment elsewhere'),
-      h('li', {}, 'For a calculated grade: the syllabus, and the names, point values, and categories of your graded work, but not your scores'),
+      h('li', {}, 'For a summary: an announcement with its class and date, or an assignment’s instructions and rubric, its class, dates, and points, the pages it links to, and what the class says about it elsewhere'),
+      h('li', {}, 'For a calculated grade: the class’s name, its syllabus, and the names, point values, categories, weights, and drop rules in its gradebook, but not your scores'),
       h('li', {}, provider === 'chatgpt'
         ? 'For a question: the question, the conversation so far, an overview of every class with your grade and what’s due, and whatever else the AI reads from your class data to answer it, such as your scores, announcements, syllabi, and the text of your class pages and files'
         : 'For a question: the question, the conversation so far, an overview of every class with your grade and what’s due, and whatever else Claude Code reads from its copy of your class data to answer it, such as your scores, announcements, syllabi, and the text of your class pages and files')),
@@ -517,14 +533,24 @@
     h('p', {}, 'Easel works without AI. Looking at this page asks AI for nothing. With AI on, a summary or a calculated grade is written once and kept, and written again only when what it was written from changes in Canvas. ',
       h('a', { href: 'privacy.html' }, 'The privacy policy'), ' says this in full.')];
 
+  // Why AI cannot run although it is on, as the end of a sentence; '' when it can, or is off.
+  function until(provider) {
+    if (!status.on || status.connected) return '';
+    const cc = status.claudeCode || {};
+    if (provider === 'chatgpt') return status.chatgpt && status.chatgpt.signedIn ? 'you allow Easel to use your ChatGPT plan' : 'you sign in to ChatGPT again';
+    if (cc.restart) return cc.restarted ? 'you quit Chrome and open it again' : 'Easel restarts';
+    if (cc.allowed === false) return 'you allow Easel to reach Claude Code again';
+    return cc.installed && cc.claude ? 'you sign in to Claude again' : 'you set up Claude again';
+  }
+
   let drawn = false;
   function render() {
     if (!status) return draw([h('div', { class: 'card' }, h('p', {}, 'Checking AI…'))]);
     const provider = status.provider === 'chatgpt' ? 'chatgpt' : 'claude';
+    flow = status.chatgptTab || null;
+    const stuck = until(provider);
     draw([
-      h('p', { class: 'lede' }, status.on
-        ? 'AI is on. It summarizes, calculates grades, and answers your questions on your own Claude or ChatGPT account, and Anthropic or OpenAI get what it works with, your grades included. Summaries and answers may contain mistakes.'
-        : 'AI is off until you turn it on. It summarizes, calculates grades, and answers your questions on your own Claude or ChatGPT account, and Anthropic or OpenAI get what it works with, your grades included. Summaries and answers may contain mistakes.'),
+      h('p', { class: 'lede' }, `${stuck ? `AI is on, but it can’t run until ${stuck}.` : status.on ? 'AI is on.' : 'AI is off until you turn it on.'} It summarizes, calculates grades, and answers your questions on your own Claude or ChatGPT account, and Anthropic or OpenAI get what it works with, your grades included. Summaries and answers may contain mistakes.`),
       more('sent', 'What gets sent, and where', sent(provider)),
       picker(provider),
       provider === 'chatgpt' ? chatgptCard() : claudeCard()]);
@@ -532,7 +558,14 @@
     if (copied === false && document.getElementById('setup-command')) getSelection().selectAllChildren(document.getElementById('setup-command'));
     welcome();
     const now = SAID.map((id) => document.getElementById(id)).filter(Boolean).map((el) => el.textContent.trim()).filter(Boolean).join(' ');
-    if (drawn && now !== spoken) say(now);
+    const ready = document.getElementById('switch') ? provider : '';
+    const came = ready && ready !== connected ? `${provider === 'chatgpt' ? 'ChatGPT' : 'Claude'} is connected. AI is ${status.on ? 'on' : 'off'}.` : '';
+    connected = ready;
+    if (drawn && !quiet && (came || now !== spoken)) {
+      const line = [came, now].filter(Boolean).join(' ');
+      if (document.getElementById('gpt-welcome')) held = line;
+      else announce(line);
+    }
     spoken = now;
     // The section has its full height now: Settings can go to the part the link named.
     if (!drawn) {
@@ -542,11 +575,15 @@
   }
 
   // "Erase everything", further down the page, also signs out of ChatGPT and forgets the choice made here.
-  window.addEventListener('easel-erased', () => ask({ type: 'ai-status' }));
+  window.addEventListener('easel-erased', async () => {
+    quiet = true;
+    await ask(look());
+    quiet = false;
+  });
   // Back from Terminal, where the setup command was run again: an older helper may be the current one now.
   window.addEventListener('focus', async () => {
     if (busy || !status || !status.claudeCode || !status.claudeCode.old) return;
-    const now = await tell({ type: 'ai-status' });
+    const now = await tell(look());
     if (now && now.claudeCode && !busy) {
       status = now;
       render();
@@ -554,5 +591,5 @@
   });
 
   render();
-  ask({ type: 'ai-status' });
+  ask(look());
 })();

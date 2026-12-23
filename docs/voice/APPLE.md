@@ -2,7 +2,7 @@
 
 2026-12-19. The second wording pass. The first (2026-12-07, `VOICE.md`) took Apple's method and gave Easel a voice of its own. This one holds every string against what Apple itself publishes and ships, read at the source on the day, and closes the gaps.
 
-**What wins when two files differ:** the owner's decisions (`RULINGS.md` 0), then this file, then `VOICE.md`, then the rest of `RULINGS.md`. The keep-lists in `RULINGS.md` B and `EXCEPTIONS.md` 1, 2 and 5 still bind: protocol sentences, the setup command and the helper download are not reworded here.
+**What wins when two files differ:** the owner's decisions (section 2), then this file, then `VOICE.md`. The keep-lists in `EXCEPTIONS.md` still bind: protocol sentences, the setup command and the helper download are not reworded here.
 
 The limit from `VOICE.md` 0 stands. This is about craft. Nothing in Easel copies or echoes a line of Apple's, names an Apple product, or suggests a connection with Apple.
 
@@ -10,22 +10,23 @@ The limit from `VOICE.md` 0 stands. This is about craft. Nothing in Easel copies
 
 ## 1. What was read
 
-Four digests, each made from pages opened on 2026-12-19, are in `docs/voice/apple/`:
+Four digests were made from pages opened on 2026-12-19: the whole Apple Style Guide, 47 pages of the Human Interface Guidelines, real strings from Apple's apps and web apps, and Apple's product pages, App Store listings and privacy notices. What Easel took from them is written out here, so this file stands on its own. The digests are not kept in the repository (git history has them).
 
-| File | What it holds |
-|---|---|
-| `01-apple-style-guide.md` | The Apple Style Guide, all 53 pages: every rule on capitals, commas, verbs for the interface, numbers, punctuation, and the A–Z of words |
-| `02-hig-writing.md` | The Human Interface Guidelines, 47 pages read in full: how buttons, alerts, errors, empty states, settings, help tags, AI features and permissions are worded |
-| `03-apple-ui-strings.md` | Real strings from Apple's own apps and web apps, and the sentence shapes behind them |
-| `04-apple-marketing-privacy.md` | Apple's product pages, 18 App Store listings and 11 privacy notices: how a headline, a feature paragraph, a store description, an FAQ answer and a privacy promise are built |
-
-When this file is silent, look there before deciding.
+When this file and `VOICE.md` are silent, follow the Apple Style Guide and the Human Interface Guidelines as Apple publishes them.
 
 ---
 
 ## 2. What stays
 
-**The owner's decisions.** Sentence case everywhere, names as names. The tagline, and where it goes. Canvas and teachers described without judgement inside the product. The store description's first three paragraphs. The privacy policy is not edited without the owner's word.
+**The owner's decisions.**
+
+- Sentence case everywhere, names as names.
+- The tagline is `Put your Canvas where you can see it.` It stands at the foot of each tab and of the first screen (after `Easel.`), in the README, the store description and `package.json`, and on the website. Never in the bar, a page title, a dialog or Settings, never above the field on the first screen, and never on the promo tile, which carries `See what’s due.` and `See where you stand.`
+- Canvas and teachers are described without judgement inside the product. The store keeps `Your due dates are in Canvas. Somewhere.`
+- The store description's first three paragraphs stay.
+- The privacy policy is not edited without the owner's word.
+- Names that are settled: `Try a score`, `Export`, `Easel activity`, `Read the policy`, `Where to find the link`.
+- The browser tab's title never carries a count or news.
 
 Sentence case is also Apple's own practice on the web: every headline, link and button on apple.com is in sentence case. Apple's apps use title case on buttons, tabs and titles; that is the one place where Easel's look and Apple's part ways, by the owner's choice.
 
@@ -120,7 +121,7 @@ Apple's word for software that says nothing back is "not responding". Easel had 
 - **respond** for Canvas, Easel, the helper, Claude Code, Claude and ChatGPT as programs: `Canvas isn’t responding right now.` · `Canvas took too long to respond.` · `Easel isn’t responding. Reload this page.` · `Easel’s helper isn’t responding.` · `Claude isn’t responding.`
 - **answer** only for what Ask Easel gives to a question: `The answer was cut off. Ask again.` · `Ask Easel answers questions about your classes.`
 
-The stored sentence `Canvas did not answer in time.` is protocol (`RULINGS.md` B.1) and stays in the code; what the student reads is the page's own sentence.
+The stored sentence `Canvas did not answer in time.` is protocol (`EXCEPTIONS.md` 5) and stays in the code; what the student reads is the page's own sentence.
 
 ### 3.7 Product names take no possessive
 
@@ -172,11 +173,11 @@ For the store description, the site and the README:
 
 ## 4. Shapes from Apple's own strings
 
-What Apple's apps actually say (`apple/03-apple-ui-strings.md`), set in Easel's sentence case. Easel's strings already follow most of these; hold each one to its shape.
+What Apple's apps actually say, set in Easel's sentence case. Easel's strings already follow most of these; hold each one to its shape.
 
 | Situation | Apple's shape | In Easel |
 |---|---|---|
-| Nothing there | `No {things}` and a qualifier after the noun. Nothing else in the title | `Nothing due` · `No classes right now` · `No dates announced` |
+| Nothing there | `No {things}` and a qualifier after the noun. Nothing else in the title | `Nothing due` · `No classes right now` · `No deadlines found in the last 10 days` |
 | Everything done | `All {things} completed`. Level, no celebration | `All done` · `You’re all caught up.` |
 | Second line of an empty state | One whole sentence that names what was looked at | `Canvas lists nothing graded with a date ahead.` |
 | A count of zero | `No {things}`, never "0 {things}", in any sentence or label that the code fills in. A tile that is only a figure may show `0` | `No files kept yet`, not "0 files" |

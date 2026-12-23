@@ -8,13 +8,14 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const SOURCE = fs.readFileSync(path.join(__dirname, '..', 'extension-only', 'pages', 'assignment-panel.js'), 'utf8');
+const UI = fs.readFileSync(path.join(__dirname, '..', 'extension-only', 'pages', 'ui.js'), 'utf8');
 const BASE = 'https://school.instructure.com';
 
 function fakeDashboard({ packet = null, worker = async () => ({ ok: true }), marked = [] } = {}) {
   const doc = { activeElement: null, listeners: {} };
   class Node {
     constructor(tag, text) {
-      Object.assign(this, { nodeType: tag ? 1 : 3, tagName: tag ? tag.toUpperCase() : undefined, text, attrs: new Map(), kids: [], parent: null, listeners: {}, own: {}, dataset: {} });
+      Object.assign(this, { nodeType: tag ? 1 : 3, tagName: tag ? tag.toUpperCase() : undefined, text, attrs: new Map(), kids: [], parent: null, listeners: {}, own: {}, dataset: {}, style: {} });
       this.classList = { add: (c) => this.setAttribute('class', `${this.className} ${c}`.trim()), remove: (c) => this.setAttribute('class', this.className.split(' ').filter((x) => x !== c).join(' ')) };
     }
     setAttribute(k, v) { this.attrs.set(k, String(v)); }
@@ -23,6 +24,7 @@ function fakeDashboard({ packet = null, worker = async () => ({ ok: true }), mar
     hasAttribute(k) { return this.attrs.has(k); }
     get id() { return this.getAttribute('id') || ''; }
     get className() { return this.getAttribute('class') || ''; }
+    set className(v) { this.setAttribute('class', v); }
     get disabled() { return this.hasAttribute('disabled'); }
     set disabled(v) { if (v) this.setAttribute('disabled', ''); else this.removeAttribute('disabled'); }
     get hidden() { return this.hasAttribute('hidden'); }
@@ -66,20 +68,7 @@ function fakeDashboard({ packet = null, worker = async () => ({ ok: true }), mar
   doc.removeEventListener = (type, fn) => { doc.listeners[type] = (doc.listeners[type] || []).filter((f) => f !== fn); };
   doc.dispatchEvent = (event) => { for (const fn of doc.listeners[event.type] || []) fn(event); };
 
-  // What dashboard.js gives the sheet.
-  const h = (tag, attrs, ...kids) => {
-    const el = doc.createElement(tag);
-    for (const [k, v] of Object.entries(attrs || {})) {
-      if (v == null || v === false) continue;
-      if (k === 'class') el.setAttribute('class', v);
-      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-      else if (k === 'hidden') el.hidden = true;
-      else el.setAttribute(k, v === true ? '' : v);
-    }
-    if ('open' in (attrs || {})) el.open = Boolean(attrs.open);
-    for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
-    return el;
-  };
+  // What dashboard.js gives the sheet; making elements and the like are in pages/ui.js, which is loaded for it.
   const sent = [];
   const manualDone = new Set(marked);
   const page = { doc, sent, manualDone, packet, worker };
@@ -92,8 +81,8 @@ function fakeDashboard({ packet = null, worker = async () => ({ ok: true }), mar
   const fmt = { format: (d) => new Date(d).toISOString().slice(0, 16) };
   const context = vm.createContext({
     document: doc, data: { baseUrl: BASE }, view: 'todo', store: { get: (k, d) => d, set() {} },
-    h, icon: () => null, aiLink: (t) => t, foundNote: () => '', capital: (s) => s.charAt(0).toUpperCase() + s.slice(1), relative: () => 'soon',
-    plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, amount: (n) => String(n), fmtShort: fmt, fmtShortTime: fmt,
+    icon: () => null, stepLines: () => [], aiLink: (t) => t, foundNote: () => '', capital: (s) => s.charAt(0).toUpperCase() + s.slice(1), relative: () => 'soon',
+    plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, amount: (n) => String(n), pct: (n) => `${n}%`, fmtShort: fmt, fmtShortTime: fmt,
     canvasDone: (i) => i.status !== 'todo', isManual: (i) => i.status === 'todo' && manualDone.has(i.id), isDone: (i) => i.status !== 'todo' || manualDone.has(i.id),
     // The dashboard's markDone, as group "dash" makes it: the mark is saved, then said with an event.
     markDone: async (i, done) => page.mark(i, done),
@@ -110,6 +99,7 @@ function fakeDashboard({ packet = null, worker = async () => ({ ok: true }), mar
     doc.dispatchEvent(new context.CustomEvent('easel-marks', { detail: { id: i.id, error: null } }));
     return true;
   };
+  vm.runInContext(UI, context, { filename: 'ui.js' });
   vm.runInContext(SOURCE, context, { filename: 'assignment-panel.js' });
   page.context = context;
   page.open = (item, course = { code: 'BIO 101', color: '#0a72e8' }) => context.openAssignment(item, course);
@@ -237,13 +227,13 @@ test('a failed message to the background script says "updated" only when the ext
 
 test('a hand-added item\'s sheet does not read like a Canvas assignment', async () => {
   const page = fakeDashboard({ packet: packetOf({ facts: {} }) });
-  page.open({ id: 'c1', courseId: 10, name: 'Midterm exam in Hall 2', status: 'todo', custom: true, points: 0, due: '2026-12-08T21:15:00Z', url: `${BASE}/courses/10` });
+  page.open({ id: 'c1', courseId: 10, name: 'Midterm exam in Hall 2', status: 'todo', custom: true, points: 0, due: new Date(Date.now() + 5 * 86400000).toISOString(), url: `${BASE}/courses/10` });
   await page.settle();
   const head = page.dialog().all().find((n) => n.tagName === 'A' && /Canvas/.test(n.textContent));
   assert.deepEqual([head.textContent, head.className], ['Class in Canvas', 'btn open']);
   assert.equal(factOf(page, 'Points'), null);
   assert.equal(factOf(page, 'Status'), 'Not done yet');
-  assert.equal(page.dialog().all().find((n) => n.className === 'todo').getAttribute('style'), 'min-height:0');
+  assert.equal(page.dialog().all().find((n) => n.className === 'todo').style.cssText, 'min-height:0');
   // An assignment from Canvas keeps all four and the blue button.
   const canvas = fakeDashboard({ packet: packetOf({ collectedAt: new Date().toISOString() }) });
   canvas.open(ITEM);
@@ -253,9 +243,9 @@ test('a hand-added item\'s sheet does not read like a Canvas assignment', async 
 });
 
 test('the what-if field reads "1,000", "9." and a very large number the way they are meant', () => {
-  // The reading function itself, as it is in the sheet, for an assignment worth 10 points.
-  const src = /const read = \(text\) => \{[\s\S]*?\n {4}\};/.exec(SOURCE)[0];
-  const read = new Function('full', `${src}\nreturn read;`)(10);
+  // For an assignment worth 10 points.
+  const { readScore } = fakeDashboard().context;
+  const read = (text) => ({ ...readScore(text, 10) });
   assert.deepEqual(read('1,000'), { score: 1000, bare: true });
   assert.deepEqual(read('12,345.5'), { score: 12345.5, bare: true });
   assert.deepEqual(read('9,5'), { score: 9.5, bare: true });

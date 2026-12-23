@@ -1,5 +1,5 @@
 /* ===== Easel · Liquid Glass foundation =====
-   Pasted, whole and unchanged, at the top of dashboard.css and of todo.css (see SPEC.md §3). It holds what the
+   Pasted, whole and unchanged, at the top of dashboard.css and of todo.css (see docs/liquid-glass/README.md). It holds what the
    two files must agree on: the tokens, the ambient backdrop, the focus ring, the button family, the switch, and
    the answers to the reader's own settings (less transparency, more contrast, less motion, forced colours, no
    backdrop-filter). Everything else in either file is built from these tokens.
@@ -32,7 +32,6 @@
   --sep: rgba(60, 60, 67, .13);
   --accent-soft: rgba(0, 113, 227, .1);
   --red-soft: rgba(255, 59, 48, .1);
-  --orange-soft: rgba(255, 149, 0, .14);
   --green-soft: rgba(52, 199, 89, .16);
   --purple-soft: rgba(175, 82, 222, .12);
   --backdrop: rgba(0, 0, 0, .32);
@@ -104,31 +103,14 @@
   --r-xl: 28px;
   --r-full: 999px;
 
-  /* Space: a 4px grid. */
-  --sp-1: 4px;
-  --sp-2: 8px;
-  --sp-3: 12px;
-  --sp-4: 16px;
-  --sp-5: 20px;
-  --sp-6: 24px;
-  --sp-8: 32px;
-
-  /* Type: the sizes Easel already uses, named. Nothing outside this scale. */
-  --fs-display: 34px;
-  --fs-display-s: 28px;
-  --fs-title: 22px;
-  --fs-headline: 17px;
-  --fs-body: 15px;
-  --fs-callout: 14px;
-  --fs-footnote: 13px;
-  --fs-caption: 12px;
+  /* Type. Every size of text is in rem, so it follows the font size set in Chrome: 1rem is that size, 16px unless the
+     student has changed it. So no font size on the root, and none in px. */
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
 
   /* Motion. --ease settles without overshoot; the springs carry a little past and come back (1.5% and 7%),
      so their durations are longer than they feel: the first 40% of the time does 95% of the travel. */
   --ease: cubic-bezier(.2, .8, .2, 1);
-  --ease-exit: cubic-bezier(.4, 0, 1, 1);
   --spring: linear(0, .048 4%, .159 8%, .44 16%, .631 22%, .78 28%, .884 34%, .95 40%, .996 48%, 1.012 56%, 1.014 64%, 1.006 80%, 1);
   --spring-bouncy: linear(0, .071 4%, .234 8%, .526 14%, .702 18%, .844 22%, .947 26%, 1.014 30%, 1.052 34%, 1.067 40%, 1.05 50%, 1.011 62%, .996 76%, 1);
   --t-press: .1s;
@@ -167,7 +149,6 @@
     --sep: rgba(84, 84, 88, .6);
     --accent-soft: rgba(10, 132, 255, .2);
     --red-soft: rgba(255, 69, 58, .16);
-    --orange-soft: rgba(255, 159, 10, .16);
     --green-soft: rgba(48, 209, 88, .18);
     --purple-soft: rgba(191, 90, 242, .18);
     --backdrop: rgba(0, 0, 0, .55);
@@ -286,10 +267,10 @@ a:not(.btn):focus-visible, .linkish:focus-visible, summary:focus-visible { outli
 
 /* ----- 5. Buttons -----
    In the content layer a button is a filled capsule (no glass: it lies on a card). The bar and the page header
-   turn theirs into glass by setting --btn-bg and --btn-shadow (see "glass control" in SPEC.md). */
+   turn theirs into glass by setting --btn-bg and --btn-shadow ("clear glass" in that README). */
 .btn {
   --btn-bg: var(--fill); --btn-bg-hover: var(--fill-strong); --btn-bg-active: var(--fill-strong); --btn-shadow: 0 0 0 0 transparent;
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: 13px; font-weight: 600;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: .8125rem; font-weight: 600;
   color: var(--text); background-color: var(--btn-bg); border: 0; border-radius: var(--r-full); min-height: 32px; padding: 0 14px;
   box-shadow: var(--btn-shadow); cursor: pointer; white-space: nowrap; text-decoration: none; -webkit-tap-highlight-color: transparent;
   transition: background-color var(--t-fast), box-shadow var(--t-fast), opacity var(--t-fast), scale var(--t-slide) var(--spring);
@@ -305,17 +286,6 @@ a:not(.btn):focus-visible, .linkish:focus-visible, summary:focus-visible { outli
   --btn-bg: var(--accent); --btn-bg-hover: var(--accent-hover); --btn-bg-active: var(--accent-hover); --btn-shadow: var(--tint-rim), var(--tint-shadow);
   color: var(--on-accent); background-image: var(--tint-shade);
 }
-/* A second emphasis: colour in the words, never in a second background. */
-.btn.tint { color: var(--link); --btn-bg: var(--accent-soft); --btn-bg-hover: var(--accent-soft); --btn-bg-active: var(--accent-soft); }
-.btn.small { min-height: 28px; padding: 0 11px; }
-.btn.big { min-height: 40px; padding: 0 20px; font-size: 15px; }
-.btn.icon { width: 32px; padding: 0; }
-.btn.icon .ic { width: 16px; height: 16px; }
-.btn.busy .ic { animation: spin .9s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-/* "Continue with ChatGPT", in ChatGPT's own black and white: a brand mark, so it is solid, not tinted glass. */
-.btn.gpt { --btn-bg: #000; --btn-bg-hover: #000; --btn-bg-active: #000; --btn-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 1px 2px rgba(0, 0, 0, .2), 0 4px 12px rgba(0, 0, 0, .16); color: #fff; background-image: none; }
-@media (prefers-color-scheme: dark) { .btn.gpt { --btn-bg: #fff; --btn-bg-hover: #fff; --btn-bg-active: #fff; --btn-shadow: inset 0 -1px 0 rgba(0, 0, 0, .12), 0 1px 2px rgba(0, 0, 0, .4); color: #000; } }
 
 /* ----- 6. Switch -----
    A filled track in the content layer; the thumb is the one bright moving part, and it stretches while pressed. */
@@ -356,13 +326,24 @@ a:not(.btn):focus-visible, .linkish:focus-visible, summary:focus-visible { outli
    are a pair. These pages have nothing that floats over their content, so nothing here is blurred except an
    open dialog. Nothing in this file loads anything: no font, no image, no second stylesheet. */
 
+/* ----- The kinds of button only Settings has ----- */
+.btn.big { min-height: 40px; max-width: 100%; padding: 0 20px; font-size: .9375rem; white-space: normal; }
+/* "Continue with ChatGPT", in ChatGPT's own black and white: a brand mark, so it is solid, not tinted glass. (In forced
+   colours it is a tinted button like the others.) */
+@media (forced-colors: none) {
+  .btn.gpt { --btn-bg: #000; --btn-bg-hover: #000; --btn-bg-active: #000; --btn-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 1px 2px rgba(0, 0, 0, .2), 0 4px 12px rgba(0, 0, 0, .16); color: #fff; background-image: none; }
+}
+@media (forced-colors: none) and (prefers-color-scheme: dark) {
+  .btn.gpt { --btn-bg: #fff; --btn-bg-hover: #fff; --btn-bg-active: #fff; --btn-shadow: inset 0 -1px 0 rgba(0, 0, 0, .12), 0 1px 2px rgba(0, 0, 0, .4); color: #000; }
+}
+
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 16px; }
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 15px/1.47 var(--font);
+  font: .9375rem/1.47 var(--font);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -378,7 +359,7 @@ p a:not(.btn), li a:not(.btn) { text-decoration: underline; }
 /* ----- The header every page but the dashboard has: Easel, and the way back -----
    It stays in the page, so its one button is a glass control resting on the backdrop (clear glass, no blur). */
 .top { display: flex; align-items: center; gap: 10px; max-width: 800px; margin: 0 auto; padding: 14px 20px 6px; }
-.brand { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
+.brand { display: inline-flex; align-items: center; gap: 8px; font-size: .9375rem; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
 .brand img { display: block; border-radius: 7px; }
 .spacer { flex: 1 1 auto; }
 .top .btn {
@@ -389,15 +370,15 @@ p a:not(.btn), li a:not(.btn) { text-decoration: underline; }
 main { max-width: 800px; margin: 0 auto; padding: 0 20px 96px; }
 
 /* ----- Type ----- */
-h1 { font-size: 34px; line-height: 1.12; font-weight: 700; letter-spacing: -.022em; margin: 18px 0 6px; text-wrap: balance; overflow-wrap: anywhere; }
-h2 { font-size: 22px; line-height: 1.2; font-weight: 700; letter-spacing: -.015em; }
-h3 { font-size: 17px; line-height: 1.3; font-weight: 600; letter-spacing: -.01em; }
-.eyebrow { font-size: 13px; font-weight: 600; color: var(--text-2); margin-top: 18px; }
+h1 { font-size: 2.125rem; line-height: 1.12; font-weight: 700; letter-spacing: -.022em; margin: 18px 0 6px; text-wrap: balance; overflow-wrap: anywhere; }
+h2 { font-size: 1.375rem; line-height: 1.2; font-weight: 700; letter-spacing: -.015em; }
+h3 { font-size: 1.0625rem; line-height: 1.3; font-weight: 600; letter-spacing: -.01em; }
+.eyebrow { font-size: .8125rem; font-weight: 600; color: var(--text-2); margin-top: 18px; }
 .eyebrow + h1 { margin-top: 2px; }
 .sub { color: var(--text-2); }
 .lede { color: var(--text-2); max-width: 64ch; }
-.fine { color: var(--text-2); font-size: 13px; }
-code { font: 13px/1.4 var(--mono); background: var(--fill); border-radius: var(--r-xs); padding: 2px 6px; overflow-wrap: anywhere; }
+.fine { color: var(--text-2); font-size: .8125rem; }
+code { font: .8125rem/1.4 var(--mono); background: var(--fill); border-radius: var(--r-xs); padding: 2px 6px; overflow-wrap: anywhere; }
 
 /* ----- Links that are buttons ----- */
 .linkish { font: inherit; font-weight: 500; color: var(--link); background: none; border: 0; padding: 0; cursor: pointer; }
@@ -409,15 +390,15 @@ p .linkish { text-decoration: underline; }
 /* ----- Inputs: the ring is the edge (3:1); the fill alone is too faint to show where the field is ----- */
 .form { display: grid; gap: 12px; }
 .field { display: grid; gap: 6px; min-width: 0; }
-.field label { font-size: 13px; font-weight: 600; }
-.field .help { font-size: 13px; color: var(--text-2); }
+.field label { font-size: .8125rem; font-weight: 600; }
+.field .help { font-size: .8125rem; color: var(--text-2); }
 .field input {
   font: inherit; width: 100%; min-width: 0; height: 40px; padding: 0 12px; color: var(--text); background: var(--fill);
   border: 0; border-radius: var(--r-m); box-shadow: inset 0 0 0 1px var(--edge); -webkit-appearance: none; appearance: none;
 }
 .field input::placeholder { color: var(--text-2); opacity: 1; }
 .field input:focus-visible { outline-offset: 0; }
-.form-error, .card p.form-error { color: var(--red); font-size: 13px; }
+.form-error, .card p.form-error { color: var(--red); font-size: .8125rem; }
 .form-error:empty { display: none; }
 
 /* ----- Cards, and the rows of a settings card: content, so solid ----- */
@@ -427,15 +408,18 @@ section > h2 { margin-bottom: 12px; }
 .card + .card { margin-top: 12px; }
 .card > * + * { margin-top: 12px; }
 .card p { color: var(--text-2); max-width: 68ch; }
-.card p b { color: var(--text); font-weight: 600; }
+.card p b { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
 .set { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
 .set-text { flex: 1 1 200px; min-width: 0; display: grid; }
-.set-name { font-weight: 600; color: var(--text); }
-.set-note { font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+.set-name { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+/* What is kept, once everything is erased: the ring goes round the words, clear of the line under them. */
+#state { width: fit-content; }
+#state:focus-visible { outline-offset: 0; border-radius: var(--r-xs); }
+.set-note { font-size: .8125rem; color: var(--text-2); overflow-wrap: anywhere; }
 .set-note a { text-decoration: underline; }
 /* Two settings in one card: a hairline between them. */
 .card > .set + .set { padding-top: 12px; border-top: 1px solid var(--sep); }
-.why { color: var(--orange); }
+.why, .card p.why { color: var(--orange); }
 .why:empty { display: none; }
 .status-line { display: flex; align-items: center; gap: 9px; color: var(--text-2); }
 .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; animation: pulse 1.2s ease-in-out infinite; }
@@ -458,15 +442,15 @@ details.more > .inner ul { margin: 0; padding-left: 20px; display: grid; gap: 4p
 .picker { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0 12px; }
 .pick {
   font: inherit; text-align: left; color: var(--text); background: var(--surface); border: 0; border-radius: var(--r-l); padding: 14px 18px;
-  cursor: pointer; display: grid; gap: 2px; min-width: 0; -webkit-tap-highlight-color: transparent;
+  cursor: pointer; display: grid; align-content: start; gap: 2px; min-width: 0; -webkit-tap-highlight-color: transparent;
   box-shadow: var(--card-shadow); transition: box-shadow var(--t-fast), scale var(--t-slide) var(--spring);
 }
 .pick:not(:disabled):not([aria-checked="true"]):hover { box-shadow: var(--card-shadow), inset 0 0 0 1px var(--sep); }
 .pick:not(:disabled):active { scale: .98; transition-duration: var(--t-press); }
 .pick[aria-checked="true"] { box-shadow: var(--card-shadow), inset 0 0 0 2px var(--accent); background-image: linear-gradient(var(--accent-soft), var(--accent-soft)); }
 .pick:disabled { cursor: default; }
-.pick-name { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
-.pick-how { font-size: 13px; color: var(--text-2); }
+.pick-name { font-size: 1.0625rem; font-weight: 600; letter-spacing: -.01em; }
+.pick-how { font-size: .8125rem; color: var(--text-2); }
 /* What Claude needs, each with whether it is there. */
 .checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
 .checks li { display: flex; gap: 10px; align-items: baseline; color: var(--text-2); }
@@ -475,11 +459,11 @@ details.more > .inner ul { margin: 0; padding-left: 20px; display: grid; gap: 4p
 .checks li.ok .mark { color: var(--green); }
 /* The steps in Terminal, and the setup command. */
 ol.steps { list-style: none; counter-reset: step; padding: 0; margin: 0; display: grid; gap: 12px; max-width: 68ch; }
-.card > ol.steps { margin-top: 12px; }
-ol.steps li { counter-increment: step; position: relative; padding-left: 36px; min-height: 24px; }
+.card > ol.steps, .card > h3 + .checks { margin-top: 12px; }
+ol.steps li { counter-increment: step; position: relative; padding-left: 2.25rem; min-height: 1.5rem; }
 ol.steps li::before {
-  content: counter(step); position: absolute; left: 0; top: -1px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--accent-soft); color: var(--link); font-size: 13px; font-weight: 700;
+  content: counter(step); position: absolute; left: 0; top: -1px; width: 1.5rem; height: 1.5rem; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--link); font-size: .8125rem; font-weight: 700;
 }
 ol.steps li > * + * { margin-top: 8px; }
 /* A step reads the same whether it is one line or a line with the command under it. */
@@ -501,10 +485,10 @@ dialog[open] { animation: sheet-in var(--t-sheet) var(--spring); }
 dialog::backdrop { background: var(--backdrop); -webkit-backdrop-filter: var(--scrim-filter); backdrop-filter: var(--scrim-filter); animation: fade-in var(--t-fast) ease-out; }
 @keyframes sheet-in { from { opacity: 0; translate: 0 16px; scale: .97; } }
 @keyframes fade-in { from { opacity: 0; } }
-dialog h2 { font-size: 22px; }
+dialog h2 { font-size: 1.375rem; }
 dialog p { color: var(--text-2); margin: 8px 0 18px; }
 dialog .actions { justify-content: flex-end; }
-dialog .actions .btn { min-height: 36px; padding: 0 18px; font-size: 14px; }
+dialog .actions .btn { min-height: 36px; padding: 0 18px; font-size: .875rem; }
 /* The button that cannot be taken back is not the default action: red words in a drawn edge, with no
    grey fill behind them, so the red holds 4.5:1 on the panel in dark as well as in light. */
 dialog .actions .btn.danger {
@@ -519,16 +503,16 @@ dialog .actions .btn.danger {
 
 /* ----- A page of reading: the privacy policy, on the ambient field with no card ----- */
 .prose > * { max-width: 64ch; }
-.prose h2 { font-size: 22px; margin: 40px 0 8px; }
+.prose h2 { font-size: 1.375rem; margin: 40px 0 8px; }
 .prose p, .prose li { margin: 12px 0; }
 .prose ul { padding-left: 22px; }
 .prose .date { color: var(--text-2); margin: 0 0 24px; }
 
 @media (max-width: 560px) {
-  h1 { font-size: 28px; }
+  h1 { font-size: 1.75rem; }
   .picker { grid-template-columns: 1fr; }
   /* Under 16px, Safari on a phone zooms the page when a field is tapped. */
-  .field input { font-size: 16px; }
+  .field input { font-size: 1rem; }
 }
 @media (pointer: coarse) {
   .btn, .top .btn, dialog .actions .btn, .field input, details.more > summary { min-height: 44px; }

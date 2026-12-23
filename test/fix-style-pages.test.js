@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { opened, term, plain } = require('./support/dashboard-page');
-const { memoryStorage } = require('../extension-only/lib/storage');
+const { memoryStorage } = require('./support/memory');
 const { EaselState } = require('../extension-only/lib/state');
 const { exportData } = require('../extension-only/lib/your-data');
 const { unzip } = require('../extension-only/lib/unzip');

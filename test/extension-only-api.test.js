@@ -2,8 +2,9 @@
 // method and path, answered from storage.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { EaselApi, looksLikeCanvas, somethingAt } = require('../extension-only/lib/api');
-const { memoryStorage } = require('../extension-only/lib/storage');
+const { EaselApi } = require('../extension-only/lib/api');
+const { looksLikeCanvas, somethingAt } = require('../extension-only/lib/canvas-reach');
+const { memoryStorage } = require('./support/memory');
 const { unzip } = require('../extension-only/lib/unzip');
 
 const CANVAS = 'https://canvas.example.edu';
@@ -103,7 +104,6 @@ test('api: without AI everything is answered and nothing is summarised', async (
   assert.deepEqual(plain(await post('/api/grades', { id: 999 })), { status: 404, body: { error: 'Easel can’t find this class. Click Refresh.' } });
   assert.deepEqual((await post('/api/summaries/announcements', { ids: [1] })).body, { summaries: {}, unavailable: true });
   assert.deepEqual((await post('/api/assignments/100/summary', {})).body, { unavailable: true });
-  assert.deepEqual((await post('/api/assignments/100/summary', { cachedOnly: true })).body, { pending: true });
   // Nothing to summarise where Canvas holds no instructions.
   assert.deepEqual((await post('/api/assignments/101/summary', {})).body, { empty: true });
   assert.equal((await post('/api/assignments/424242/summary', {})).status, 404);
@@ -147,7 +147,7 @@ test('api: with Claude Code to ask, a scheme and a summary are written once and 
   assert.equal((await get('/api/data')).body.announcements[0].summary, 'The final exam is Friday at 9 am.');
   const summary = (await post('/api/assignments/100/summary', {})).body;
   assert.deepEqual(plain(summary), { summary: 'Write up the lab.', steps: ['Open the template', 'Upload the report'], headsUp: '' });
-  assert.deepEqual(plain((await post('/api/assignments/100/summary', { cachedOnly: true })).body), plain(summary));
+  assert.deepEqual(plain((await post('/api/assignments/100/summary', {})).body), plain(summary));
   assert.deepEqual(asked, ['grades', 'announcements', 'assignment']);
 
   // What was written is kept in the browser, and shown by a later page even with Claude Code gone.
@@ -239,7 +239,7 @@ test('api: an assignment\'s prompt from the snapshot, then from what the backgro
   await assert.rejects(api.savePacket({ ...packet, assignmentId: 424242, assignment: { id: 424242 } }), /Unknown assignment or class/);
   await assert.rejects(api.savePacket({ ...packet, resources: [{ url: 'javascript:alert(1)' }] }), /Invalid resource/);
   await api.savePacket(packet);
-  assert.deepEqual((await storage.cache.keys()).sort(), ['packet.10-100', 'raw']);
+  assert.deepEqual((await storage.cache.keys()).sort(), ['packet.10-100', 'packets', 'raw']);
 
   const full = (await get('/api/assignments/100/prompt')).body;
   assert.match(full.prompt, /Full instructions with the template\.[\s\S]*Wear goggles\./);

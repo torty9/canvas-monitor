@@ -1,4 +1,4 @@
-// Reading a PDF syllabus with pdf.js instead of macOS's PDFKit (see docs/extension-only-plan.md).
+// Reading a PDF syllabus with pdf.js instead of macOS's PDFKit.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

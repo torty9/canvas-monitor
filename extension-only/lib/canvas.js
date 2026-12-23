@@ -9,10 +9,26 @@
 // a teacher's page full of odd spaces or broken tags must not hold up the whole sync.
 
 // The one decoder for character codes, in one pass, so "&amp;lt;" becomes "&lt;" and never "<".
-function decodeEntities(text) {
-  const named = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", rsquo: "'" };
-  return text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,6});/gi, (all, name) => {
-    if (name[0] !== '#') return named[name.toLowerCase()] ?? all;
+// The names are those a page or a Word file saved as a web page uses in running text. In most of
+// them upper and lower case are two different letters (&Eacute; and &eacute;); the first few are
+// also met in capitals.
+const PLAIN_CODES = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", rsquo: "'" };
+const NAMED_CODES = {
+  lsquo: "'", ldquo: '“', rdquo: '”', sbquo: '‚', bdquo: '„', laquo: '«', raquo: '»', ndash: '–', mdash: '—', hellip: '…', bull: '•', middot: '·',
+  ensp: ' ', emsp: ' ', thinsp: ' ', shy: '', deg: '°', frac12: '½', frac14: '¼', frac34: '¾', times: '×', divide: '÷', plusmn: '±', minus: '−',
+  ne: '≠', le: '≤', ge: '≥', asymp: '≈', micro: 'µ', sup2: '²', sup3: '³', larr: '←', rarr: '→', sect: '§', para: '¶', copy: '©', reg: '®', trade: '™',
+  euro: '€', pound: '£', yen: '¥', cent: '¢', iexcl: '¡', iquest: '¿', ordf: 'ª', ordm: 'º', szlig: 'ß', oelig: 'œ', OElig: 'Œ',
+  scaron: 'š', Scaron: 'Š', yuml: 'ÿ',
+};
+// &Agrave; to &thorn;, in the order of the letters' own numbers (192 to 254).
+('Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml - ' +
+  'Oslash Ugrave Uacute Ucirc Uuml Yacute THORN - agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml ' +
+  'eth ntilde ograve oacute ocirc otilde ouml - oslash ugrave uacute ucirc uuml yacute thorn').split(' ')
+  .forEach((name, n) => { if (name !== '-') NAMED_CODES[name] = String.fromCharCode(192 + n); });
+// `other`: characters to use for some of the names instead.
+function decodeEntities(text, other = {}) {
+  return text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,6}[1-4]{0,2});/gi, (all, name) => {
+    if (name[0] !== '#') return other[name] ?? NAMED_CODES[name] ?? PLAIN_CODES[name.toLowerCase()] ?? all;
     const code = name[1] === 'x' || name[1] === 'X' ? parseInt(name.slice(2), 16) : Number(name.slice(1));
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
   });
@@ -105,20 +121,98 @@ function keptInstructions(html, linkBase, max) {
   return text.slice(0, max) + '\n\n' + INSTRUCTIONS_GO_ON;
 }
 
+// JSON from Canvas. A number too long for JavaScript to keep exactly, as the ids of a Canvas shared
+// by several schools can be, is kept as the text Canvas wrote; every other one stays a number.
+function parseCanvas(text) {
+  if (!/[:[,]\s*\d{16}/.test(text)) return JSON.parse(text);
+  return JSON.parse(text, (key, value, from) => (typeof value === 'number' && !Number.isSafeInteger(value) && from && /^\d+$/.test(from.source) ? from.source : value));
+}
+// The same for an answer whose body has not been read yet.
+const canvasJson = async (res) => (typeof res.text === 'function' ? parseCanvas(await res.text()) : res.json());
+
+const isJson = (text) => {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+};
+// Whether an answer is Canvas saying no, or that there is nothing there, for this one thing: a 404, a
+// 403 that is not about the rate, a 401 that does not say the browser is signed out (Canvas answers 401
+// also to a signed-in student who may not open one page or file). Anything else that is not the thing
+// itself is "not now".
+// `api`: asked of Canvas's API, which says no in JSON too. A web page or nothing at all with such a status
+// is from something in front of Canvas (a firewall, a school's portal), and says nothing about the class.
+async function canvasSaysNo(res, api = false) {
+  if (![401, 403, 404].includes(res.status)) return false;
+  if (res.status === 404 && !api) return true;
+  let body = '';
+  try {
+    body = typeof res.text === 'function' ? await res.text() : JSON.stringify(await res.json());
+  } catch { /* no body: decided by the status alone, or by there being none */ }
+  if (api && !isJson(body)) return false;
+  if (res.status === 401) return !/unauthenticated|authorization required/i.test(body);
+  if (res.status === 403) return !/rate limit/i.test(body) && !(parseFloat(res.headers && res.headers.get ? res.headers.get('x-rate-limit-remaining') : '') <= 0);
+  return true;
+}
+
+// Where a list goes on, from the Link header of an answer: the address as Canvas wrote it, or null
+// on the last page. Whether it is still on Canvas is for whoever asks for it to check.
+const nextPage = (link) => (/<([^>]+)>/.exec(String(link || '').split(',').find((p) => p.includes('rel="next"')) || '') || [])[1] || null;
+
+// Asks Canvas for the parts of a class, for the readers that go through one after the other: the
+// syllabus and the class materials both want its front page and its modules.
+//   get(url, before, keep)   resolves { body, link }; { body: null, link: '' } when Canvas says there
+//                            is nothing there for this student; null when it could not be asked.
+//                            keep: the answer is held for the next one who asks, and given once.
+// A failure is not held. One of these is made for each run and thrown away with it, so that no
+// later run is ever given an old answer (see worker.js).
+function canvasReader(base) {
+  const held = new Map();
+  return {
+    async get(url, before = canvasWait, keep = false) {
+      let answer = held.get(url) || null;
+      if (!keep) held.delete(url);
+      if (answer) return answer;
+      try {
+        if (new URL(url).origin !== base) return null;
+        const res = await fetch(url, { credentials: 'include', headers: { Accept: 'application/json' }, signal: await before(CANVAS_WAIT_MS) });
+        if (await canvasSaysNo(res, true)) answer = { body: null, link: '' };
+        else if (res.ok && !(res.url && new URL(res.url).origin !== base)) answer = { body: await canvasJson(res), link: (res.headers && res.headers.get('link')) || '' };
+      } catch {
+        return null;
+      }
+      if (keep && answer) held.set(url, answer);
+      return answer;
+    },
+  };
+}
+
 // How long one Canvas request may take before Easel gives up on it.
 const CANVAS_WAIT_MS = 20 * 1000;
+// Once an address has answered with a server error a few times, Chrome holds back an extension's
+// requests to it for a while, a little longer each time and for a quarter of an hour at most
+// (https://dev.chromium.org/throttling). A request held back fails like a lost connection does.
+const HELD_BACK_MS = 15 * 60 * 1000;
 
 // These readers use nothing but fetch, so they can be exercised outside the extension.
 // options: { wait (ms per request), pause(ms) -> promise }, for tests.
 // options.before(ms), here and in the other readers: asked before every request to Canvas. It
 // resolves the signal that ends the request (after ms at the latest), or throws when nothing
-// more may be asked. The background script uses it to stop reading once Easel is closed.
+// more may be asked (an error that is `stopped`). The background script uses it to stop reading
+// once Easel is closed, or its Canvas link is changed.
+// options.down: which addresses answered with a server error lately, { path: { status, at } }, as the
+// last look left it. Brought up to date in place, for whoever asks to keep for the next look.
 const canvasWait = (ms) => AbortSignal.timeout(ms);
 async function collectSnapshot(base, options = {}) {
   const wait = options.wait || CANVAS_WAIT_MS;
   const before = options.before || canvasWait;
   const pause = options.pause || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-  const failure = (code, message) => Object.assign(new Error(message), { code });
+  const failure = (code, message, more) => Object.assign(new Error(message), { code }, more);
+  const down = options.down || {};
+  for (const [place, error] of Object.entries(down)) if (!(Math.abs(Date.now() - Date.parse(error && error.at)) < HELD_BACK_MS)) delete down[place];
+  const answered = (status, place, more) => failure('http_' + status, `Canvas answered ${status} for ${place}`, more);
   // A redirect to the login provider is blocked for us and surfaces as a failed fetch; a sign-in
   // page or a portal answered in place of data comes as a page that is not JSON.
   const unreachable = () => failure('unreachable', 'Couldn’t reach Canvas, or Chrome is signed out of it.');
@@ -126,52 +220,72 @@ async function collectSnapshot(base, options = {}) {
   // `first`: the list of classes. Canvas answers 401 both to a browser that is signed out and to a
   // student who may not open one part of one class, so only there, or when Canvas says so, is a
   // 401 "signed out". Anywhere else it is that class's or that request's failure alone.
-  // The same for a request that runs out of time: only the list of classes failing so ends the sync.
+  // The same for a request that runs out of time, is dropped twice, or brings a page in place of
+  // data: only the list of classes failing so ends the sync.
   // A list whose next page Canvas sends from another address comes back with what was read, and
   // `cut` set to say so.
   const getAll = async (path, first) => {
+    const place = path.split('?')[0];
+    const unexpected = () => (first ? unreachable() : failure('http_bad', `Canvas sent something unexpected for ${place}`));
+    // Where the last look ended in an error, one try is enough: more of them only have Chrome hold
+    // back the requests for longer than Canvas is down.
+    const tries = down[place] ? 1 : 3;
     let url = base + path;
     const out = [];
     while (url) {
       let res;
       let body;
-      for (let attempt = 0; ; attempt++) {
+      let busy;
+      let dropped = false;
+      for (let attempt = 1; ; ) {
         try {
-          res = await fetch(url, { credentials: 'include', headers: { Accept: 'application/json' }, signal: await before(wait) });
+          // After a dropped request, a redirect is not followed but looked at: one that leads to a
+          // sign-in page elsewhere is what a request that never arrives often was.
+          res = await fetch(url, { credentials: 'include', headers: { Accept: 'application/json' }, signal: await before(wait), ...(dropped ? { redirect: 'manual' } : {}) });
           body = await res.text();
         } catch (err) {
+          if (err && err.stopped) throw err;
           if (err && err.name === 'TimeoutError') {
-            throw failure('timeout', first ? 'Canvas did not answer in time.' : `Canvas did not answer in time for ${path.split('?')[0]}`);
+            throw failure('timeout', first ? 'Canvas did not answer in time.' : `Canvas did not answer in time for ${place}`);
           }
-          throw unreachable();
+          // Canvas answered with an error a moment ago, so this is Chrome holding the request back.
+          if (down[place]) throw answered(down[place].status, place);
+          if (dropped) throw first ? unreachable() : failure('dropped', `The connection was lost while reading ${place}`);
+          dropped = true;
+          await pause(1000);
+          continue;
         }
+        if (res.type === 'opaqueredirect') throw signedOut();
+        if (res.status >= 500) down[place] = { status: res.status, at: new Date().toISOString() };
+        else delete down[place];
         // Canvas asks a busy client to slow down with a 403 or 429; a 5xx is often over a moment later.
         const left = parseFloat(res.headers.get('x-rate-limit-remaining'));
-        const busy = res.status === 429 || res.status >= 500 || (res.status === 403 && (/rate limit/i.test(body) || left <= 0));
-        if (!busy || attempt === 2) break;
-        await pause(1000 * (attempt * 2 + 1));
+        busy = res.status === 429 || res.status >= 500 || (res.status === 403 && (/rate limit/i.test(body) || left <= 0));
+        if (!busy || attempt >= tries) break;
+        await pause(1000 * (attempt * 2 - 1));
+        attempt++;
       }
       if (res.redirected && new URL(res.url).origin !== base) throw signedOut();
       if (res.status === 401) {
         if (first || /unauthenticated/i.test(body)) throw signedOut();
       }
-      if (!res.ok) throw failure('http_' + res.status, `Canvas answered ${res.status} for ${path.split('?')[0]}`);
-      if (!/json/i.test(res.headers.get('content-type') || 'json')) throw unreachable();
+      // `refused`: Canvas said no, as opposed to not now, and Canvas itself did (see canvasSaysNo).
+      if (!res.ok) throw answered(res.status, place, { refused: !busy && isJson(body) });
+      if (!/json/i.test(res.headers.get('content-type') || 'json')) throw unexpected();
       let list;
       try {
-        list = JSON.parse(body.replace(/^while\(1\);/, ''));
+        list = parseCanvas(body.replace(/^while\(1\);/, ''));
       } catch {
-        throw unreachable();
+        throw unexpected();
       }
-      if (!Array.isArray(list)) throw failure('http_bad', `Canvas sent something unexpected for ${path.split('?')[0]}`);
+      if (!Array.isArray(list)) throw failure('http_bad', `Canvas sent something unexpected for ${place}`);
       for (const x of list) out.push(x);
-      const next = (res.headers.get('link') || '').split(',').find((p) => p.includes('rel="next"'));
-      const found = next && /<([^>]+)>/.exec(next);
-      url = found ? new URL(found[1], base).href : null;
+      const next = nextPage(res.headers.get('link'));
+      url = next ? new URL(next, base).href : null;
       // Easel reads this one address only; a list it cannot finish is kept as far as it was read,
       // and said, not cut short quietly.
       if (url && new URL(url).origin !== base) {
-        out.cut = `Canvas sent the rest of ${path.split('?')[0]} from another address, so only the first part of it could be read`;
+        out.cut = `Canvas sent the rest of ${place} from another address, so only the first part of it could be read`;
         break;
       }
     }
@@ -216,7 +330,8 @@ async function collectSnapshot(base, options = {}) {
       description: keptInstructions(a.description, base, 12000),
       allowed_attempts: a.allowed_attempts,
       rubric: slimRubric(a.rubric),
-      // Discussions with separate "first post" and "replies" deadlines.
+      // Discussions with separate "first post" and "replies" deadlines. Which of the two is done is in
+      // `subs` below: Canvas sends that part only when it is asked for by name.
       checkpoints: (a.checkpoints || []).map((c) => ({ tag: c.tag, due_at: c.due_at, points_possible: c.points_possible })),
       submission: {
         excused: s.excused,
@@ -224,11 +339,14 @@ async function collectSnapshot(base, options = {}) {
         workflow_state: s.workflow_state,
         score: s.score,
         missing: s.missing,
+        redo_request: s.redo_request,
         subs: (s.sub_assignment_submissions || []).map((x) => ({
           tag: x.sub_assignment_tag,
           submitted_at: x.submitted_at,
           workflow_state: x.workflow_state,
           score: x.score,
+          excused: x.excused,
+          missing: x.missing,
         })),
       },
     };
@@ -262,8 +380,10 @@ async function collectSnapshot(base, options = {}) {
   const failed = []; // classes Canvas would not open this time; the dashboard keeps what it had
   const failedClasses = []; // the same, by name, so a class is not taken for new or gone because of it
   const snapshot = [];
+  const ends = (err) => err.code === 'signed_out' || err.stopped; // nothing more is asked then
   // A few classes at a time: all of them at once can be more than Canvas lets one browser ask.
   let next = 0;
+  let dropped = 0;
   let stopped = false;
   const reader = async () => {
     while (!stopped && next < mine.length) {
@@ -271,15 +391,16 @@ async function collectSnapshot(base, options = {}) {
       try {
         const [groups, as] = await Promise.all([
           getAll(`/api/v1/courses/${c.id}/assignment_groups?per_page=100`),
-          getAll(`/api/v1/courses/${c.id}/assignments?include[]=submission&include[]=checkpoints&per_page=100`),
+          getAll(`/api/v1/courses/${c.id}/assignments?include[]=submission&include[]=checkpoints&include[]=sub_assignment_submissions&per_page=100`),
         ]);
         cutWarnings(c.course_code || c.name, groups, as);
         snapshot.push({ c: slimCourse(c), groups: groups.map(slimGroup), as: as.map(slimAssignment) });
       } catch (err) {
-        if (err.code === 'signed_out' || err.code === 'unreachable') {
+        if (ends(err)) {
           stopped = true;
           throw err;
         }
+        if (err.code === 'dropped') dropped++;
         warnings.push(`${c.course_code || c.name}: ${err.message}`);
         failed.push(c.id);
         failedClasses.push({ id: c.id, code: c.course_code || c.name, name: c.name });
@@ -287,6 +408,8 @@ async function collectSnapshot(base, options = {}) {
     }
   };
   await Promise.all([reader(), reader(), reader()]);
+  // Not one class came through: the connection went, and nothing was read that could be called up to date.
+  if (dropped && dropped === mine.length) throw unreachable();
   snapshot.sort((a, b) => mine.findIndex((c) => c.id === a.c.id) - mine.findIndex((c) => c.id === b.c.id));
 
   // Beyond the assignment list: what instructors announced, and what is on the
@@ -298,78 +421,87 @@ async function collectSnapshot(base, options = {}) {
   // The classes whose announcements or calendar could not be read: they keep what the last sync had.
   const failedAnnouncements = [];
   const failedEvents = [];
+  // One list for a group of classes: path(codes) is its address, take(entry) keeps what came.
+  // Resolves the classes that could not be read. Where Canvas refuses the whole group, because of one
+  // class in it that keeps the list to itself, the classes are asked one by one, and one that is
+  // refused by itself simply has nothing to show.
+  const readGroup = async (what, group, path, take) => {
+    // Resolves null once read, or what went wrong.
+    const read = async (ids) => {
+      try {
+        const list = await getAll(path(ids.map((id) => `context_codes[]=course_${id}`).join('&')));
+        cutWarnings(what, list);
+        list.forEach(take);
+        return null;
+      } catch (err) {
+        if (ends(err)) throw err;
+        return err;
+      }
+    };
+    const whole = await read(group);
+    if (!whole || (whole.refused && group.length === 1)) return [];
+    if (whole.refused) {
+      const alone = [];
+      for (const id of group) alone.push({ id, err: await read([id]) });
+      if (alone.some(({ err }) => !err || !err.refused)) {
+        const lost = alone.filter(({ err }) => err && !err.refused);
+        if (lost.length) warnings.push(`${what}: ${lost[0].err.message}`);
+        return lost.map(({ id }) => id);
+      }
+    }
+    warnings.push(`${what}: ${whole.message}`);
+    return group;
+  };
   for (let i = 0; i < mine.length; i += 10) {
-    const batch = mine.slice(i, i + 10).map((c) => c.id);
-    const codes = batch.map((id) => `context_codes[]=course_${id}`).join('&');
-    try {
-      const list = await getAll(
-        `/api/v1/announcements?${codes}&start_date=${iso(Date.now() - 21 * day)}&end_date=${iso(Date.now() + day)}&active_only=true&per_page=50`
-      );
-      cutWarnings('Announcements', list);
-      for (const a of list) {
-        announcements.push({
-          id: a.id,
-          context_code: a.context_code,
-          title: a.title,
-          posted_at: a.posted_at || a.created_at,
-          html_url: a.html_url,
-          text: htmlToText(a.message, null, 6000),
-        });
-      }
-    } catch (err) {
-      if (err.code === 'signed_out' || err.code === 'unreachable') throw err;
-      warnings.push(`Announcements: ${err.message}`);
-      failedAnnouncements.push(...batch);
-    }
-    try {
-      const list = await getAll(
-        `/api/v1/calendar_events?type=event&${codes}&start_date=${iso(Date.now() - day)}&end_date=${iso(Date.now() + 180 * day)}&per_page=100`
-      );
-      cutWarnings('Calendar', list);
-      for (const e of list) {
-        events.push({
-          id: e.id,
-          context_code: e.context_code,
-          title: e.title,
-          start_at: e.start_at,
-          all_day: e.all_day,
-          all_day_date: e.all_day_date,
-          html_url: e.html_url,
-        });
-      }
-    } catch (err) {
-      if (err.code === 'signed_out' || err.code === 'unreachable') throw err;
-      warnings.push(`Calendar: ${err.message}`);
-      failedEvents.push(...batch);
-    }
+    const group = mine.slice(i, i + 10).map((c) => c.id);
+    failedAnnouncements.push(...await readGroup('Announcements', group,
+      (codes) => `/api/v1/announcements?${codes}&start_date=${iso(Date.now() - 21 * day)}&end_date=${iso(Date.now() + day)}&active_only=true&per_page=50`,
+      (a) => announcements.push({
+        id: a.id,
+        context_code: a.context_code,
+        title: a.title,
+        posted_at: a.posted_at || a.created_at,
+        html_url: a.html_url,
+        text: htmlToText(a.message, null, 6000),
+      })));
+    failedEvents.push(...await readGroup('Calendar', group,
+      (codes) => `/api/v1/calendar_events?type=event&${codes}&start_date=${iso(Date.now() - day)}&end_date=${iso(Date.now() + 180 * day)}&per_page=100`,
+      (e) => events.push({
+        id: e.id,
+        context_code: e.context_code,
+        title: e.title,
+        start_at: e.start_at,
+        all_day: e.all_day,
+        all_day_date: e.all_day_date,
+        html_url: e.html_url,
+      })));
   }
   // `canvas` says where this was read, so it is never kept under an address changed meanwhile.
-  return { canvas: base, snapshot, announcements, events, warnings, failed, failedClasses, failedAnnouncements, failedEvents };
+  // `cut`: the list of classes broke off, so a class that is missing from it may still be one.
+  return { canvas: base, snapshot, announcements, events, warnings, cut: Boolean(courses.cut), failed, failedClasses, failedAnnouncements, failedEvents };
 }
 
 // Reads one class's syllabus: the Canvas syllabus page, any page called
 // "syllabus" in the modules, and the files those link to (PDF, Word, ...).
 // `want.have` maps file id -> the version the dashboard already holds, so an
-// unchanged file is not downloaded again. A downloaded file comes back as base64 in
-// `data`; with options.bytes it comes back as it is, in
-// `bytes`, for a reader in the same place.
+// unchanged file is not downloaded again. A downloaded file comes back as it is, in `bytes`.
+// What comes back tells "not there" from "could not be asked": `unread` is true when the front page,
+// the modules or a page did not answer this time, so that nothing held of them is taken for gone.
+// When the class itself did not answer nothing else is asked, and `bodyText` is null.
+// options.reader: a canvasReader() to share with the materials reader that follows.
 async function collectSyllabus(base, want, options = {}) {
   const before = options.before || canvasWait;
-  // One answer of Canvas with the address of its next page, or null.
-  const getPage = async (url) => {
-    try {
-      const res = await fetch(url, { credentials: 'include', headers: { Accept: 'application/json' }, signal: await before(CANVAS_WAIT_MS) });
-      if (!res.ok) return null;
-      const link = ((res.headers && res.headers.get('link')) || '').split(',').find((p) => p.includes('rel="next"'));
-      const next = link && /<([^>]+)>/.exec(link);
-      return { data: await res.json(), next: next ? new URL(next[1], base).href : null };
-    } catch {
-      return null;
-    }
-  };
+  const reader = options.reader || canvasReader(base);
   const getJson = async (path) => {
-    const page = await getPage(base + path);
-    return page ? page.data : null;
+    const answer = await reader.get(base + path, before);
+    return answer && answer.body;
+  };
+  let unread = false;
+  // One of the parts a syllabus can be in.
+  const getPart = async (url) => {
+    const answer = await reader.get(url, before, true);
+    if (!answer) unread = true;
+    return answer || { body: null, link: '' };
   };
   const cid = want.courseId;
   const have = want.have || {};
@@ -387,28 +519,34 @@ async function collectSyllabus(base, want, options = {}) {
   };
 
   const course = await getJson(`/api/v1/courses/${cid}?include[]=syllabus_body`);
-  if (!course) return null;
+  if (!course) return { courseId: cid, bodyText: null, pages: [], files: [], unread: true };
   linksIn(course.syllabus_body, false);
-  const front = await getJson(`/api/v1/courses/${cid}/front_page`);
+  const { body: front } = await getPart(`${base}/api/v1/courses/${cid}/front_page`);
   if (front) linksIn(front.body, true);
 
   const pages = [];
-  // The modules, up to 200 of them, as the materials reader goes.
+  // The modules, up to 200 of them, as the materials reader goes, and asked for in its words: it is
+  // given the same answer.
   const modules = [];
-  for (let url = `${base}/api/v1/courses/${cid}/modules?include[]=items&per_page=50`, n = 0; url && n < 4; n++) {
-    const page = await getPage(url);
-    if (!page || !Array.isArray(page.data)) break;
-    modules.push(...page.data);
-    url = page.next && new URL(page.next).origin === base ? page.next : null;
+  for (let url = `${base}/api/v1/courses/${cid}/modules?include[]=items&include[]=content_details&per_page=50`, n = 0; url && n < 4; n++) {
+    const { body: list, link } = await getPart(url);
+    // A list that breaks off after its first page was not read to its end.
+    if (!Array.isArray(list)) {
+      if (list || n) unread = true;
+      break;
+    }
+    modules.push(...list);
+    const next = nextPage(link);
+    url = next && new URL(next, base).origin === base ? new URL(next, base).href : null;
   }
   for (const mod of modules) {
     for (const item of mod.items || []) {
       if (!/syllabus/i.test(item.title || '')) continue;
       if (item.type === 'File' && item.content_id) candidates.set(String(item.content_id), { label: item.title, named: true });
       if (item.type === 'Page' && item.page_url && pages.length < 3) {
-        const page = await getJson(`/api/v1/courses/${cid}/pages/${encodeURIComponent(item.page_url)}`);
+        const { body: page } = await getPart(`${base}/api/v1/courses/${cid}/pages/${encodeURIComponent(item.page_url)}`);
         if (page) {
-          pages.push({ title: String(page.title || item.title), text: htmlToText(page.body, base, 200000) });
+          pages.push({ slug: String(item.page_url), title: String(page.title || item.title), text: htmlToText(page.body, base, 200000) });
           linksIn(page.body, false);
         }
       }
@@ -458,11 +596,12 @@ async function collectSyllabus(base, want, options = {}) {
       at += part.length;
     }
     // A sign-in page or an error sent in place of the file is not the file: a PDF or a Word file
-    // has to begin like one, and nothing but a web page may be one.
+    // has to begin like one, and nothing but a web page may be one. A Word file with a password
+    // begins like the old formats (D0 CF 11 E0): it is the file, and file-text.js says what is wrong with it.
     const head = String.fromCharCode.apply(null, bytes.subarray(0, 1024));
     const first = bytes.find((b) => b > 32);
     const page = /text\/html/i.test(res.headers.get('content-type') || '') || first === 0x3c;
-    const wrong = /\.pdf$/i.test(name) ? !head.includes('%PDF') : /\.docx$/i.test(name) ? !head.startsWith('PK') : !/\.(html?|txt)$/i.test(name) && page;
+    const wrong = /\.pdf$/i.test(name) ? !head.includes('%PDF') : /\.docx$/i.test(name) ? !/^(PK|\xd0\xcf\x11\xe0)/.test(head) : !/\.(html?|txt)$/i.test(name) && page;
     if (wrong) throw fail(page ? 'Canvas sent a web page in its place' : 'Canvas sent something else in its place');
     return bytes;
   };
@@ -492,13 +631,7 @@ async function collectSyllabus(base, want, options = {}) {
       const whys = [];
       for (const route of routes) {
         try {
-          const bytes = await download(await route(), entry.name);
-          if (options.bytes) entry.bytes = bytes;
-          else {
-            let bin = '';
-            for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-            entry.data = btoa(bin);
-          }
+          entry.bytes = await download(await route(), entry.name);
           break;
         } catch (err) {
           const why = err && err.why ? err.why : err && err.name === 'TimeoutError' ? 'it took too long' : 'the connection failed';
@@ -507,7 +640,7 @@ async function collectSyllabus(base, want, options = {}) {
           if ((err && err.tooLarge) || why === 'it took too long') break;
         }
       }
-      if (!entry.bytes && !entry.data) {
+      if (!entry.bytes) {
         if (whys.includes('too large')) entry.error = 'The file is larger than 15 MB.';
         else {
           // Why, in a few words, so a file that will not come can be told from one that is not there.
@@ -522,8 +655,9 @@ async function collectSyllabus(base, want, options = {}) {
   }
 
   // Links keep their address: a syllabus page is often only "The syllabus is here", with a link.
-  return { courseId: cid, bodyText: htmlToText(course.syllabus_body, base, 200000), pages, files };
+  const bodyText = htmlToText(course.syllabus_body, base, 200000);
+  return { courseId: cid, bodyText, pages, files, unread };
 }
 
-if (typeof module !== 'undefined') module.exports = { htmlToText, collectSnapshot, collectSyllabus };
-else Object.assign(globalThis, { htmlToText, collectSnapshot, collectSyllabus }); // for the background script, which is a module
+if (typeof module !== 'undefined') module.exports = { htmlToText, collectSnapshot, collectSyllabus, canvasJson, canvasReader, canvasSaysNo, decodeEntities, nextPage };
+else Object.assign(globalThis, { htmlToText, collectSnapshot, collectSyllabus, canvasJson, canvasReader, canvasSaysNo, decodeEntities, nextPage }); // for the background script, which is a module

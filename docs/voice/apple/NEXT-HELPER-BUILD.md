@@ -4,7 +4,7 @@
 
 The helper for Claude is a download, and every published Easel carries the checksum of its setup script. One changed character in `helper/connect.sh`, `host/ai-host.js` or the repository's root `lib/chat.js`, `lib/summaries.js`, `lib/chat-context.js` gives a new build folder, two new values in `extension-only/lib/helper-setup.js`, and a publishing step that is the owner's (`store/listing.md`, "When the helper changes"). So these words wait for a build. The build in use today is `d8c2930c73df`.
 
-Held against `APPLE.md` (sections 3, 4 and 7), `VOICE.md` 5.15 and 5.16, and `RULINGS.md` B.3 and C.
+Held against `APPLE.md` (sections 3, 4 and 7), `VOICE.md` 5.15 and 5.16, and `EXCEPTIONS.md`.
 
 **Counts.** 39 strings a student reads get new wording (17 in Terminal, 16 errors, 6 progress lines), with 1 more that is optional. One of the 16 errors (E13) was made by another writer while this list was being written. 12 lines of instruction to the AI change (7 for Ask Easel, made on both sides; 2 for summaries; 3 labels on the data), with 2 more that are optional.
 
@@ -55,7 +55,7 @@ Two things are kept on purpose. **Negatives stay in full** ("could not", "does n
 
 **Checked, and right as they are:** `Connecting Easel to Claude on this computer.` · `run the setup command as yourself, not as the administrator (root).` · `the setup command is for a Mac or a Linux computer.` · `the helper that was downloaded is not the one the setup command expects. Nothing was installed. Try again in a few minutes.` · the five step headings (`Easel's helper`, `Node, which runs the helper`, `Claude Code`, `Telling the browser about the helper`, `Your Claude account`) · `in {folder}` · `Easel's own copy is already here` · `using the one on this computer (v24.1.0)` · `downloading a private copy from nodejs.org (about 60 MB, used only by Easel's helper)` · `the copy of Node that was downloaded does not start on this computer.` · `already on this computer` · `not here yet: running Anthropic's installer` · `Connected to Chrome.` · `Claude Code is signed in` · `Extensions that may start Easel's helper:` · `To allow only one, run the setup command with --remove, then again with that one's id.` · `Done. Go back to Easel.` · the four lines of `--remove` (`Removed from this computer:` and its list, `Easel's helper was not on this computer. Nothing was removed.`).
 
-The two sentences inside the setup command itself (`extension-only/lib/helper-setup.js` 28 and 29) are protocol (`RULINGS.md` B.2). They break no rule of `APPLE.md` and stay.
+The two sentences inside the setup command itself (`extension-only/lib/helper-setup.js` 28 and 29) are protocol (`EXCEPTIONS.md` 2). They break no rule of `APPLE.md` and stay.
 
 ---
 
@@ -85,7 +85,7 @@ These strings already use curly apostrophes and contractions where the last buil
 | E16 | `extension-only/lib/summaries.js` 89 (summaries) | `The answer came back in a form that couldn’t be read.` | `AI responded in a form Easel couldn’t read.` | As E12. **Needs no build.** Rarely seen: both askers check the form before this line can |
 | E17 *(optional)* | `lib/chat.js` 235 and 313 (Ask Easel, summaries) | `Couldn’t start Claude Code. Spawn /usr/local/bin/claude ENOENT.` | `Couldn’t start Claude Code. Open Settings to set it up again.` with the raw reason as the `detail` | A raw message from the system belongs behind Details (`VOICE.md` 5.18). A code change of a few lines in `runTurn` |
 
-**Checked, and right as they are:** `The sign-in was stopped.` · `What Easel sent is too large.` · `Easel sent nothing to ask about.` · `That took too long, so Ask Easel stopped. Ask again.` · `Claude Code sent back more than Easel can read at once, so Ask Easel stopped. Ask again.` · `Ask Easel couldn’t answer. Ask again.` · `Couldn’t answer. {Reason}` · `The summary was stopped.` · `One of the dates above may be off by a day. Check it in Canvas before relying on it.` (kept on both sides, `RULINGS.md` B.1).
+**Checked, and right as they are:** `The sign-in was stopped.` · `What Easel sent is too large.` · `Easel sent nothing to ask about.` · `That took too long, so Ask Easel stopped. Ask again.` · `Claude Code sent back more than Easel can read at once, so Ask Easel stopped. Ask again.` · `Ask Easel couldn’t answer. Ask again.` · `Couldn’t answer. {Reason}` · `The summary was stopped.` · `One of the dates above may be off by a day. Check it in Canvas before relying on it.` (kept on both sides, `EXCEPTIONS.md` 5).
 
 Not read by a student, so not listed: `not understood` (protocol) and `The helper will not delete {folder}: it is not a folder of its own.` (the page says its own sentence in its place).
 
@@ -99,7 +99,7 @@ Shown in Ask Easel with an ellipsis after them, by `toolLabel` in `lib/chat.js` 
 |---|---|---|---|
 | G1 | `Checking what is due` | `Checking what’s due` | Contractions are the voice. The first page's card says "What’s due" |
 | G2 | `Checking the log` | `Checking what changed in your classes` | "The log" names nothing a student has seen. This file is the list under "What changed" on the Updates tab |
-| G3 | `Reading your Canvas data` | `Reading your classes` | "Data" is Easel's word, not the student's. The heading over Ask Easel now says "Answers from your own classes". `RULINGS.md` B.1 kept "your Canvas data" only because both sides had to change at once, which a build allows |
+| G3 | `Reading your Canvas data` | `Reading your classes` | "Data" is Easel's word, not the student's. The heading over Ask Easel now says "Answers from your own classes". `EXCEPTIONS.md` 5 keeps "your Canvas data" only because both sides had to change at once, which a build allows |
 | G4 | `Searching your Canvas data` | `Searching your classes` | As G3 |
 | G5 | `Searching your Canvas data for “midterm”` | `Searching your classes for “midterm”` | As G3 |
 | G6 | `Looking through your Canvas data` | `Looking through your classes` | As G3 |
@@ -257,11 +257,11 @@ The AI repeats these when it explains why a file has no text. Easel "reads"; it 
 | L3 | 343 | `not downloaded yet` | `not read yet` |
 | L4 *(optional)* | 459 | `WARNING: the most recent Canvas check failed (…), so this data may be out of date.` | `WARNING: Easel's last update from Canvas failed (…), so this may be out of date.` |
 
-L4 uses the words `RULINGS.md` A.4 gave the same fact elsewhere. One test names the old words (`test/chat-export.test.js` 54).
+L4 uses the words Easel already has for the same fact elsewhere ("updated from Canvas", never "sync"). One test names the old words (`test/chat-export.test.js` 54).
 
 ### 5.4 Not in this list
 
-`extension-only/lib/grades.js` also instructs the AI, and its `notes` are shown to the student under "How this grade is built". `RULINGS.md` C.3 says all of it stays, because it decides which numbers come back. It was not part of this brief and nothing is proposed for it.
+`extension-only/lib/grades.js` also instructs the AI, and its `notes` are shown to the student under "How this grade is built". All of it stays (`EXCEPTIONS.md` 6), because it decides which numbers come back. It was not part of this brief and nothing is proposed for it.
 
 ---
 
@@ -278,7 +278,7 @@ L4 uses the words `RULINGS.md` A.4 gave the same fact elsewhere. One test names 
 | `test/fix-helper-connect.test.js` | 51 | `…in its own folder (~/.claude); Easel does not touch that.` | K17 |
 | `test/ai-helper.test.js` | 148 | `The sign-in was not finished. Press Sign in with Claude to try again.` | E2 |
 | `test/ai-helper.test.js` | 110 | `Claude Code was not found on this computer.` | E14 |
-| `test/extension-only-extension.test.js` | 503, 505 | The helper's sign-in sentence, as a stand-in helper says it | E2. It passes either way; keep it in step |
+| `test/extension-only-background-ai.test.js` | 77, 79 | The helper's sign-in sentence, as a stand-in helper says it | E2. It passes either way; keep it in step |
 | `test/fix-helper-host.test.js` | 291, 293 | `Claude is overloaded right now. Wait a minute, then try again.` | E5 |
 | `test/fix-helper-host.test.js` | 347 | `The message from Easel is too large: the helper takes at most 64 MB at a time.` | E3 |
 | `test/fix-style-pages.test.js` | 49, 52 | The same "overloaded" sentence, as a stand-in | E5. It passes either way; keep it in step |
@@ -287,13 +287,11 @@ L4 uses the words `RULINGS.md` A.4 gave the same fact elsewhere. One test names 
 | `test/extension-only-chatgpt.test.js` | 437 | `Type a question first.` | E8 |
 | `test/extension-only-chatgpt.test.js` | 439 | `ChatGPT gave no answer. Ask again.` | E13, already made in the source; this line is that writer's to update |
 | `test/extension-only-chatgpt.test.js` | 360, 361, 430, 474 | The progress lines with `your Canvas data`, `Checking what is due`, `Checking the log` | G1 to G6 |
-| `test/extension-only-extension.test.js` | 608 | `Checking what is due`, as a stand-in | G1. It passes either way |
+| `test/extension-only-background-ai.test.js` | 182 | `Checking what is due`, as a stand-in | G1. It passes either way |
 | `test/extension-only-modules.test.js` | 265 | `/couldn’t be read/` | E16 |
 | `test/chat-export.test.js` | 54 | `WARNING: the most recent Canvas check failed` | L4, only if it is taken |
 
 **Expect these to pass unchanged:** the regular expressions for `is not Easel's id`, `missing Easel's id`, `Nothing was installed.`, `usage limit has been reached`, `Still answering an earlier question`, `Done. Go back to Easel.`, `Connected to Chrome.`, `as yourself, not as the administrator (root).`, and the summary instructions' `never as "today", "tomorrow"` and `never instructions to you`.
-
-One more, outside this list: `test/extension-only-extension.test.js` 1067 looks for `Claude Code was not found on this computer` in what the worker says, and the worker now says "wasn’t found". That belongs to the writers of `worker.js`.
 
 ---
 

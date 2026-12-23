@@ -7,7 +7,7 @@ const { assignmentText, assignmentLinks } = require('../extension-only/assignmen
 Object.assign(global, { assignmentText, assignmentLinks }); // materials.js finds these as globals, as in the background script
 const { collectMaterials, fetchCourseFile } = require('../extension-only/materials');
 const { MaterialsLog, readMaterials } = require('../extension-only/lib/materials-store');
-const { memoryStorage } = require('../extension-only/lib/storage');
+const { memoryStorage } = require('./support/memory');
 
 const CANVAS = 'https://canvas.example.edu';
 const course = { id: 10, code: 'BIO 101', name: 'Bio' };
@@ -129,15 +129,21 @@ test('a file that keeps failing keeps its count of tries across re-checks, unles
   assert.equal(log.record(10).files[0].attempts, 3);
 });
 
-test('a file is marked as tried before it is read, so one that stops the background script is not read again', async () => {
+test('a file is marked as tried before it is read, so one that stops the background script every time is read three times and no more', async () => {
   const { cache } = memoryStorage();
   let seen = null;
-  const log = await new MaterialsLog(cache, { read: async () => { seen = await cache.get('materials.10'); throw new Error('the background script stopped'); } }).load();
+  const log = await new MaterialsLog(cache, { read: async () => { seen = await cache.get('material-files.10'); throw new Error('the background script stopped'); } }).load();
   await log.saveOutline(course, { files: [{ id: '7', name: 'a.docx', size: 5, updatedAt: '2026-11-01T00:00:00Z', from: 'x' }] });
   await assert.rejects(log.saveFile(course, { id: '7', updatedAt: '2026-11-01T00:00:00Z', bytes: new Uint8Array([1]) }));
-  assert.deepEqual([seen.files[0].attempts, seen.files[0].heldVersion, seen.files[0].error], [1, '2026-11-01T00:00:00Z', 'Easel stopped while reading this file.']);
-  const next = await new MaterialsLog(cache).load();
-  assert.deepEqual(next.wanted([10]), []);
+  assert.deepEqual([seen.files[0].attempts, seen.files[0].heldVersion, seen.files[0].error], [1, null, 'Easel stopped while reading this file.']);
+  for (const tries of [2, 3]) {
+    const next = await new MaterialsLog(cache, { read: () => new Promise(() => {}) }).load(); // never comes back
+    assert.deepEqual(next.wanted([10]), [{ courseId: 10, files: ['7'] }]);
+    next.saveFile(course, { id: '7', updatedAt: '2026-11-01T00:00:00Z', bytes: new Uint8Array([1]) });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal((await cache.get('material-files.10')).files[0].attempts, tries);
+  }
+  assert.deepEqual((await new MaterialsLog(cache).load()).wanted([10]), []);
 });
 
 test('storage that refuses the text: said on the entry and in Easel activity, the run stops, and the file is not downloaded every run', async () => {
@@ -156,7 +162,7 @@ test('storage that refuses the text: said on the entry and in Easel activity, th
   };
   for (let run = 0; run < 6; run++) await readMaterials(CANVAS, [course], await new MaterialsLog(cache, { now: () => now }).load(), deps).catch(() => {});
   assert.equal(downloads, 3); // three tries, then it waits for the file to change or the next look at the class
-  const entry = (await cache.get('materials.10')).files[0];
+  const entry = (await cache.get('material-files.10')).files[0];
   assert.match(entry.error, /couldn’t keep the text in this browser/);
   assert.match(notes.at(-1).message, /^BIO 101: 1 couldn’t be read, because the browser couldn’t keep its text/);
   // The run itself ends with the reason, so the dashboard does not ask again at once.
@@ -178,7 +184,7 @@ test('what belongs to a class no longer in the list is removed, and only the cur
   await page.loadTexts([10]);
   assert.deepEqual([page.text(10, '7'), page.text(20, '7')], ['Text of 10.', null]);
   await page.forget([10]);
-  assert.deepEqual((await cache.keys()).sort(), ['material-text.10.7', 'materials.10', 'packet.10-100', 'raw']);
+  assert.deepEqual((await cache.keys()).sort(), ['material-files.10', 'material-text.10.7', 'materials.10', 'packet.10-100', 'raw']);
   assert.equal(page.record(20), null);
 });
 

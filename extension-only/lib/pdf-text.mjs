@@ -3,7 +3,6 @@
 //
 // An ES module, because pdf.js is one. It runs in an extension page, in the extension's
 // background script once that is a module, and in Node for the tests.
-// See docs/extension-only-plan.md.
 import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
 import * as pdfWorker from '../vendor/pdfjs/pdf.worker.min.mjs';
 

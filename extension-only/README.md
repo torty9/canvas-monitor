@@ -26,7 +26,8 @@ To take it out again, click Remove on its card. Everything it kept goes with it,
 ## What works, and what does not yet
 
 Works: the first-run page, reading Canvas when the dashboard is opened and on Refresh, the
-To Do, Classes, and Updates tabs, marking done by hand, hand-added items, the syllabus log
+To Do, Classes, and Updates tabs, marking done by hand, hand-added items (one whose date
+has passed moves to "Past" until it is marked done or removed), the syllabus log
 (PDF, `.docx`, web pages, and text, re-checked daily), and the assignment sheet with its
 prompt, collected materials, and ZIP package.
 
@@ -47,7 +48,8 @@ on the student's own account with either of two services, chosen under AI in Set
 
 **ChatGPT** needs nothing installed. Click "Continue with ChatGPT." Chrome asks once
 whether Easel may reach OpenAI, OpenAI's own sign-in page opens in a new tab, and after
-the student has signed in and allowed Easel to use their plan, the AI switch is on.
+the student has signed in and allowed Easel to use their plan, the AI switch is on. The
+background script finishes the sign-in, so Settings can be closed meanwhile.
 This is OpenAI's "Sign in with ChatGPT" for open-source apps
 (developers.openai.com/siwc, "ChatGPT plan usage"), and all of it is in
 `lib/chatgpt.js`: the sign-in, the token set (kept apart from Easel's other data, never
@@ -57,7 +59,7 @@ model gets three tools that only look into Easel's export, held in memory. Which
 OpenAI lets use their plan this way is OpenAI's decision (and, on a school or work
 account, the organization's); an account that may not gets a plain message saying so.
 
-**Claude** runs on Claude Code on this computer, through the same helper the plan describes:
+**Claude** runs on Claude Code on this computer, through Easel's helper:
 
 1. Open Settings and go to AI.
 2. Click "Set up Claude." It copies the setup command, Chrome asks once whether Easel may
@@ -69,8 +71,9 @@ account, the organization's); an account that may not gets a plain message sayin
    It needs no administrator password, and no Easel folder or Node first.
 
 The page keeps checking, and AI turns on when all of it is there: the helper, Claude
-Code, and its sign-in. After 10 minutes it stops asking and says "Still waiting for
-Terminal." with a "Check again" button. "Not now" calls the setup off. What Chrome asks
+Code, and its sign-in. If Settings was closed meanwhile, AI stays off and the switch is
+there to turn on. After 10 minutes it stops asking and says "Easel stopped
+checking for now. Click “Check again” after the command finishes in Terminal." "Not now" calls the setup off. What Chrome asks
 for is the optional `nativeMessaging` permission: Easel does not have it until the student
 says yes here, and gives it back when they switch to ChatGPT or erase everything. If
 Chrome hands the permission only to a background script started after the yes, the page
@@ -138,9 +141,13 @@ student. It also writes the privacy policy as it is published, standing alone.
   pdf.js); `worker.js` is what it does.
 - `lib/` holds Easel's rules, free of Node, plus the storage layer (`storage.js`,
   `state.js`), the syllabus reader and log, and `api.js`, which answers the dashboard page
-  from storage (the page asks by method and path, as it would ask a server).
+  from storage (the page asks by method and path, as it would ask a server). A page loads
+  only the files its scripts use; `test/audit-speed-scripts.test.js` checks that.
+  `canvas-reach.js` is what Settings needs of it: whether a link leads to a Canvas.
 - `pages/dashboard.html`, `dashboard.js`, and `assignment-panel.js` are the dashboard and
   the assignment sheet. Their requests go through `pages/bridge.js`.
+- `pages/ui.js` is what the dashboard, Settings, and the syllabus page share: making elements,
+  saying something to a screen reader, and giving a site's permission back.
 - `../host/` and `../lib/` are Easel's helper, which `../helper/build.js`
   packs for the setup command. `summaries.js` exists in both places: the one here runs in
   the browser, the one there in Node on the student's computer. `chat-context.js` here

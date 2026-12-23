@@ -6,7 +6,8 @@
 //   node store/package.js --check         checks only
 //
 // What goes in is what git knows of in extension-only/, never a file .gitignore hides (a key,
-// a log). A package is only written from a folder with nothing uncommitted or untracked in it,
+// a log). So it needs a git clone: a copy without one (GitHub's "Download ZIP") cannot say
+// which files those are. A package is only written from a folder with nothing uncommitted or untracked in it,
 // so what is uploaded is exactly a commit.
 //
 // Nothing here changes extension-only/ itself: the folder you load unpacked stays "Easel
@@ -23,8 +24,9 @@ const { execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const SOURCE = path.join(ROOT, 'extension-only');
 const LISTING = JSON.parse(fs.readFileSync(path.join(__dirname, 'listing.json'), 'utf8'));
-// Not part of the extension: notes for people, not files Chrome needs.
-const LEFT_OUT = [/(^|\/)README\.md$/, /(^|\/)\.[^/]+$/, /\.map$/];
+// Not part of the extension: notes for people, not files Chrome needs, and the drawing that the
+// PNG icons and the store pictures are made from.
+const LEFT_OUT = [/(^|\/)README\.md$/, /(^|\/)\.[^/]+$/, /\.map$/, /^icons\/easel\.svg$/];
 
 // A page as the store's users get it: its tab title without the folder's "(extension-only)".
 // "Easel (extension-only)" becomes "Easel"; "Settings · Easel" stays as it is.
@@ -33,6 +35,18 @@ function storePage(html) {
 }
 
 const git = (args) => execFileSync('git', args, { cwd: SOURCE, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+// Whether a git repository knows the folder's files. Not so in a downloaded ZIP of the project, even one
+// unpacked inside some other repository, and not so on a computer without git.
+function inRepository() {
+  try {
+    git(['ls-files', '--error-unmatch', 'manifest.json']);
+    return true;
+  } catch {
+    return false;
+  }
+}
+const NEEDS_REPOSITORY = 'The package is made of what git knows of in extension-only/, so this needs a git clone of Easel.';
 
 // The folder's files that git knows of: committed, or new and not ignored. Links are left out.
 function known() {
@@ -208,6 +222,10 @@ function build(outDir = path.join(__dirname, 'build')) {
 }
 
 if (require.main === module) {
+  if (!inRepository()) {
+    console.error(NEEDS_REPOSITORY);
+    process.exit(1);
+  }
   const found = problems();
   if (found.length) {
     console.error(`Not fit to upload:\n- ${found.join('\n- ')}`);
@@ -230,4 +248,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { files, uncommitted, storeManifest, problems, build, zipOf, policyPage, shownOnPage, shownByScript, LISTING };
+module.exports = { inRepository, NEEDS_REPOSITORY, files, uncommitted, storeManifest, problems, build, zipOf, policyPage, shownOnPage, shownByScript, LISTING };

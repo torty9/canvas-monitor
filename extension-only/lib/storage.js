@@ -1,4 +1,4 @@
-// Where Easel keeps things, all of it in this browser (see docs/extension-only-plan.md, "State").
+// Where Easel keeps things, all of it in this browser.
 //
 // Two places behind one interface:
 //   kept   chrome.storage.local. What the student typed and what an AI run wrote. Small
@@ -9,35 +9,10 @@
 // Each is an "area" with the same five calls, all answering with a promise:
 //   get(key) -> the value, or null     set(key, value)     remove(key)     keys()     clear()
 // Values are plain data, the kind JSON can hold; the cache also takes bytes (a Uint8Array),
-// for an attachment. memoryArea() is the same thing with nothing behind it, for tests and
-// for running the logic in Node.
+// for an attachment. The tests have the same thing with nothing behind it (test/support/memory.js).
 (function (root) {
 // What comes out is never the object that went in: a caller changing one cannot change the other.
 const copyOf = (value) => (value === undefined ? null : JSON.parse(JSON.stringify(value)));
-// The same for the cache, the way IndexedDB itself copies: bytes stay bytes.
-const cloneOf = (value) => (value === undefined ? null : structuredClone(value));
-
-// copy: how a value is taken in and handed out. The default is what chrome.storage does.
-function memoryArea(initial = {}, copy = copyOf) {
-  const held = new Map(Object.entries(initial).map(([key, value]) => [key, copy(value)]));
-  return {
-    async get(key) {
-      return held.has(key) ? copy(held.get(key)) : null;
-    },
-    async set(key, value) {
-      held.set(String(key), copy(value));
-    },
-    async remove(key) {
-      held.delete(key);
-    },
-    async keys() {
-      return [...held.keys()];
-    },
-    async clear() {
-      held.clear();
-    },
-  };
-}
 
 // chrome.storage.local (or .session), under a prefix of Easel's own so that clear() and
 // keys() leave alone whatever else the extension keeps there.
@@ -134,15 +109,9 @@ function easelStorage(env = root) {
   return { kept: chromeArea(env.chrome.storage.local), cache: indexedArea('easel', env.indexedDB) };
 }
 
-// The same pair with nothing behind it.
-function memoryStorage(initial = {}) {
-  return { kept: memoryArea(initial.kept), cache: memoryArea(initial.cache, cloneOf) };
-}
-
-// Grades, Summaries and Usage read what they keep when they are made and write it back
-// whole, both without waiting: load(name, fallback) and save(name, value), as they would
-// with files. This reads the named values from an area once and hands out that
-// pair. save() answers at once and writes behind; written() resolves when all of it is through.
+// Grades and Summaries read what they keep when they are made and write it back whole, both
+// without waiting: load(name, fallback) and save(name, value), as they would with files. This
+// reads the named values from an area once and hands out that pair. save() answers at once and writes behind; written() resolves when all of it is through.
 async function keptFiles(area, names) {
   const held = new Map();
   for (const name of names) held.set(name, await area.get(name));
@@ -165,7 +134,7 @@ async function keptFiles(area, names) {
   };
 }
 
-const api = { memoryArea, chromeArea, indexedArea, easelStorage, memoryStorage, keptFiles };
+const api = { chromeArea, indexedArea, easelStorage, keptFiles };
 if (typeof module !== 'undefined') module.exports = api;
 else Object.assign(root, api);
 })(globalThis);

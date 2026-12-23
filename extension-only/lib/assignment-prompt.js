@@ -4,7 +4,25 @@
 // Plain JavaScript with nothing from Node, so a page of the extension loads it. The body
 // is not indented inside its wrapper. An attachment is handed on as plain bytes.
 (function (root) {
-const safeName = (s) => String(s || 'file').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/\.{2,}/g, '-').replace(/^\.+/, '').slice(0, 130) || 'file';
+const { isCanvasId } = typeof module !== 'undefined' ? require('./raw') : root;
+// A name any computer can store: letters and digits of every script, and a dash for everything else. Marks that only turn
+// the writing direction are left out, since they can make a name read as another. Where it has to be cut, the ending stays,
+// so the file still opens. A name in Chinese or Hindi reaches the limit of a file system sooner: that limit is in bytes.
+const NAME_CHARS = 130;
+const NAME_BYTES = 200;
+const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i; // names Windows keeps for itself
+function safeName(value) {
+  const name = String(value || '').normalize('NFC').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+    .replace(/[^\p{L}\p{M}\p{N}._-]+/gu, '-').replace(/\.{2,}/g, '-').replace(/^\.+|\.+$/g, '');
+  const ending = (/[^.]\.([\p{L}\p{N}]{1,10})$/u.exec(name) || [])[1];
+  const end = ending ? `.${ending}` : '';
+  const stem = [...name.slice(0, name.length - end.length)].slice(0, NAME_CHARS - [...end].length);
+  const bytes = (s) => new TextEncoder().encode(s).length;
+  let over = bytes(stem.join('') + end) - NAME_BYTES;
+  while (over > 0) over -= bytes(stem.pop());
+  const out = stem.join('').replace(/\.+$/, '') + end;
+  return !out ? 'file' : RESERVED.test(out) ? `_${out}` : out;
+}
 // Dates are written in this computer's local time, like everything else Easel shows.
 const date = (s) => s && Number.isFinite(Date.parse(s))
   ? new Date(s).toLocaleString('en-US', { timeZoneName: 'short' }) : 'Not specified';
@@ -61,11 +79,20 @@ function bytesFromBase64(data) {
   return out;
 }
 
+// The parts of a discussion with a deadline each, as To Do names them: [{ label, due, points }] in the order they are due.
+// Canvas leaves the discussion's own date empty.
+const PART = { reply_to_topic: 'First post', reply_to_entry: 'Replies' };
+function partsOf(a, item) {
+  const parts = list(a.checkpoints).length ? list(a.checkpoints).map((c) => ({ label: PART[c?.tag] || 'Step', due: c?.due_at || null, points: c?.points_possible ?? null }))
+    : list(item.steps).filter((s) => s && s.label);
+  return [...parts].sort((x, y) => String(x.due || '9').localeCompare(String(y.due || '9')));
+}
+
 const clip = (s, max, where) => s.length > max ? `${s.slice(0, max).replace(/\s+\S*$/, '')}\n[Cut here. The rest is in ${where}.]` : s;
 
 // Bound incoming extension data and generate all archive paths here, never from remote paths.
 function validatePacket(body) {
-  if (!body || ![body.courseId, body.assignmentId].every((n) => Number.isSafeInteger(n) && n > 0) || body.assignment?.id !== body.assignmentId) throw new Error('Invalid assignment package.');
+  if (!body || ![body.courseId, body.assignmentId].every((n) => isCanvasId(n)) || body.assignment?.id !== body.assignmentId) throw new Error('Invalid assignment package.');
   if (!Number.isFinite(Date.parse(body.collectedAt))) throw new Error('Invalid collection date.');
   if (list(body.resources).length > 100 || list(body.pages).length > 12) throw new Error('Too many resources.');
   let size = 0;
@@ -113,22 +140,36 @@ function buildAssignmentPrompt({ item, course, raw = {}, packet, syllabus = '', 
   const a = packet?.assignment || raw;
   const resources = packet?.resources || [];
   const warnings = [...(packet?.warnings || [])];
-  if (!packet) warnings.push('The assignment’s files and full instructions haven’t been collected yet. Click “Refresh files” to collect them. Until then the instructions and rubric may be shortened.');
-  if (!text(a.description).trim()) warnings.push('Canvas has no instructions for this assignment. Open it in Canvas to check for locked content or an outside tool.');
-  if (!list(a.rubric).length) warnings.push('Canvas has no rubric for this assignment. Check the instructions and linked files for how it is graded.');
+  // What the student added is not in Canvas: there is nothing to collect for it, and nothing to say of what Canvas has.
+  const added = Boolean(item.custom);
+  if (added) warnings.push('You added this item, so Canvas has no instructions or files for it. Add them yourself.');
+  else if (!packet) warnings.push('The assignment’s files and full instructions haven’t been collected yet. Click “Refresh files” to collect them. Until then the instructions and rubric may be shortened.');
+  if (!added && !text(a.description).trim()) warnings.push('Canvas has no instructions for this assignment. Open it in Canvas to check for locked content or an outside tool.');
+  if (!added && !list(a.rubric).length) warnings.push('Canvas has no rubric for this assignment. Check the instructions and linked files for how it is graded.');
   if (a.locked_for_user) warnings.push(`Canvas reports this assignment is locked. ${text(a.lock_explanation)}`);
   if (!syllabus) warnings.push('Easel has no syllabus text for this class. Check the class’s rules and any other requirements yourself.');
   for (const p of syllabusInfo?.problems || []) warnings.push(`Part of the syllabus couldn’t be read: ${p}`);
   if (syncError) warnings.push(`Easel’s last update from Canvas failed: ${syncError}`);
   const sourceDate = packet?.collectedAt || fetchedAt;
-  if (!sourceDate || Date.now() - Date.parse(sourceDate) > 24 * 3600e3) warnings.push('What Easel has for this assignment is more than a day old or has no date. Click “Refresh files” before relying on it.');
+  if (!added && (!sourceDate || Date.now() - Date.parse(sourceDate) > 24 * 3600e3)) warnings.push('What Easel has for this assignment is more than a day old or has no date. Click “Refresh files” before relying on it.');
+  // An earlier copy stands in for what did not come this time (savePacket in api.js). The time is written as the sheet writes it.
+  for (const from of new Set(resources.map((r) => r.keptFrom).filter(Boolean))) {
+    const names = resources.filter((r) => r.keptFrom === from).map((r) => `“${r.name}”`);
+    const one = names.length === 1;
+    const all = one ? names[0] : names.length === 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')}, and ${names.length === 3 ? names[2] : `${names.length - 2} more`}`;
+    warnings.push(`${all} couldn’t be collected this time. The ${one ? 'copy here is' : 'copies here are'} from ${new Date(from).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.`);
+  }
   const missing = resources.filter((r) => r.status === 'missing');
   const due = a.due_at || (item.dueFrom || item.custom ? item.due : null);
+  const parts = partsOf(a, item);
+  const dated = parts.some((p) => p.due);
   // A deadline the class states somewhere else counts only where Canvas has none on the assignment.
-  const foundDue = !due && found?.due ? found.due : null;
+  const foundDue = !due && !dated && found?.due ? found.due : null;
   const types = list(a.submission_types);
-  const brief = [`# ${text(a.name) || item.name}`, '', `Course: ${course.code} — ${course.name}`, `Canvas: ${item.url}`,
-    `Assignment source checked: ${date(sourceDate)}`, `Due: ${foundDue ? 'No date on the assignment in Canvas' : date(due)}`, `Points: ${a.points_possible ?? item.points ?? 'Not specified'}`,
+  const brief = added ? [`# ${item.name}`, '', `Course: ${course.code} — ${course.name}`, `Class in Canvas: ${item.url}`, `Due: ${due ? date(due) : 'No date'}`,
+    ...(item.points ? [`Points: ${item.points}`] : [])] : [`# ${text(a.name) || item.name}`, '', `Course: ${course.code} — ${course.name}`, `Canvas: ${item.url}`,
+    `Assignment source checked: ${date(sourceDate)}`, ...(due || !dated ? [`Due: ${foundDue ? 'No date on the assignment in Canvas' : date(due)}`] : []),
+    ...parts.map((p) => `${p.label} due: ${date(p.due)}${p.points != null ? ` (${p.points} ${p.points === 1 ? 'point' : 'points'})` : ''}`), `Points: ${a.points_possible ?? item.points ?? 'Not specified'}`,
     `Submission method: ${types.join(', ') || 'Not specified'}`];
   if (foundDue) {
     brief.splice(6, 0, `Deadline stated elsewhere in the class: ${date(foundDue.at)}${foundDue.timed ? '' : ' (no hour given; end of that day assumed)'}, in ${foundDue.where}: “${text(foundDue.quote)}”`,
@@ -143,11 +184,11 @@ function buildAssignmentPrompt({ item, course, raw = {}, packet, syllabus = '', 
   if (a.group_category_id) brief.push('Group assignment: Yes; coordinate with the assigned group');
   if (item.dueFrom) brief.push(`Due-date note: dashboard date inferred from “${item.dueFrom}”; verify in Canvas.`);
   if (item.note) brief.push(`Student note: ${item.note}`);
-  for (const c of list(a.checkpoints)) brief.push(`Checkpoint ${c.tag}: ${date(c.due_at)}; ${c.points_possible ?? '?'} points`);
-  brief.push('', '## Instructor instructions', '', text(a.description) || '(Unavailable.)');
+  if (added) brief.push('', '## Instructions', '', '(I added this item myself. It is not in Canvas, so it has no instructions or rubric there.)');
+  else brief.push('', '## Instructor instructions', '', text(a.description) || '(Unavailable.)');
   if (a.discussion) brief.push('', '## Discussion instructions', '', text(a.discussion));
-  brief.push('', '## Complete rubric returned by Canvas', '');
-  if (!list(a.rubric).length) brief.push('(No rubric returned.)');
+  if (!added) brief.push('', '## Complete rubric returned by Canvas', '');
+  if (!added && !list(a.rubric).length) brief.push('(No rubric returned.)');
   for (const r of list(a.rubric)) {
     brief.push(`### ${text(r.description) || 'Criterion'} — ${r.points ?? '?'} points`, text(r.long_description));
     for (const rating of list(r.ratings)) brief.push(`- ${rating.points ?? '?'} points: ${text(rating.description)}${rating.long_description ? ' — ' + text(rating.long_description) : ''}`);
@@ -224,7 +265,8 @@ function buildAssignmentPrompt({ item, course, raw = {}, packet, syllabus = '', 
   // correction in the class has it written again. Not the collected copy of the assignment, which
   // is the same instructions in another form.
   const own = raw && raw.name ? raw : a;
-  const key = [text(own.name) || item.name, own.due_at || item.due || '', own.points_possible ?? item.points ?? '', list(own.submission_types).join(', '),
+  const steps = partsOf(own, item);
+  const key = [text(own.name) || item.name, own.due_at || (steps.length ? steps.map((p) => `${p.label} ${p.due || ''} ${p.points ?? ''}`).join(', ') : item.due) || '', own.points_possible ?? item.points ?? '', list(own.submission_types).join(', '),
     text(own.description), ...list(own.rubric).map((r) => `${text(r.description)} ${r.points ?? ''} ${text(r.long_description)}`),
     foundDue ? `Deadline found: ${foundDue.at} ${foundDue.timed ? 'timed' : 'day'} ${text(foundDue.quote)} ${list(foundDue.others).map((o) => o.at).join(' ')}` : '',
     ...toldLines, ...(toldLines.length ? list(found.links).map((l) => text(l.url)) : [])].join('\n');
@@ -237,7 +279,7 @@ function buildAssignmentPrompt({ item, course, raw = {}, packet, syllabus = '', 
     ['course-context.md', context.join('\n') + '\n'], ['MATERIALS.md', manifest.join('\n') + '\n'],
   ]);
   if (attachments) for (const r of resources) if (r.status === 'included') files.set(r.path, r.bytes || bytesFromBase64(r.data));
-  const facts = { due: due || null, points: a.points_possible ?? item.points ?? null, submission: types.map(String),
+  const facts = { due: due || (dated && item.due) || null, points: a.points_possible ?? item.points ?? null, submission: types.map(String),
     extensions: list(a.allowed_extensions).map(String), attempts: a.allowed_attempts ?? null, rubric: list(a.rubric).length,
     peerReview: Boolean(a.peer_reviews), group: Boolean(a.group_category_id), locked: Boolean(a.locked_for_user),
     // Shown as they are when no summary can be written.

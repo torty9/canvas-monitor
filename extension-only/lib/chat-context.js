@@ -21,6 +21,7 @@
 (function (root) {
 const { materialSkipReason, materialNeed } = typeof module !== 'undefined' ? require('./material-rules') : root;
 const { withFoundDate, tells } = typeof module !== 'undefined' ? require('./connections') : root;
+const { todoBucket, todoDayEnd } = typeof module !== 'undefined' ? require('./todo') : root;
 
 const DAY = 24 * 3600 * 1000;
 
@@ -58,21 +59,31 @@ function fileNames(courses) {
   return names;
 }
 
-// Where an assignment stands, in the same terms the dashboard uses.
+// Where an assignment stands, in the same terms the dashboard uses. `list` is the list of the overview it is on, and which
+// one that is follows the To Do tab (todoBucket in todo.js): Easel does not say one thing there and another here.
 function standing(i, now, manualDone) {
   const due = i.due ? Date.parse(i.due) : null;
-  if (i.status !== 'todo') return { done: true, label: i.status };
-  if (manualDone[i.id]) return { done: true, marked: true, label: 'marked done by the student (Canvas still shows it as not submitted)' };
-  // Something for a whole day is not over before the day is, as on the To Do tab.
-  if (due != null && (i.allDay ? new Date(due).setHours(24, 0, 0, 0) - 1 : due) >= now) return { list: 'upcoming', label: 'not submitted yet' };
-  if (due != null) {
-    return i.inPerson || i.locked
-      ? { label: 'past its date, not submitted, and closed or nothing to submit online' }
-      : { list: 'overdue', label: 'OVERDUE: not submitted, Canvas still accepts it' };
+  const ahead = due != null && (i.allDay ? todoDayEnd(due) : due) >= now;
+  const marked = Boolean(manualDone[i.id]);
+  const { list } = todoBucket(i, now, new Set(marked ? [i.id] : [])) || {};
+  // Canvas knows nothing of what the student added: it was never submitted there, and is not overdue there.
+  if (i.custom) {
+    if (marked) return { done: true, marked: true, label: 'marked done by the student' };
+    if (ahead) return { list: 'upcoming', label: 'added by the student, not marked done yet' };
+    return { list: 'own', label: `added by the student, ${due != null ? 'its date has passed' : 'no date'}, not marked done` };
   }
-  if (i.locked) return { label: 'no due date, locked' };
+  if (i.status !== 'todo') return { done: true, label: i.status };
+  if (marked) return { done: true, marked: Boolean(list), label: 'marked done by the student (Canvas still shows it as not submitted)' };
+  if (ahead) return { list, label: 'not submitted yet' };
+  // Locked is not closed: a module asks for something else first, or it opens later.
+  if (list === 'overdue') return { list, label: i.locked ? 'OVERDUE: not submitted, not closed, but locked in Canvas right now' : 'OVERDUE: not submitted, Canvas still accepts it' };
+  const closed = Boolean(i.lockAt && Date.parse(i.lockAt) <= now);
+  if (due != null) {
+    return { label: i.inPerson || closed ? 'past its date, not submitted, and closed or nothing to submit online'
+      : 'past its date, not submitted, not closed in Canvas, and not counted as overdue' };
+  }
   if (i.inPerson) return { label: 'no due date, gradebook column with nothing to submit online' };
-  return { list: 'nodate', label: 'not submitted, no due date in Canvas' };
+  return { list, label: closed ? 'no due date, closed' : 'not submitted, no due date in Canvas' };
 }
 
 // A deadline Canvas does not have on the assignment, found where the class states it (see connections.js).
@@ -100,6 +111,7 @@ function itemLine(i, now, manualDone, courseCode, paths) {
   const bits = [kindLabel(i), `status: ${st.label}`];
   const score = scoreLabel(i);
   if (score) bits.push(score);
+  if (i.redo) bits.push('the teacher sent it back to be done again');
   bits.push(i.due ? `due ${when(i.due)} (${away(i.due, now)})` : 'no due date');
   if (i.dueFrom) bits.push(`date taken from the placeholder “${i.dueFrom}”`);
   if (i.found) bits.push(foundLabel(i.found, now));
@@ -308,7 +320,31 @@ function instructionFile(i, detail, course, now, manualDone, linked = [], found 
   return out.join('\n') + '\n';
 }
 
-// input: { data, rawAnnouncements, details, custom, manualDone, syllabi, materials, activity, fetchedAt, error, signedOut }
+// What the last look at Canvas could not read, one line for each part: [{ courses, line }], with the classes a line is about.
+// Without it, an old deadline reads like a current one. warnings: "<class code>: why", or "Announcements", "Calendar" or
+// "Classes" in place of the class (collectSnapshot in canvas.js).
+function unread(warnings, courses) {
+  const out = new Map(); // by what a line says apart from the reason: Canvas is asked about announcements in several goes
+  for (const w of Array.isArray(warnings) ? warnings : []) {
+    const all = oneLine(w);
+    // The longest code that fits: a code may have a colon in it, and another may begin like it.
+    const known = courses.map((c) => oneLine(c.code)).filter((code) => code && all.startsWith(`${code}:`)).sort((a, b) => b.length - a.length)[0];
+    const [, part, rest] = known ? [null, known, all.slice(known.length + 1)] : /^(.*?):\s+(.*)$/.exec(all) || [null, 'A class', all];
+    const why = rest.trim().replace(/[.\s]+$/, '').slice(0, 240) || 'no reason given';
+    const say = (who, what, then) => {
+      if (!out.has(who + what + then)) out.set(who + what + then, { courses: courses.filter((c) => known && oneLine(c.code) === known).map((c) => c.id), line: `WARNING: ${who} could not ${what} this time (${why})${then}` });
+    };
+    if (!known && part === 'Announcements') say('the announcements', 'all be read', ', so new ones may be missing here.');
+    else if (!known && part === 'Calendar') say('the calendar', 'be read in full', ', so its events may be missing here or out of date.');
+    else if (!known && part === 'Classes') say('the list of classes', 'be read in full', ', so a class may be missing here.');
+    else if (/first part of it could be read|left out/.test(why)) say(part, 'be read in full', ', so some of its work may be missing here.');
+    else if (known) say(part, 'be read', '. Its assignments, dates and scores here are from an earlier look and may be out of date. Say so when an answer depends on them.');
+    else say(part, 'be read', ', and nothing about it is here.');
+  }
+  return [...out.values()];
+}
+
+// input: { data, rawAnnouncements, details, custom, manualDone, syllabi, materials, activity, warnings, fetchedAt, error, signedOut }
 function buildContext(input, now = Date.now()) {
   const { data, manualDone } = input;
   const files = new Map();
@@ -320,6 +356,7 @@ function buildContext(input, now = Date.now()) {
   const items = [...canvasItems, ...input.custom];
   const byDue = (a, b) => String(a.due || '9').localeCompare(String(b.due || '9')) || a.name.localeCompare(b.name, 'en', { numeric: true });
   const code = (id) => (courseById.get(id) || {}).code || 'Unknown class';
+  const unreadParts = unread(input.warnings, data.courses);
 
   // ----- course materials: modules, pages, files, every announcement of the term -----
   const material = new Map(); // course id -> { paths, note, review, rec }
@@ -376,6 +413,7 @@ function buildContext(input, now = Date.now()) {
     const out = [`# ${c.code}: ${c.name}`, ''];
     if (c.term) out.push(`Term: ${c.term}`);
     out.push(`Canvas page: ${c.url}`);
+    for (const g of unreadParts) if (g.courses.includes(c.id)) out.push(g.line);
     out.push(`Current grade in Canvas: ${gradeLabel(c)}`);
     out.push(
       text && sy
@@ -439,7 +477,7 @@ function buildContext(input, now = Date.now()) {
   }
 
   // ----- overview: what is open right now -----
-  const lists = { overdue: [], upcoming: [], nodate: [], marked: [] };
+  const lists = { overdue: [], upcoming: [], nodate: [], own: [], marked: [] };
   for (const i of items) {
     if (i.kind === 'ungraded' || i.reminderFor) continue;
     const st = standing(i, now, manualDone);
@@ -447,7 +485,8 @@ function buildContext(input, now = Date.now()) {
     else if (st.list) lists[st.list].push(i);
   }
   for (const list of Object.values(lists)) list.sort(byDue);
-  const keyEvents = data.events.filter((e) => e.key && Date.parse(e.start) >= now).sort((a, b) => a.start.localeCompare(b.start));
+  // An exam that is in the calendar for a whole day is not over before the day is.
+  const keyEvents = data.events.filter((e) => e.key && (e.allDay ? todoDayEnd(Date.parse(onDay(e))) : Date.parse(e.start)) >= now).sort((a, b) => a.start.localeCompare(b.start));
   const section = (title, list) => [
     '', `## ${title} (${list.length})`, '',
     ...(list.length ? list.map((i) => itemLine(i, now, manualDone, code(i.courseId), paths)) : ['Nothing.']),
@@ -457,6 +496,7 @@ function buildContext(input, now = Date.now()) {
   ov.push(`Last updated from Canvas: ${input.fetchedAt ? when(input.fetchedAt) : 'never'}`);
   if (input.signedOut) ov.push('WARNING: Chrome is signed out of Canvas, so this data is not updating.');
   else if (input.error) ov.push(`WARNING: the most recent Canvas check failed (${oneLine(input.error)}), so this data may be out of date.`);
+  for (const g of unreadParts) ov.push(g.line);
   ov.push(instructionsNote);
   ov.push(material.size
     ? 'Course materials: for each class below with "materials", that outline lists its modules, lecture files, study guides and pages, and says where the text of each is. Every announcement of the term sits next to it in announcements.md.'
@@ -469,14 +509,15 @@ function buildContext(input, now = Date.now()) {
       (material.has(c.id) ? ` | materials materials/${names.get(c.id)}/outline.md` : '') +
       (c.score == null && !open ? ' | no graded work (probably a resource or organization page, not a real class)' : ''));
   }
-  ov.push(...section('Overdue: not submitted, Canvas still accepts it', lists.overdue));
+  ov.push(...section('Overdue: not submitted, and not closed in Canvas', lists.overdue));
   ov.push(...section('Upcoming, still to do (graded or extra credit), soonest first', lists.upcoming));
   ov.push('', `## Exam-like calendar events coming up (${keyEvents.length})`, '');
   ov.push(...(keyEvents.length
     ? keyEvents.map((e) => `- [${code(e.courseId)}] ${e.title} | ${e.allDay ? `${day(onDay(e))}, all day` : when(e.start)} (${away(onDay(e), now)}) | ${e.url}`)
     : ['None.']));
   ov.push(...section('Not submitted and no due date in Canvas', lists.nodate));
-  ov.push(...section('Marked done by the student, though Canvas still shows not submitted', lists.marked));
+  if (lists.own.length) ov.push(...section('Added by the student and not marked done: the date has passed, or there is none. Not in Canvas, so not overdue there', lists.own));
+  ov.push(...section('Marked done by the student', lists.marked));
   const gaps = [];
   for (const c of data.courses) {
     for (const g of c.weighted ? c.groups : []) if (g.weight > 0 && g.count === 0) gaps.push(`- [${c.code}] ${g.name}: ${g.weight}% of the grade, nothing posted in Canvas yet`);

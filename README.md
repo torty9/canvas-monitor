@@ -39,7 +39,7 @@ separate from an Easel installed from the Chrome Web Store, with its own data.
 
 ## If something isn't working
 
-- **"Reading your Canvas…" doesn't go away.** Make sure you're signed in to Canvas in the
+- **"Reading" with your school's Canvas address doesn't go away.** Make sure you're signed in to Canvas in the
   same browser, then click Refresh.
 - **The page says "You're signed out of Canvas."** Click "Sign in to Canvas." The page
   updates automatically after you sign in.
@@ -73,9 +73,10 @@ last 3 weeks. Under "What changed" it lists news such as a new class or a change
 **Settings** opens from the gear in the bar. It has your Canvas link, AI, your data, and the
 tour. Easel follows the light or dark setting of your computer.
 
-Easel reads Canvas when you open Easel and when you click Refresh. A class's modules and
-files take longer, so Easel keeps reading them for as long as its tab is open, even behind
-other tabs. It reads only while its page is open, never when it is closed.
+Easel reads Canvas when you connect your Canvas link, when you open Easel or an assignment in
+it, and when you click Refresh. A class's modules and files take longer, so Easel keeps
+reading them for as long as its tab is open, even behind other tabs. It reads only while its
+page is open, never when it is closed.
 
 ## AI, if you want it
 
@@ -106,9 +107,11 @@ If it couldn't, you delete the folder yourself. Removing Easel from Chrome doesn
 - [`store/`](store/) is the Chrome Web Store listing. `node store/package.js` checks the
   extension and writes the ZIP that is uploaded. [`store/listing.md`](store/listing.md)
   goes through the developer dashboard field by field.
-- `npm test` runs the tests (Node 22.2 or newer; there are no packages to install).
-- [`docs/extension-only-plan.md`](docs/extension-only-plan.md) is the plan the extension was
-  built from, with the decisions made along the way.
+- `npm test` runs the tests (Node 22.2 or newer; there are no packages to install). The
+  store package is made of what git knows, so in a copy without git (GitHub's "Download
+  ZIP") the packaging tests are skipped.
+- [`docs/voice/APPLE.md`](docs/voice/APPLE.md) is the standard every word on screen follows,
+  and [`docs/liquid-glass/README.md`](docs/liquid-glass/README.md) the rules of the design.
 
 ## Notes
 

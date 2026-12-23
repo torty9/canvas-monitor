@@ -10,6 +10,7 @@ const vm = require('node:vm');
 
 const EXT = path.join(__dirname, '..', 'extension-only');
 const SOURCE = fs.readFileSync(path.join(EXT, 'pages', 'assignment-panel.js'), 'utf8');
+const UI = fs.readFileSync(path.join(EXT, 'pages', 'ui.js'), 'utf8');
 const BASE = 'https://school.instructure.com';
 
 // ----- the stand-in page -----
@@ -17,7 +18,7 @@ function fakeDashboard({ packet = null, worker = async () => ({ ok: true }), sum
   const doc = { listeners: {} };
   class Node {
     constructor(tag, text) {
-      Object.assign(this, { nodeType: tag ? 1 : 3, tagName: tag ? tag.toUpperCase() : undefined, text, attrs: new Map(), kids: [], parent: null, listeners: {}, own: {}, dataset: {} });
+      Object.assign(this, { nodeType: tag ? 1 : 3, tagName: tag ? tag.toUpperCase() : undefined, text, attrs: new Map(), kids: [], parent: null, listeners: {}, own: {}, dataset: {}, style: {} });
       this.classList = { add: (c) => this.setAttribute('class', `${this.className} ${c}`.trim()), remove: (c) => this.setAttribute('class', this.className.split(' ').filter((x) => x !== c).join(' ')) };
     }
     setAttribute(k, v) { this.attrs.set(k, String(v)); }
@@ -26,6 +27,7 @@ function fakeDashboard({ packet = null, worker = async () => ({ ok: true }), sum
     hasAttribute(k) { return this.attrs.has(k); }
     get id() { return this.getAttribute('id') || ''; }
     get className() { return this.getAttribute('class') || ''; }
+    set className(v) { this.setAttribute('class', v); }
     get disabled() { return this.hasAttribute('disabled'); }
     set disabled(v) { if (v) this.setAttribute('disabled', ''); else this.removeAttribute('disabled'); }
     get hidden() { return this.hasAttribute('hidden'); }
@@ -58,24 +60,12 @@ function fakeDashboard({ packet = null, worker = async () => ({ ok: true }), sum
   }
   doc.body = new Node('body');
   doc.createElement = (tag) => new Node(tag);
+  doc.createTextNode = (text) => new Node(null, text);
   doc.getElementById = (id) => doc.body.all().find((n) => n.id === id) || null;
   doc.querySelectorAll = () => [];
   doc.addEventListener = (type, fn) => (doc.listeners[type] ||= []).push(fn);
   doc.removeEventListener = (type, fn) => { doc.listeners[type] = (doc.listeners[type] || []).filter((f) => f !== fn); };
 
-  const h = (tag, attrs, ...kids) => {
-    const el = doc.createElement(tag);
-    for (const [k, v] of Object.entries(attrs || {})) {
-      if (v == null || v === false) continue;
-      if (k === 'class') el.setAttribute('class', v);
-      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-      else if (k === 'hidden') el.hidden = true;
-      else el.setAttribute(k, v === true ? '' : v);
-    }
-    if ('open' in (attrs || {})) el.open = Boolean(attrs.open);
-    for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
-    return el;
-  };
   const page = { doc, packet, worker };
   const answer = (r) => ({ ok: r.ok, status: r.ok ? 200 : 400, json: async () => r.body });
   const easelFetch = async (address, options = {}) => {
@@ -87,13 +77,14 @@ function fakeDashboard({ packet = null, worker = async () => ({ ok: true }), sum
   const fmt = { format: (d) => new Date(d).toISOString().slice(0, 16) };
   const context = vm.createContext({
     document: doc, data: { baseUrl: BASE }, view: 'todo', store: { get: (k, d) => d, set() {} },
-    h, icon: () => null, aiLink: (t) => t, foundNote: () => '', capital: (s) => s.charAt(0).toUpperCase() + s.slice(1), relative: () => 'soon',
-    plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, amount: (n) => String(n), fmtShort: fmt, fmtShortTime: fmt,
+    icon: () => null, stepLines: () => [], aiLink: (t) => t, foundNote: () => '', capital: (s) => s.charAt(0).toUpperCase() + s.slice(1), relative: () => 'soon',
+    plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, amount: (n) => String(n), pct: (n) => `${n}%`, fmtShort: fmt, fmtShortTime: fmt,
     canvasDone: (i) => i.status !== 'todo', isManual: () => false, isDone: (i) => i.status !== 'todo', markDone: async () => true,
     easelFetch, navigator: { clipboard: { writeText: async () => {} } }, URL, Date, clearTimeout,
     setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); t.unref(); return t; }, console, Promise, String, Number, JSON,
     chrome: { runtime: { sendMessage: async (m) => page.worker(m) } },
   });
+  vm.runInContext(UI, context, { filename: 'ui.js' });
   vm.runInContext(SOURCE, context, { filename: 'assignment-panel.js' });
   page.context = context;
   page.open = (item) => context.openAssignment(item, { code: 'BIO 101', color: '#0a72e8' });
@@ -224,13 +215,13 @@ test('Couldn’t collect the files: the reason is its own sentence, then what th
 
 test('Couldn’t … with no reason at all: the opening stands alone; a reason gets a capital and a stop', () => {
   const page = fakeDashboard();
-  const { sheetReason } = page.context;
-  assert.equal(sheetReason('Couldn’t collect the files.', ''), 'Couldn’t collect the files.');
-  assert.equal(sheetReason('Couldn’t collect the files.', undefined), 'Couldn’t collect the files.');
-  assert.equal(sheetReason('Couldn’t collect the files.', '   '), 'Couldn’t collect the files.');
-  assert.equal(sheetReason('Couldn’t calculate that.', 'the class is gone'), 'Couldn’t calculate that. The class is gone.');
-  assert.equal(sheetReason('Couldn’t calculate that.', 'Is it gone?'), 'Couldn’t calculate that. Is it gone?');
-  assert.equal(sheetReason('Couldn’t calculate that.', 'Canvas said “not now.”'), 'Couldn’t calculate that. Canvas said “not now.”');
+  const { withReason } = page.context;
+  assert.equal(withReason('Couldn’t collect the files', ''), 'Couldn’t collect the files.');
+  assert.equal(withReason('Couldn’t collect the files', undefined), 'Couldn’t collect the files.');
+  assert.equal(withReason('Couldn’t collect the files', '   '), 'Couldn’t collect the files.');
+  assert.equal(withReason('Couldn’t calculate that', 'the class is gone'), 'Couldn’t calculate that. The class is gone.');
+  assert.equal(withReason('Couldn’t calculate that', 'Is it gone?'), 'Couldn’t calculate that. Is it gone?');
+  assert.equal(withReason('Couldn’t calculate that', 'Canvas said “not now.”'), 'Couldn’t calculate that. Canvas said “not now.”');
 });
 
 test('Files collected: the time only; the Files part says what is left to open', async () => {
@@ -265,7 +256,7 @@ test('the prompt part: copied, not copied, and Show all', async () => {
 
 test('api: what AI wrote that the browser would not keep, with the browser’s reason as its own sentence', async () => {
   const { EaselApi } = require('../extension-only/lib/api');
-  const { memoryStorage } = require('../extension-only/lib/storage');
+  const { memoryStorage } = require('./support/memory');
   const api = new EaselApi(memoryStorage(), {});
   for (const [err, said] of [
     [new Error('QUOTA_BYTES quota exceeded'), 'Easel couldn’t keep what AI wrote in this browser. QUOTA_BYTES quota exceeded.'],
@@ -307,8 +298,9 @@ test('syllabus page: a failure to open it gives its reason as a sentence of its 
     const context = vm.createContext({
       document: { getElementById: () => main, createElement: made, createTextNode: (text) => ({ nodeType: 3, text }) },
       location: { search: '?id=10' }, URLSearchParams, Date, Number, String,
-      easelFetch: async () => { throw failure; },
+      easelFetch: async () => { throw failure; }, chrome: { storage: { onChanged: { addListener() {} } } },
     });
+    vm.runInContext(UI, context);
     vm.runInContext(source, context);
     await new Promise((r) => setImmediate(r));
     assert.equal(main.kids[1].textContent, said);

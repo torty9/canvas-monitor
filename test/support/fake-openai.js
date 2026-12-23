@@ -42,8 +42,10 @@ function stream(events, { cut = 37, end = true } = {}) {
   }), { headers: { 'Content-Type': 'text/event-stream' } });
 }
 
+let pair = null; // made once: it takes a while
 function fakeOpenAI({ now = () => Date.now() } = {}) {
-  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  pair = pair || crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const { publicKey, privateKey } = pair;
   const ai = {
     requests: [], // every request made: { url, method, auth, form | body }
     person: { sub: 'user-abc', email: 'student@example.edu' },

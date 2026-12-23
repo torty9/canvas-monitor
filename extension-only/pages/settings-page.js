@@ -10,51 +10,17 @@
   let changing = false; // the form is open
   let busy = false;
   let note = ''; // what went wrong, or what is being done right now
+  let fine = false; // the note is no mistake: Easel already reads the Canvas that was typed
   let typed = '';
   let keep = ''; // the id of the control the keyboard was on
 
-  function h(tag, attrs, ...kids) {
-    const el = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs || {})) {
-      if (v == null || v === false) continue;
-      if (k === 'class') el.className = v;
-      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-      // The pages' policy refuses a style attribute; a style set from script is allowed.
-      else if (k === 'style') el.style.cssText = v;
-      else el.setAttribute(k, v === true ? '' : v);
-    }
-    for (const kid of kids.flat()) {
-      if (kid == null || kid === false) continue;
-      el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
-    }
-    return el;
-  }
-
-  // Said once by a screen reader, from the page's one status line (#say): the section is drawn
-  // again whole, so it is not a live region itself.
-  function announce(text) {
-    const line = document.getElementById('say');
-    if (!line || !text) return;
-    line.textContent = '';
-    setTimeout(() => { line.textContent = text; }, 60);
-  }
-
-  // Chrome's permission for a site Easel no longer reads is given back, unless the manifest
-  // grants that site to every install anyway (then it cannot be given back). A failure changes nothing.
-  function covered(origin) {
-    const host = new URL(origin).host;
-    return ((chrome.runtime.getManifest && chrome.runtime.getManifest().host_permissions) || []).some((pattern) => {
-      const m = /^https:\/\/(\*\.)?([^/]+)\//.exec(pattern);
-      return Boolean(m) && (host === m[2] || (Boolean(m[1]) && host.endsWith('.' + m[2])));
-    });
-  }
-  async function giveBack(origin) {
-    if (!origin || covered(origin)) return;
-    try {
-      await chrome.permissions.remove({ origins: [origin + '/*'] });
-    } catch {
-      /* kept: Chrome still lists it under the extension's site access */
-    }
+  // The control the keyboard was on is gone, and the student has not gone to another one since.
+  const lost = () => !document.activeElement || document.activeElement === document.body;
+  // The box for the link is a new one each time the section is drawn, and a new one is typed in from
+  // the front: what is typed next goes on where the link ends.
+  function focusOn(el) {
+    el.focus();
+    if (el.id === 'canvas-link') el.setSelectionRange(el.value.length, el.value.length);
   }
 
   // The same checks, in the same order, as the dashboard's first page: a link and never a
@@ -62,13 +28,18 @@
   // What was read from the Canvas before stays in this browser and is not shown under the new
   // one (see load() in lib/state.js); marks and added items stay as they are.
   async function connect(input) {
-    const say = (text, working = false) => {
+    const say = (text, { working = false, good = false } = {}) => {
       note = text;
       busy = working;
+      fine = good;
       render();
       announce(text);
-      // Something went wrong: back to the box, to fix what was typed.
-      if (!working && document.getElementById('canvas-link')) document.getElementById('canvas-link').focus();
+      if (working) return;
+      const field = document.getElementById('canvas-link');
+      // Back to the box, to fix what was typed, unless the student has gone on to another part of
+      // Settings meanwhile.
+      if (field && (lost() || app.contains(document.activeElement))) focusOn(field);
+      tellLater(); // what waited for the check to be over
     };
     let text = String(input || '').trim();
     if (!text) return say(`Paste the link to your Canvas, like ${EXAMPLE}.`);
@@ -83,16 +54,16 @@
     let allowed = await chrome.permissions.contains({ origins }).catch(() => false);
     // The same link, still allowed: nothing to do. Without Chrome's permission (taken back in
     // Chrome's settings) it is asked for again below, which is what the dashboard sends the student here for.
-    if (address === canvas && allowed) return say(`Easel already reads ${host}.`);
+    if (address === canvas && allowed) return say(`Easel already reads ${host}.`, { good: true });
     if (!allowed) {
       // Nothing at that address: said before Chrome is asked, so no prompt names a site that does not exist.
-      say(`Checking ${host}…`, true);
+      say(`Checking ${host}…`, { working: true });
       if ((await somethingAt(address)) === false) return say(unreachable);
       // Chrome only asks in answer to a click, which this still is.
       allowed = await chrome.permissions.request({ origins }).catch(() => false);
     }
     if (!allowed) return say(`Chrome didn’t allow Easel to read ${host}, so nothing was changed. Click Connect again and choose Allow.`);
-    say(`Checking ${host}…`, true);
+    say(`Checking ${host}…`, { working: true });
     const isCanvas = await looksLikeCanvas(address);
     if (isCanvas === null) return say(unreachable);
     if (isCanvas === 'down') return say(`${host} isn’t responding right now. Try again in a few minutes.`);
@@ -113,8 +84,9 @@
   }
 
   function form() {
+    const wrong = Boolean(note) && !busy && !fine;
     const input = h('input', { id: 'canvas-link', type: 'url', inputmode: 'url', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: EXAMPLE,
-      value: typed, disabled: busy, 'aria-describedby': 'canvas-help canvas-note', oninput: (e) => { typed = e.target.value; } });
+      value: typed, disabled: busy, 'aria-invalid': wrong && 'true', 'aria-describedby': 'canvas-help canvas-note', oninput: (e) => { typed = e.target.value; } });
     return h('form', { class: 'form', id: 'canvas-form', novalidate: true, onsubmit: (e) => {
       e.preventDefault();
       if (!busy) connect(input.value);
@@ -123,7 +95,7 @@
         h('label', { for: 'canvas-link' }, 'Canvas link'),
         input,
         h('div', { class: 'help', id: 'canvas-help' }, 'The link, not your username or password. Any Canvas page works: your Canvas dashboard, a class, or an assignment.')),
-      h('p', { class: busy ? 'status-line' : 'form-error', id: 'canvas-note' }, busy && h('span', { class: 'pulse', 'aria-hidden': 'true' }), note),
+      h('p', { class: busy ? 'status-line' : fine ? 'fine' : 'form-error', id: 'canvas-note' }, busy && h('span', { class: 'pulse', 'aria-hidden': 'true' }), note),
       h('div', { class: 'actions' },
         h('button', { class: 'btn primary', type: 'submit', id: 'canvas-connect', disabled: busy }, busy ? 'Checking…' : 'Connect'),
         canvas && h('button', { class: 'btn', type: 'button', id: 'canvas-cancel', disabled: busy, onclick: () => {
@@ -156,7 +128,7 @@
       open && canvas && h('p', {}, 'Your settings stay. What you marked done and added for ', h('b', {}, host), ' stays in this browser, and comes back if you connect it again. Everything else Easel read from ', h('b', {}, host), ' is replaced when the new Canvas is read, and its class files are removed. Its syllabi, and what AI wrote about its classes, stay until you erase them.'),
       open && form()));
     const again = keep && document.getElementById(keep);
-    if (again && !again.disabled && document.activeElement !== again) again.focus();
+    if (again && !again.disabled && lost()) focusOn(again);
     if (!busy) keep = '';
   }
 
@@ -204,6 +176,54 @@
       }
     });
   }
+
+  // ----- Changed somewhere else -----
+  // Another tab of Easel, or the background script, may change what these sections show: an erase,
+  // another Canvas link, the AI switch, an item added. Each section is told what changed
+  // ('easel-changed', with the names) and looks again. Not under a student who is typing here, has a
+  // question open or is having a link checked, and not while Settings is behind another tab: the
+  // sections are told when that is over. Several changes at once are told once.
+  const changed = new Set();
+  let telling = null;
+  const inUse = () => {
+    const field = document.getElementById('canvas-link');
+    return busy || document.hidden || Boolean(document.querySelector('dialog[open]')) || Boolean(field && document.activeElement === field && document.hasFocus());
+  };
+  function tellLater() {
+    clearTimeout(telling);
+    if (!changed.size) return;
+    telling = setTimeout(() => {
+      if (inUse()) return;
+      const names = [...changed];
+      changed.clear();
+      window.dispatchEvent(new CustomEvent('easel-changed', { detail: names }));
+    }, 400);
+  }
+  const heard = (names) => {
+    for (const name of names) changed.add(name);
+    tellLater();
+  };
+  chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local') heard(Object.keys(changes)); });
+  // What the dashboard keeps for itself is in localStorage, which tells the other tabs only.
+  window.addEventListener('storage', (e) => heard([e.key || 'cm.']));
+  // What was read from Canvas is kept where nothing tells of a change: looked at again on coming back.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) heard(['cache']); });
+  document.addEventListener('focusout', tellLater); // the box was left
+  document.addEventListener('close', tellLater, true); // a question was answered (heard on the way down: 'close' does not bubble)
+
+  window.addEventListener('easel-changed', async (e) => {
+    if (!e.detail.includes('easel.canvas')) return;
+    let now = null;
+    try {
+      now = (await new EaselState(storage).load()).canvas;
+    } catch {
+      return; // the section stays as it is
+    }
+    if (now === canvas || busy) return;
+    canvas = now;
+    note = '';
+    render();
+  });
 
   // "Erase everything", further down the page, removes the Canvas link too.
   window.addEventListener('easel-erased', () => {

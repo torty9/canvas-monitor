@@ -1,4 +1,4 @@
-// Syllabus reading (see docs/extension-only-plan.md, step 4): one reader for every kind of
+// Syllabus reading: one reader for every kind of
 // file (extension-only/lib/file-text.js), the log on the storage layer
 // (extension-only/lib/syllabus-store.js), and the daily re-check. No file on disk.
 const { test, before } = require('node:test');
@@ -10,7 +10,7 @@ const zlib = require('node:zlib');
 const { fileText } = require('../extension-only/lib/file-text');
 const { SyllabusLog, readSyllabi } = require('../extension-only/lib/syllabus-store');
 const { syllabusEvents } = require('../extension-only/lib/syllabus-text');
-const { memoryStorage } = require('../extension-only/lib/storage');
+const { memoryStorage } = require('./support/memory');
 const { EaselState } = require('../extension-only/lib/state');
 const { Grades } = require('../extension-only/lib/grades');
 const { zip } = require('../extension-only/lib/zip');
@@ -133,7 +133,7 @@ test('one reader: it loads in a page as a plain script, and a service worker is 
   const pdfText = async (bytes) => { handed.push(bytes.length); return { text: 'Read by the reader that was handed over.', pages: 1 }; };
   const page = vm.createContext({ pdfText, URL, TextEncoder, TextDecoder, Blob, Response, DecompressionStream, console, crypto });
   const before = new Set(Object.getOwnPropertyNames(page));
-  for (const file of ['lib/canvas.js', 'lib/syllabus-text.js', 'lib/unzip.js', 'lib/docx-text.js', 'lib/pptx-text.js', 'lib/file-text.js', 'lib/syllabus-store.js']) {
+  for (const file of ['lib/canvas.js', 'lib/syllabus-text.js', 'lib/material-rules.js', 'lib/unzip.js', 'lib/docx-text.js', 'lib/pptx-text.js', 'lib/file-text.js', 'lib/syllabus-store.js']) {
     const source = fs.readFileSync(path.join(__dirname, '..', 'extension-only', file), 'utf8');
     vm.runInContext(source, page, { filename: file });
     if (/file-text|syllabus-store/.test(file)) {
@@ -142,7 +142,7 @@ test('one reader: it loads in a page as a plain script, and a service worker is 
     }
   }
   const added = Object.getOwnPropertyNames(page).filter((name) => !before.has(name));
-  for (const name of ['fileText', 'fileKind', 'SyllabusLog', 'readSyllabi']) assert.ok(added.includes(name), name);
+  for (const name of ['fileText', 'SyllabusLog', 'readSyllabi']) assert.ok(added.includes(name), name);
 
   const pdf = makePdf([['A real PDF.']]);
   assert.deepEqual(plain(await page.fileText('syllabus.pdf', pdf)), { text: 'Read by the reader that was handed over.', error: null });
@@ -287,7 +287,7 @@ test('from Canvas to the log: new classes are read, the rest re-checked daily, a
     calls.push(url.replace(CANVAS, ''));
     assert.equal(options.method, undefined, 'Canvas is only ever read with GET');
     const route = Object.keys(routes).find((r) => url === CANVAS + r || url === r);
-    if (!route) return new Response('not found', { status: 404 });
+    if (!route) return new Response(JSON.stringify({ errors: [{ message: 'The specified resource does not exist.' }] }), { status: 404 }); // as Canvas says it
     const answer = routes[route]();
     return answer instanceof Response ? answer : new Response(JSON.stringify(answer), { headers: { 'Content-Type': 'application/json' } });
   };
@@ -316,11 +316,15 @@ test('from Canvas to the log: new classes are read, the rest re-checked daily, a
     assert.deepEqual(state.activity.map((a) => a.type), ['syllabus-read', 'syllabus-problem', 'syllabus-read']);
     const card = state.payload({ syllabus: (id) => log.summary(id) }).courses[0].syllabus;
     assert.deepEqual([card.highlights, card.sources], [['The final exam is on December 14 at 9 am.', 'Quiz 1 is due September 18.'], ['the Canvas syllabus page', 'the file “schedule.pdf”']]);
-    assert.deepEqual((await storage.cache.keys()).sort(), ['raw', 'syllabus.10', 'syllabus.20']);
+    assert.deepEqual((await storage.cache.keys()).sort(), ['raw', 'syllabus.10', 'syllabus.20', 'syllabus.30']);
+    // Of the class Canvas would not open, only when to look again is kept.
+    assert.deepEqual([log.summary(30), log.text(30), log.version(30), log.saved(30)], [null, null, null, null]);
 
-    // The next sync, minutes later: only the class Canvas would not open is tried again.
+    // Ten minutes later, and not before: only the class Canvas would not open is tried again.
     calls.length = 0;
     time.forward(5 * 60000);
+    assert.deepEqual([await readSyllabi(CANVAS, courses(), log, deps), calls], [[], []]);
+    time.forward(6 * 60000);
     assert.deepEqual(await readSyllabi(CANVAS, courses(), log, deps), []);
     assert.ok(calls.length > 0 && calls.every((url) => url.includes('/courses/30')), calls.join('\n'));
 

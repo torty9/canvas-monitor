@@ -110,7 +110,7 @@ test('sparse and odd answers from Canvas: every tab and every sheet still draws'
     assert.doesNotMatch(page.text(page.$('app')), /couldn’t draw|can’t be shown|undefined|\bnull\b|NaN/, tab);
     assert.ok(page.$('app').querySelector('footer'), tab);
   }
-  assert.equal(page.text(page.$('banners')), 'Couldn’t read announcements this time.Details Error 403Try againCouldn’t read BIO and a class this time. What’s shown for them may be out of date.Details BIO: Error 500 · a class: odd warning without a colonTry again');
+  assert.equal(page.text(page.$('banners')), 'Couldn’t read announcements this time.Details Error 403Try againCouldn’t read BIO this time, so its work isn’t shown yet.Details BIO: Error 500Try againCouldn’t read a class this time. What’s shown for it may be out of date.Details a class: odd warning without a colonTry again');
 });
 
 test('a graded category with an event of its name on the class calendar is not listed again under Nothing posted yet', async () => {
@@ -399,10 +399,10 @@ test('"Show done (N)" counts every done item on the page: an overdue item marked
   page.find(page.$('app'), '.chip', 'HIS 315K').click();
   page.find(page.$('app'), '.chip', 'BIO 110C').click();
   await page.settle();
-  // Only BIO is shown, and all of it is done: the page is the all-clear. The switch has nothing to do there;
-  // the item gone late is under Marked done, and the one ahead under the all-clear's own Done list.
+  // Only BIO is shown, and all of it is done: the page is quiet, and says which class is left out. The switch has nothing
+  // to do there; the item gone late is under Marked done, and the one ahead under the quiet page's own Done list.
   assert.equal(label(), null);
-  assert.match(page.text(page.$('app').querySelector('.empty')), /^Nothing due/);
+  assert.match(page.text(page.$('app').querySelector('.empty')), /^HIS 315K is hidden/);
   assert.deepEqual(under(page, 'Marked done'), ['Homework 11Marked done']);
   assert.deepEqual(under(page, 'Done (1)'), ['Homework 12Marked done']);
 });

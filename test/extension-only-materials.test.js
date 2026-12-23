@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { MaterialsLog, readMaterials, linkedFiles } = require('../extension-only/lib/materials-store');
 const { EaselApi, fitExport } = require('../extension-only/lib/api');
-const { memoryStorage } = require('../extension-only/lib/storage');
+const { memoryStorage } = require('./support/memory');
 
 const CANVAS = 'https://canvas.example.edu';
 const course = { id: 10, code: 'BIO 101', name: 'Intro Biology', url: `${CANVAS}/courses/10` };
@@ -50,8 +50,8 @@ test('materials log: the outline is kept, the files worth reading are named, and
   assert.deepEqual([saved.done, saved.entry.chars, saved.entry.error], [true, 52, null]);
   assert.equal(log.text(10, '7'), 'Exam 2 covers chapters 5 to 8.\nKnow the Krebs cycle.');
   assert.deepEqual([log.summary(10).read, log.summary(10).pending, log.wanted([10])], [1, 0, []]);
-  // Where it is: one record for the class, and one text per file. No file is kept.
-  assert.deepEqual((await cache.keys()).sort(), ['material-text.10.7', 'materials.10']);
+  // Where it is: one record for the class, one list of its files, and one text per file. No file is kept.
+  assert.deepEqual((await cache.keys()).sort(), ['material-files.10', 'material-text.10.7', 'materials.10']);
 });
 
 test('materials log: the record holds no file text, and another reader of the same storage finds both', async () => {
@@ -59,7 +59,7 @@ test('materials log: the record holds no file text, and another reader of the sa
   const log = await new MaterialsLog(cache).load();
   await log.saveOutline(course, outline());
   await log.saveFile(course, { id: '7', updatedAt: V1, bytes: bytes('Know the Krebs cycle.') });
-  assert.doesNotMatch(JSON.stringify(await cache.get('materials.10')), /Krebs/);
+  assert.doesNotMatch(JSON.stringify([await cache.get('materials.10'), await cache.get('material-files.10')]), /Krebs/);
 
   const page = await new MaterialsLog(cache).load();
   assert.equal(page.summary(10).read, 1);
@@ -71,7 +71,7 @@ test('materials log: the record holds no file text, and another reader of the sa
   const get = cache.get;
   cache.get = (key) => { reads++; return get(key); };
   await (await page.load()).loadTexts();
-  assert.equal(reads, 1); // the record; not the text
+  assert.equal(reads, 2); // the record and its list of files; not the text
   assert.equal(page.text(10, '7'), 'Know the Krebs cycle.');
 });
 
@@ -101,7 +101,7 @@ test('materials log: a re-check keeps what was read, reads a changed file again,
 
   // Gone from the class: its text goes with it.
   await log.saveOutline(course, outline({ files: [] }));
-  assert.deepEqual([log.text(10, '7'), await cache.keys()], [null, ['materials.10']]);
+  assert.deepEqual([log.text(10, '7'), await cache.keys()], [null, ['material-files.10', 'materials.10']]);
 });
 
 test('materials log: a file that will not download is tried three times; one with no text says so; a very long one is cut', async () => {
@@ -146,7 +146,7 @@ test('reading what is due: a class from the top, then its files, a stretch at a 
   let result = await readMaterials(CANVAS, [course], log, { ...deps, until: now + 40e3 });
   assert.deepEqual(result, { outlines: 1, files: 2, pending: 1 });
   assert.deepEqual(asked[0], ['outline', CANVAS, 10, [{ id: '12', from: 'instructions in 10' }]]);
-  assert.deepEqual(asked.slice(1).map((a) => a[2]), [{ bytes: true }, { bytes: true }]);
+  assert.deepEqual(asked.slice(1).map((a) => a[2]), [{ known: undefined }, { known: undefined }]);
   assert.deepEqual(notes, ['Read BIO 101: 1 module, 1 page, and 1 announcement. Reading 3 files now.']);
   // Asked again: only what is missing, and the class is not read from the top a second time.
   asked.length = 0;

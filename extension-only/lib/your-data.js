@@ -22,14 +22,14 @@ const WHAT = {
   ai: 'Whether you turned AI on, and whether it runs on Claude or ChatGPT',
   'grade-schemes': 'What AI read from each syllabus, for calculated grades',
   summaries: 'Summaries AI wrote',
-  usage: 'What AI has used',
+  packets: 'How large each assignment’s collected files are, and when they were collected',
   raw: 'The last thing Canvas said: your classes, assignments, scores, announcements, and calendar',
 };
 const describe = (key) => WHAT[key] || (/^syllabus\.\d+$/.test(key) ? 'One class’s syllabus, as saved' : /^packet\./.test(key) ? 'One assignment’s collected instructions and files'
-  : /^materials\.\d+$/.test(key) ? 'One class’s modules, pages, and announcements, and the list of its files' : /^material-text\./.test(key) ? 'The text read out of one class file' : 'Kept by Easel');
-// The class a key belongs to, where Easel knows it: "syllabus.12", "materials.12", "packet.12-34", "material-text.12.56".
+  : /^materials\.\d+$/.test(key) ? 'One class’s modules, pages, and announcements' : /^material-files\.\d+$/.test(key) ? 'The list of one class’s files, and which of them Easel has read' : /^material-text\./.test(key) ? 'The text read out of one class file' : 'Kept by Easel');
+// The class a key belongs to, where Easel knows it: "syllabus.12", "materials.12", "packet.12-34", "material-files.12", "material-text.12.56".
 const classOf = (key, classes) => {
-  const id = (/^(?:syllabus|materials|packet|material-text)\.(\d+)/.exec(key) || [])[1];
+  const id = (/^(?:syllabus|materials|packet|material-files|material-text)\.(\d+)/.exec(key) || [])[1];
   const known = id && classes && typeof classes === 'object' ? classes[id] : null;
   return known && typeof known.code === 'string' && known.code.trim() ? known.code.trim().slice(0, 60) : null;
 };
@@ -76,10 +76,12 @@ function pageInventory(page) {
 async function dataInventory(storage, page = null) {
   const out = [];
   const classes = await storage.kept.get('classes');
+  // Collected files are large, so their size is noted when they are kept (savePacket in api.js) and not measured here.
+  const noted = (await storage.cache.get('packets')) || {};
   for (const [place, area] of [['kept', storage.kept], ['cache', storage.cache]]) {
     for (const key of await area.keys()) {
       const klass = classOf(key, classes);
-      out.push({ place, key, what: describe(key) + (klass ? `: ${klass}` : ''), bytes: bytesOf(JSON.stringify(await area.get(key))) });
+      out.push({ place, key, what: describe(key) + (klass ? `: ${klass}` : ''), bytes: (place === 'cache' && noted[key] && noted[key].bytes) || bytesOf(JSON.stringify(await area.get(key))) });
     }
   }
   for (const { value, ...line } of pageInventory(page)) out.push(line);
@@ -111,10 +113,18 @@ async function exportData(storage, now = Date.now(), page = null) {
 
 // Everything Easel keeps is removed: back to the first page, with the tour not yet seen. What
 // other extensions or this extension's older previews keep under other names is not Easel's to remove.
+// One place that fails (a database Chrome cannot open) does not keep the others from being cleared.
+// What went wrong with it is thrown at the end.
 async function eraseData(storage, page = null) {
-  await storage.cache.clear();
-  await storage.kept.clear();
-  for (const key of pageKeys(page)) page.removeItem(key);
+  const failed = [];
+  for (const clear of [() => storage.cache.clear(), () => storage.kept.clear(), () => pageKeys(page).forEach((key) => page.removeItem(key))]) {
+    try {
+      await clear();
+    } catch (err) {
+      failed.push(err);
+    }
+  }
+  if (failed.length) throw failed[0];
 }
 
 const api = { dataInventory, exportData, eraseData };

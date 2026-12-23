@@ -31,7 +31,7 @@ const KEYS = `${AUTH}/.well-known/jwks.json`;
 const API = 'https://api.openai.com/v1';
 const USAGE_PAGE = 'https://chatgpt.com/settings/usage';
 // OpenAI sends the browser back to an address on this computer, and takes no other kind. Nothing
-// listens there: the Settings page sees the tab arrive at it and hands the address over.
+// listens there: the background script sees the tab arrive at it and hands the address over.
 const CALLBACK_HOST = 'http://127.0.0.1';
 const CALLBACK_PATH = '/auth/callback';
 // What Chrome is asked to allow when the student presses the button: OpenAI's sign-in, its API,
@@ -42,6 +42,7 @@ const APP_NAME = 'Easel';
 const PLAN_SCOPE = 'chatgpt.tokens.use.direct';
 const SCOPE = `openid profile email offline_access resource.invoke ${PLAN_SCOPE}`;
 const ATTEMPT_MS = 20 * 60 * 1000; // how long one sign-in may stay open
+const CLOCK_MS = 5 * 60 * 1000; // how far this computer's clock may be from OpenAI's and still pass
 const MODELS_MS = 24 * 3600 * 1000; // how long the account's list of models is trusted
 const TURN_MS = 4 * 60 * 1000; // one request, as long as the Claude CLI is given
 const RETRY_MAX_S = 20; // the longest wait OpenAI may ask for before a request is sent again
@@ -124,6 +125,18 @@ function pickModels(list) {
   return { summary: first('luna', 'terra', 'sol'), chat: first('sol', 'terra', 'luna') };
 }
 
+// Settles as `work` does, or ends as soon as `signal` says stop. The work itself goes on: a renewal
+// of the token set is shared by whoever needs one, and what it brings back works only once.
+function orStopped(work, signal) {
+  if (!signal) return work;
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    if (signal.aborted) stop();
+    else signal.addEventListener('abort', stop, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+}
+
 class ChatGPT {
   // options: { kept     an area (see storage.js) for what lasts: this computer's id for OpenAI,
   //                     the account and its token set, the models;
@@ -136,6 +149,15 @@ class ChatGPT {
     this.now = options.now || (() => Date.now());
     this.renewing = null;
     this.keys = null;
+    this.ended = 0; // counts the times it was all over (see end)
+    this.changed = 0; // counts the times the token set on file was given up for another, or for none
+    this.leaving = 0; // sign-outs under way
+  }
+
+  // Cancelled, signed out, or erased. What is still under way, a sign-in that is being finished or
+  // the list of models, keeps nothing from here on.
+  end() {
+    this.ended += 1;
   }
 
   // What the settings page shows. Asks OpenAI nothing.
@@ -199,12 +221,15 @@ class ChatGPT {
   }
 
   async cancel() {
+    this.end();
     await this.pending.remove('attempt');
   }
 
   // The address the browser came back to. Everything in it is checked against the sign-in that
-  // was started here before any of it is used. Resolves { ok, error }.
+  // was started here before any of it is used. Resolves { ok, error }, and with { revoked } when it
+  // was ended meanwhile: OpenAI is then told that what it just gave is not wanted.
   async finish(address) {
+    const run = this.ended;
     const attempt = await this.pending.get('attempt');
     await this.pending.remove('attempt'); // one try per sign-in, whatever comes of it
     if (!attempt || this.now() - attempt.at > ATTEMPT_MS) return { ok: false, error: 'That sign-in is no longer open. Click “Continue with ChatGPT” to start again.' };
@@ -234,6 +259,10 @@ class ChatGPT {
         return { ok: false, error: 'That’s a different ChatGPT account from the one Easel was connected to. Click “Use a different ChatGPT account” to switch.' };
       }
       const before = attempt.clientId ? await this.kept.get('account') : null;
+      if (this.ended !== run) {
+        return { ok: false, error: 'The sign-in was stopped, so nothing was connected.', revoked: await this.revoke({ refresh_token: tokens.refresh_token, client_id: clientId }) };
+      }
+      this.changed += 1;
       await this.kept.set('account', { ...this.tokenSet(tokens), email: short(who.email, 200) || null, subject: who.sub, client_id: clientId, id_token: tokens.id_token,
         welcomed: Boolean(before && before.welcomed) });
       await this.kept.remove('models'); // another account may be offered other models
@@ -303,18 +332,24 @@ class ChatGPT {
     const key = await crypto.subtle.importKey('jwk', { kty: 'RSA', n: jwk.n, e: jwk.e, alg: 'RS256', ext: true }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
     const signed = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, fromB64url(parts[2]), new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
     const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-    if (!signed || claims.iss !== AUTH || !audience.includes(clientId) || !(Number(claims.exp) * 1000 > this.now()) || claims.nonce !== nonce || typeof claims.sub !== 'string' || !claims.sub) throw bad();
+    const until = Number(claims.exp) * 1000 + CLOCK_MS;
+    if (!signed || claims.iss !== AUTH || !audience.includes(clientId) || !(until > 0) || claims.nonce !== nonce || typeof claims.sub !== 'string' || !claims.sub) throw bad();
+    // OpenAI's, meant for this sign-in, and made moments ago: when only the time is wrong, it is this computer's.
+    if (until <= this.now()) throw new ChatGPTError('Couldn’t finish the sign-in. By this computer’s clock, it had already expired. Check that the date and time on this computer are right, then try again.');
     return { sub: claims.sub, email: typeof claims.email === 'string' ? claims.email : '' };
   }
 
   // A token that is good for the next request, renewed first if it is about to run out. Two
-  // requests at once share one renewal: the renewal token works once.
+  // requests at once share one renewal: the renewal token works once. A renewal of a token set that
+  // was given up meanwhile keeps nothing, and what it brings is given back.
   async token(force = false) {
+    const changed = this.changed;
     const account = await this.kept.get('account');
-    if (!account || !account.refresh_token) throw new ChatGPTError('ChatGPT isn’t connected. Open Settings and connect ChatGPT.', { signIn: true });
+    if (!account || !account.refresh_token || this.leaving) throw new ChatGPTError('ChatGPT isn’t connected. Open Settings and connect ChatGPT.', { signIn: true });
     if (!force && account.expires_at - this.now() > 120000) return account.access_token;
     if (!this.renewing) {
       this.renewing = (async () => {
+        const mine = this.changed;
         const now = await this.kept.get('account'); // as it is this moment, not as it was a line ago
         if (!now || !now.refresh_token) throw new ChatGPTError('ChatGPT isn’t connected. Open Settings and connect ChatGPT.', { signIn: true });
         let tokens;
@@ -323,17 +358,19 @@ class ChatGPT {
         } catch (err) {
           // A bad connection is no reason to forget the sign-in. A refusal is, whatever its code.
           if (!SPENT.has(err.code) && err.status !== 400 && err.status !== 401) throw err;
-          await this.forget(now);
+          if (this.changed === mine) await this.forget(now);
           throw new ChatGPTError('The ChatGPT sign-in expired. Open Settings and sign in to ChatGPT again.', { code: err.code, signIn: true });
         }
         const next = { ...now, ...this.tokenSet(tokens, now), ...(typeof tokens.id_token === 'string' ? { id_token: tokens.id_token } : {}) };
+        if (this.changed !== mine) return { spent: now.refresh_token, revoked: await this.revoke(next) };
         await this.kept.set('account', next);
-        return next.access_token;
+        return next;
       })().finally(() => {
         this.renewing = null;
       });
     }
-    return this.renewing;
+    const next = await this.renewing.catch((err) => { if (this.changed === changed) throw err; });
+    return this.changed === changed ? next.access_token : this.token(); // whoever is signed in now, if anyone
   }
 
   // The token set goes; who it was stays, so that signing in again is the short way.
@@ -344,70 +381,93 @@ class ChatGPT {
     await this.kept.remove('models');
   }
 
+  // Tells OpenAI that a token set is no longer wanted. Resolves whether it could be told.
+  async revoke({ refresh_token, client_id }) {
+    try {
+      const res = await this.fetch(REVOKE, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token: refresh_token, token_type_hint: 'refresh_token', client_id }).toString(), signal: AbortSignal.timeout(15000) });
+      return res.status === 200;
+    } catch {
+      return false;
+    }
+  }
+
   // Signs out: OpenAI is told the token set is no longer wanted, and it is removed here either way.
   // Resolves { revoked }: false when OpenAI could not be told, in which case ChatGPT's own
   // settings are where the student disconnects Easel.
   async signOut({ everything = false } = {}) {
-    const account = await this.kept.get('account');
-    await this.pending.remove('attempt');
-    let revoked = true;
-    if (account && account.refresh_token) {
-      try {
-        const res = await this.fetch(REVOKE, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({ token: account.refresh_token, token_type_hint: 'refresh_token', client_id: account.client_id }).toString(), signal: AbortSignal.timeout(15000) });
-        revoked = res.status === 200;
-      } catch {
-        revoked = false;
+    this.end();
+    this.changed += 1;
+    this.leaving += 1;
+    try {
+      const run = this.ended;
+      // A renewal under way has used up the token set on file. It gives back the one it brings.
+      const late = await Promise.resolve(this.renewing).catch(() => null);
+      const account = await this.kept.get('account');
+      await this.pending.remove('attempt');
+      const revoked = !account || !account.refresh_token ? true : late && late.spent === account.refresh_token ? late.revoked : await this.revoke(account);
+      if (everything) {
+        await this.kept.clear();
+      } else if (account && this.ended === run) {
+        await this.forget(account, { idToken: false });
       }
+      return { revoked };
+    } finally {
+      this.leaving -= 1;
     }
-    if (everything) {
-      await this.kept.clear();
-    } else if (account) {
-      await this.forget(account, { idToken: false });
-    }
-    return { revoked };
   }
 
   async markWelcomed() {
+    const run = this.ended;
     const account = await this.kept.get('account');
-    if (account && !account.welcomed) await this.kept.set('account', { ...account, welcomed: true });
+    if (account && !account.welcomed && this.ended === run) await this.kept.set('account', { ...account, welcomed: true });
   }
 
   // The models Easel uses on this account: { summary: { slug, name }, chat: { slug, name } }.
   // Asked of OpenAI once a day; what was learned last time is used when it cannot be reached.
-  async models() {
+  async models({ signal } = {}) {
+    const run = this.ended;
     const have = await this.kept.get('models');
     if (have && have.summary && have.chat && this.now() - have.at < MODELS_MS) return have;
     try {
-      const res = await this.authorized(`${API}/models`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(30000) });
+      const limit = AbortSignal.timeout(30000);
+      const res = await this.authorized(`${API}/models`, { headers: { Accept: 'application/json' }, signal: signal ? AbortSignal.any([signal, limit]) : limit });
       const body = await res.json().catch(() => null);
       const picked = pickModels(body && (body.models || body.data));
       if (!picked) throw new ChatGPTError('ChatGPT offers this account no model that Easel can use.');
       const next = { ...picked, at: this.now() };
-      await this.kept.set('models', next);
+      if (this.ended === run) await this.kept.set('models', next);
       return next;
     } catch (err) {
+      if (signal && signal.aborted) throw signal.reason;
       if (have && have.summary && have.chat && !err.signIn) return have;
       throw err;
     }
   }
 
   // A request with the student's token. One that is refused as not signed in is tried once more
-  // with a renewed token before it counts as refused.
+  // with a renewed token before it counts as refused. init.signal ends all of it, whatever it is
+  // waiting for: nothing is sent once it has said stop.
   async authorized(url, init) {
-    const send = async (token) => {
+    const { signal } = init;
+    const late = () => new ChatGPTError('That took too long, so Easel stopped. Try again.');
+    const over = () => (signal.reason && signal.reason.name === 'TimeoutError' ? late() : signal.reason);
+    const send = async (force) => {
+      const token = await orStopped(this.token(force), signal).catch((err) => { throw signal && signal.aborted ? over() : err; });
+      if (signal && signal.aborted) throw over();
       try {
         return await this.fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } });
       } catch (err) {
+        if (signal && signal.aborted) throw over();
         if (err && err.name === 'AbortError') throw err;
-        if (err && err.name === 'TimeoutError') throw new ChatGPTError('That took too long, so Easel stopped. Try again.');
+        if (err && err.name === 'TimeoutError') throw late();
         throw new ChatGPTError('Couldn’t reach ChatGPT. Check your internet connection and try again.');
       }
     };
-    let res = await send(await this.token());
+    let res = await send();
     if (res.status === 401) {
       await res.body?.cancel().catch(() => {});
-      res = await send(await this.token(true));
+      res = await send(true);
     }
     if (res.status === 429) {
       // A short rate limit says how long to wait. That is waited for once, if it is short.
@@ -416,12 +476,11 @@ class ChatGPT {
       const wait = after && /^\s*\d+(\.\d+)?\s*$/.test(after) ? Number(after) : NaN;
       if (!(body && body.error && body.error.code === 'subscription_sharing_usage_limit_exceeded') && wait >= 0 && wait <= RETRY_MAX_S) {
         await new Promise((resolve, reject) => {
-          const signal = init.signal;
-          if (signal && signal.aborted) return reject(signal.reason);
+          if (signal && signal.aborted) return reject(over());
           const done = setTimeout(resolve, wait * 1000);
-          if (signal) signal.addEventListener('abort', () => { clearTimeout(done); reject(signal.reason); }, { once: true });
+          if (signal) signal.addEventListener('abort', () => { clearTimeout(done); reject(over()); }, { once: true });
         });
-        res = await send(await this.token());
+        res = await send();
       } else throw refusal(res.status, body);
     }
     if (!res.ok) throw refusal(res.status, await res.json().catch(() => null));
@@ -482,6 +541,7 @@ class ChatGPT {
       }
     } catch (err) {
       await reader.cancel().catch(() => {});
+      if (signal && signal.aborted) throw signal.reason;
       if (err instanceof ChatGPTError || (err && err.name === 'AbortError')) throw err;
       if (err && err.name === 'TimeoutError') throw new ChatGPTError('That took too long, so Easel stopped. Try again.');
       throw new ChatGPTError('The connection to ChatGPT broke off before the answer was finished. Try again.');
@@ -494,14 +554,15 @@ class ChatGPT {
 
   // One text in, one JSON object out, with no tools: what a summary or a grading scheme is.
   // `model` is Easel's name for the size, as the Claude side has it ("haiku" the small one).
-  async ask(prompt, { system, model, think } = {}) {
-    const models = await this.models();
+  // `signal` ends it, and nothing is sent after that.
+  async ask(prompt, { system, model, think, signal } = {}) {
+    const models = await this.models({ signal });
     const out = await this.respond({
       model: (model === 'haiku' ? models.summary : models.chat).slug,
       ...(system ? { instructions: String(system) } : {}),
       input: [{ role: 'user', content: String(prompt) }],
       reasoning: { effort: think ? 'medium' : 'low' },
-    });
+    }, { signal });
     const json = readJson(out.text);
     if (!json) throw new ChatGPTError('ChatGPT responded in a form Easel couldn’t read.');
     return json;

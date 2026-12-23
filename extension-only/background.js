@@ -1,5 +1,5 @@
-// Easel: one Chrome extension, with no server (see docs/extension-only-plan.md for how it
-// came about). The manifest has no `key`, so a copy loaded from this folder gets an id of
+// Easel: one Chrome extension, with no server.
+// The manifest has no `key`, so a copy loaded from this folder gets an id of
 // its own and does not see the data of the Easel installed from the store.
 //
 // This file only says what the background script is made of. It is a module because
@@ -22,11 +22,12 @@ import './lib/canvas.js';
 import './lib/storage.js';
 import './lib/your-data.js';
 import './lib/state.js';
+import './lib/material-rules.js';
 import './lib/file-text.js';
 import './lib/syllabus-store.js';
-import './lib/material-rules.js';
 import './lib/materials-store.js';
 import './lib/connections.js';
+import './lib/todo.js';
 import './lib/chat-context.js';
 import './lib/api.js';
 import './lib/chatgpt.js';

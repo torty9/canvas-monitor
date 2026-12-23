@@ -140,7 +140,7 @@ test('a Canvas address is reduced to its https origin, or refused', () => {
 test('what is kept between syncs: bounded, and a class Canvas would not open keeps its last data', () => {
   const entry = (id, as = []) => ({ c: { id, name: `Class ${id}` }, groups: [], as });
   const first = acceptSnapshot(null, base, { snapshot: [entry(1, [{ id: 5 }]), entry(2)], announcements: [{ id: 1 }], events: [{ id: 2 }], warnings: [], failed: [] }, 'T1');
-  assert.deepEqual(first, { canvas: base, fetchedAt: 'T1', snapshot: [entry(1, [{ id: 5 }]), entry(2)], announcements: [{ id: 1 }], events: [{ id: 2 }], warnings: [] });
+  assert.deepEqual(first, { canvas: base, fetchedAt: 'T1', snapshot: [entry(1, [{ id: 5 }]), entry(2)], announcements: [{ id: 1 }], events: [{ id: 2 }], warnings: [], missing: [] });
 
   const second = acceptSnapshot(first, base, { snapshot: [entry(2), { broken: true }, null], failed: [1, 99], warnings: ['Class 1: Canvas answered 500', 'x'.repeat(999)] }, 'T2');
   assert.deepEqual(second.snapshot.map((x) => x.c.id), [2, 1]);

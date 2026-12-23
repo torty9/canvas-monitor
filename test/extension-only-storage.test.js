@@ -2,10 +2,11 @@
 // kept on it (extension-only/lib/state.js).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { memoryArea, chromeArea, indexedArea, easelStorage, memoryStorage, keptFiles } = require('../extension-only/lib/storage');
+const { chromeArea, indexedArea, easelStorage, keptFiles } = require('../extension-only/lib/storage');
+const { memoryArea, memoryStorage } = require('./support/memory');
 const { EaselState, buildPayload, trackClasses } = require('../extension-only/lib/state');
 const { Grades } = require('../extension-only/lib/grades');
-const { Usage } = require('../extension-only/lib/usage');
+const { Summaries } = require('../extension-only/lib/summaries');
 
 const CANVAS = 'https://canvas.example.edu';
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -180,30 +181,30 @@ test('storage: the database is opened once, opened again after the browser close
   assert.deepEqual([[...local.held.keys()], await both.cache.keys()], [['easel.canvas'], ['raw']]);
 });
 
-test('storage: grades and the usage log keep what they keep here, as they do in files', async () => {
+test('storage: grades and summaries keep what they keep here, as they do in files', async () => {
   const storage = memoryStorage({ kept: { 'grade-schemes': null } });
-  const files = await keptFiles(storage.kept, ['grade-schemes', 'usage']);
+  const files = await keptFiles(storage.kept, ['grade-schemes', 'summaries']);
   let asked = 0;
   const scheme = { found: true, basis: 'percent', categories: [{ name: 'Homework', weight: 100, groups: ['Homework'] }], scale: [{ letter: 'A', min: 90 }] };
   const grades = new Grades({ file: 'grade-schemes', load: files.load, save: files.save, model: 'sonnet', ask: async () => { asked++; return scheme; } });
   const entry = { c: { id: 7 }, groups: [{ id: 1, name: 'Homework' }], as: [{ id: 1, name: 'HW 1', assignment_group_id: 1, points_possible: 10, submission: { score: 9, workflow_state: 'graded' } }] };
   const syllabus = 'Homework is the whole grade in this course. '.repeat(12);
   assert.equal((await grades.read(7, 'BIO 101', entry, syllabus, 'v1')).percent, 90);
-  const usage = new Usage({ file: 'usage', load: files.load, save: files.save, keep: 1000 });
-  usage.record('grades', { model: 'claude-sonnet', input: 100, output: 10, cost: 0.01, ms: 2000 });
+  const summaries = new Summaries({ file: 'summaries', load: files.load, save: files.save, ask: async () => ({ summary: 'Write up the lab.' }) });
+  await summaries.assignmentSummary(100, 'Write up the enzyme lab.');
   await files.written();
   assert.equal((await storage.kept.get('grade-schemes'))[7].scheme.found, true);
-  assert.equal((await storage.kept.get('usage')).length, 1);
+  assert.equal((await storage.kept.get('summaries')).assignments[100].summary, 'Write up the lab.');
 
   // The background script is stopped and started again: nothing is read a second time.
-  const again = await keptFiles(storage.kept, ['grade-schemes', 'usage']);
+  const again = await keptFiles(storage.kept, ['grade-schemes', 'summaries']);
   const later = new Grades({ file: 'grade-schemes', load: again.load, save: again.save, model: 'sonnet', ask: async () => { asked++; return scheme; } });
   assert.equal(later.view(7, entry, syllabus, 'v1').state, 'ready');
-  assert.equal(new Usage({ file: 'usage', load: again.load, save: again.save }).report().all.runs, 1);
+  assert.equal(new Summaries({ file: 'summaries', load: again.load, save: again.save }).assignment(100, 'Write up the enzyme lab.').summary, 'Write up the lab.');
   assert.equal(asked, 1);
   // A write that fails is not lost silently.
-  const broken = await keptFiles({ get: async () => null, set: async () => { throw new Error('quota exceeded'); } }, ['usage']);
-  broken.save('usage', [1]);
+  const broken = await keptFiles({ get: async () => null, set: async () => { throw new Error('quota exceeded'); } }, ['summaries']);
+  broken.save('summaries', [1]);
   await assert.rejects(broken.written(), /quota exceeded/);
 });
 
@@ -220,7 +221,7 @@ test('storage and state load in a page of the extension as plain scripts', async
   const before = new Set(Object.getOwnPropertyNames(page));
   for (const file of ['lib/storage.js', 'lib/state.js']) run(file);
   const added = Object.getOwnPropertyNames(page).filter((name) => !before.has(name)).sort();
-  assert.deepEqual(added, ['EaselState', 'buildPayload', 'chromeArea', 'customAsItems', 'easelStorage', 'indexedArea', 'keptFiles', 'memoryArea', 'memoryStorage', 'newCustomItem', 'trackClasses']);
+  assert.deepEqual(added, ['EaselState', 'buildPayload', 'chromeArea', 'customAsItems', 'easelStorage', 'indexedArea', 'keptFiles', 'newCustomItem', 'trackClasses']);
   for (const file of ['storage.js', 'state.js']) {
     const source = fs.readFileSync(path.join(__dirname, '..', 'extension-only', 'lib', file), 'utf8').split('\n').filter((line) => !/typeof module !== 'undefined' \? require\(/.test(line)).join('\n');
     assert.doesNotMatch(source, /\brequire\(|\bBuffer\b|\bprocess\.|\bfs\./, file);
@@ -292,8 +293,8 @@ test('state: a sync turns into the dashboard view', async () => {
   await state.accept(collected());
   const view = plain(state.payload());
   assert.equal(view.needsSetup, false);
-  assert.deepEqual([view.baseUrl, view.signedOut, view.error, view.extensionOutdated], [CANVAS, false, null, false]);
-  assert.deepEqual(view.warnings, ['CHM 201: Canvas answered 500']);
+  assert.deepEqual([view.baseUrl, view.signedOut, view.error], [CANVAS, false, null]);
+  assert.deepEqual(view.warnings, ['CHM 201: Canvas answered 500', 'Classes: 1 entry was left out. Easel can’t use the number Canvas gave it.', 'BIO 101: 1 entry was left out. Easel can’t use the number Canvas gave it.']);
   // Whatever is there on the very first sync is the starting point, not news.
   assert.deepEqual(view.courses.map((c) => [c.id, c.code, c.syllabus, c.materials, c.calculated, c.isNew]), [[10, 'BIO 101', null, null, null, false]]);
   assert.deepEqual(view.activity, []);
@@ -484,5 +485,5 @@ test('state: the rules themselves need no storage', () => {
   assert.deepEqual([same.changed, same.events], [false, []]);
   assert.notEqual(same.classes, first.classes, 'what was handed in is left as it was');
   const view = buildPayload({ canvas: CANVAS, raw: null, data: null, status: {}, classes: null, activity: [], custom: [], manualDone: { 100: now, 'c-1': now } });
-  assert.deepEqual([view.needsSetup, view.manualDone, view.mode, view.pollMinutes], [true, [100, 'c-1'], 'standalone', null]);
+  assert.deepEqual([view.needsSetup, view.manualDone], [true, [100, 'c-1']]);
 });

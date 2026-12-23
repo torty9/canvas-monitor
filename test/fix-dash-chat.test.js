@@ -22,7 +22,8 @@ async function withChat({ ai = { on: true }, status = { on: true, connected: tru
   assert.deepEqual(page.start(), []);
   await page.settle();
   page.panel = () => page.doc.querySelector('.chat');
-  page.log = () => page.text(page.panel().querySelector('.chat-log'));
+  // What is seen of the conversation: without the hidden "You:" and "Easel:" before each message.
+  page.log = () => page.text(page.panel().querySelector('.chat-log')).replace(/(You|Easel): /g, '');
   page.field = () => page.panel().querySelector('textarea');
   // What the student changes in Settings reaches an open dashboard through storage.
   page.setAi = async (kept, answer) => {
@@ -79,7 +80,7 @@ test('Ask Easel: Return leaves a running answer alone, only Stop stops it, and a
   send.click();
   await page.advance(100);
   assert.equal(page.ports[1].disconnected, true);
-  assert.match(page.log(), /Next weekStopped\.$/);
+  assert.match(page.log(), /Next weekStopped\.Ask again$/);
   assert.equal(send.getAttribute('aria-label'), 'Send');
 });
 

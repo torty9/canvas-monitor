@@ -4,7 +4,7 @@
 
 For every writer on the rewrite. This is the brief. If two of you working apart would write a line differently, the answer should be in here; if it is not, ask the lead rather than guess.
 
-Read with it: `RULINGS.md` (the owner's decisions, a ruling on every vocabulary question the inventory raised, the keep-list of sentences nobody rewords, the AI-facing text, the final words for the moments being built, and the format you hand in), `MESSAGING.md` (what we say about Easel), `MOMENTS.md` (the few places where the words are the feature). `DECISIONS.md` is the record of what was put to the owner; the answers are in `RULINGS.md` 0.
+Read with it: `EXCEPTIONS.md` (the sentences nobody rewords, and why) and, for the store's own fields, `store/listing.md`.
 
 Line numbers are from the working tree on 2026-12-07. Other people are editing the same files, so find a string by its words, not its number.
 
@@ -206,6 +206,10 @@ Never all capitals, in the interface or anywhere else. The section heads of the 
 | **Your data** | The part of Settings that lists, exports and erases what is kept | "Storage", "Data management" |
 | **Easel’s helper** | The small program that connects Easel to Claude Code. "Easel’s helper" on first mention in a view, then "the helper". (The Terminal script says "Easel's helper" and cannot change, so this is the form.) | "the Easel helper", "host", "native app", "helper program" (a test bans that phrase in the listing), "the helper for Claude Code", "the Claude helper", "bridge" |
 
+Names follow one pattern. A place is a plain noun (To Do, Classes, Updates, Settings). An action is a verb and its object. Only Ask Easel carries the product's name: no "Easel AI" or "Easel Grades", and no coined words, "smart", "magic", "copilot" or "hub". The name is Easel, never in capitals or with a mark, and "Canvas" is never styled or placed as part of it.
+
+Never claimed, in any wording: that a student will never miss a deadline; that Easel improves or predicts a grade or saves hours; that it is the best, first or only; that it works with every school; that anyone has approved or recommends it; "private by design", "100%" or "end to end". No user counts, ratings or testimonials except as the store shows them. AI is never the product: each mention says it is off until turned on and runs on the student's own account.
+
 ### 4.2 Easel's verbs
 
 | Verb | Use | Never |
@@ -279,7 +283,7 @@ The states that exist today, all of which are right as written (`dashboard.js` 5
 - `You’re all caught up.`
 - `Canvas lists no classes for you right now.`
 
-Do not add encouragement, a quote, a streak or a second sentence of colour. `MOMENTS.md` 1 proposes two more states; that needs a small code change and the owner's choice.
+Do not add encouragement, a quote, a streak or a second sentence of colour. A further state needs the owner's choice.
 
 ### 5.4 Stat tiles
 
@@ -341,7 +345,7 @@ Only one thing in Easel needs this: Erase everything. (Mark done, Remove and New
 - **Body:** what is gone for good; what happens to connected services; what is untouched. Complete sentences. No "Are you sure".
 - **Buttons:** `Cancel`, then the action by its own name: `Erase everything`. Never `Yes`, `OK`, `Confirm`.
 
-Keyboard focus starts on Cancel (it does). The erase button should not be the blue default (it is today; see `MOMENTS.md` 12).
+Keyboard focus starts on Cancel (it does). The erase button is never the blue default.
 
 ### 5.9 The first screen and the tour
 
@@ -409,7 +413,7 @@ This is copy. Clear and literal comes first; brevity second; style last.
 
 ### 5.14 Documents Easel writes
 
-The export's `README.txt`, the prompt for your own AI and its package, the header of a saved syllabus, the usage report. They are files, read outside Easel and sometimes by a machine.
+The export's `README.txt`, the prompt for your own AI and its package, the header of a saved syllabus. They are files, read outside Easel and sometimes by a machine.
 
 Vocabulary and American spelling apply. The interface's punctuation rules do not: plain layout is allowed (`=====`, columns set with spaces, an em dash in a title line, ISO dates). Every document says in its first lines what it is and where it came from. File names never change.
 
@@ -418,7 +422,7 @@ Vocabulary and American spelling apply. The interface's punctuation rules do not
 
 ### 5.15 Lines in Terminal
 
-Frozen in this pass (`RULINGS.md` B.3). The rule for when they are next written: plain ASCII (straight quotes, no ellipsis character). A step is a short heading with its result indented under it. An error starts lower case after the `Easel:` prefix, says what happened, then what to do, and says when nothing was changed. The last line always says where to go next.
+Frozen until the helper's next build (`EXCEPTIONS.md` 1). The rule for when they are next written: plain ASCII (straight quotes, no ellipsis character). A step is a short heading with its result indented under it. An error starts lower case after the `Easel:` prefix, says what happened, then what to do, and says when nothing was changed. The last line always says where to go next.
 
 - `Done. Go back to Easel.` The model for a last line.
 - `the helper that was downloaded is not the one the setup command expects. Nothing was installed. Try again in a few minutes.` The model for an error.
@@ -542,7 +546,7 @@ Sixty real strings. **Keep** means the current text is right and is here as the 
 
 | # | Now | New | Why |
 |---|---|---|---|
-| 50 | `Easel’s calculation matches the grade in Canvas.` (dashboard.js 771) | `Agrees with Canvas.` | The tile above already says whose number it is. "Agrees" is honest when the two differ by a few tenths, which "matches" beside 91.4% and 91.6% is not. See `MOMENTS.md` 3 |
+| 50 | `Easel’s calculation matches the grade in Canvas.` (dashboard.js 771) | `Agrees with Canvas.` | The tile above already says whose number it is. "Agrees" is honest when the two differ by a few tenths, which "matches" beside 91.4% and 91.6% is not. |
 | 51 | `Easel calculates 1.4 points higher than Canvas shows. Canvas may not be set up the way the syllabus describes.` (dashboard.js 772) | `Easel calculates 1.4 percentage points higher than Canvas shows. Canvas may weight this class differently from the syllabus. How this grade is built has the details.` | "points" already means assignment points; the third sentence gives the next step, which is the disclosure right under it. It still blames no one and promises nothing |
 | 52 | `Canvas shows no grade for this class. The number on the right is Easel’s own calculation, not a grade from Canvas.` (dashboard.js 767) | `Canvas shows no grade for this class. The number here is Easel’s calculation, not a grade from Canvas.` | True at every width |
 | 53 | `No calculated grade: the syllabus does not say how the grade is built.` (dashboard.js 781, and its four siblings 779–785) | `No calculated grade. The syllabus doesn’t say how the grade is built.` (same change in each) | Colon rule; contraction |
@@ -648,4 +652,4 @@ Checked against Apple's published guidance on 2026-12-07 (the pages as served th
 - **Apple Style Guide** (web edition, 2026): definitions of sentence-style and title-style capitalisation; "turn on / turn off" rather than enable or activate; sign in (verb) and sign-in (noun); exclamation points sparingly; the ellipsis as one character; avoid "e.g."; contractions are part of an informal voice.
 - Chrome's **"Creating a great listing page"**: the 132-character summary, no superlatives, an overview paragraph then features, no keyword repetition, light text in images.
 
-From memory, not rechecked today: Apple's habit of not putting its product names in the possessive (the source of our rule for Canvas); the Apple Style Guide's entries on numbers, dates, "please" and "simply"; the way Apple's product pages and store listings are built (a short claim, then proof, in parallel sentences). All of this was read at the source on 2026-12-19 (`docs/voice/apple/`). Where Easel still departs from Apple on purpose, `APPLE.md` 2 says so: sentence case on buttons, no exclamation marks, no em dash in the interface, never "we".
+From memory, not rechecked today: Apple's habit of not putting its product names in the possessive (the source of our rule for Canvas); the Apple Style Guide's entries on numbers, dates, "please" and "simply"; the way Apple's product pages and store listings are built (a short claim, then proof, in parallel sentences). All of this was read at the source on 2026-12-19. Where Easel still departs from Apple on purpose, `APPLE.md` 2 says so: sentence case on buttons, no exclamation marks, no em dash in the interface, never "we".

@@ -97,9 +97,9 @@ test('the all-clear says how many classes it counted, only when every class was 
   // Part of Canvas could not be read this time.
   page = await opened(term(four, { warnings: ['Calendar: Canvas answered 500'] }), { now: NOW });
   assert.equal(card(page), 'Nothing dueUpdated just now. New work appears when you open Easel or click Refresh.Add itemRate Easel');
-  // A class switched off.
+  // A class switched off: no all-clear, and nothing to rate.
   page = await opened(term(four), { now: NOW, before: (p) => p.localStorage.setItem('cm.hiddenCourses', '[2]') });
-  assert.equal(card(page), 'Nothing dueUpdated just now. New work appears when you open Easel or click Refresh.Add itemRate Easel');
+  assert.equal(card(page), 'BIO 102 is hiddenWhat’s due there isn’t on this page.Show all classes');
   // Never updated: the note alone.
   page = await opened(term(four), { now: NOW });
   page.run('data.fetchedAt = null; render()');
@@ -141,7 +141,7 @@ test('banners: the list of classes that could not be read has a banner of its ow
   assert.equal(page.text(page.$('banners')), 'Couldn’t read the full list of classes this time.Details Error 503Try again');
   page = await opened(term([course(1, 'BIO 101', [at(1, 'Homework 1', 2 * DAY)])], { warnings: ['Classes: Canvas took too long', 'HIS 202: Canvas answered 500'] }), { now: NOW });
   assert.equal(page.text(page.$('banners')), 'Couldn’t read the full list of classes this time.Details Canvas took too longTry again'
-    + 'Couldn’t read HIS 202 this time. What’s shown for it may be out of date.Details HIS 202: Error 500Try again');
+    + 'Couldn’t read HIS 202 this time, so its work isn’t shown yet.Details HIS 202: Error 500Try again');
 });
 
 // ----- A reason is a sentence of its own -----
@@ -260,13 +260,13 @@ test('a file that could not be read: the name in quotation marks, the reason a s
 
 // ----- Updates -----
 
-test('Updates: "No dates announced" when there are announcements, "Nothing announced" when there are none', async () => {
+test('Updates: "No deadlines found" when there are announcements, "No announcements" when there are none', async () => {
   const ann = { id: 6001, context_code: 'course_1', title: 'Office hours moved', posted_at: iso(NOW - 20 * HOUR), text: 'I will be in room 2.224 from now on.', html_url: 'https://school.instructure.com/courses/1/discussion_topics/6001' };
   const empty = async (collected) => {
     const page = await opened(collected, { now: NOW, before: (p) => p.localStorage.setItem('cm.view', '"updates"') });
     return page.text(page.$('app').querySelector('.empty'));
   };
-  assert.equal(await empty(term([course(1, 'BIO 101', [at(1, 'Homework 1', 2 * DAY)])], { announcements: [ann] })), 'No dates announcedNo announcement from the last 10 days mentions a date.');
+  assert.equal(await empty(term([course(1, 'BIO 101', [at(1, 'Homework 1', 2 * DAY)])], { announcements: [ann] })), 'No deadlines found in the last 10 daysEasel looks for a date beside words such as “due” and “exam”.Show the announcement');
   assert.equal(await empty(term([course(1, 'BIO 101', [at(1, 'Homework 1', 2 * DAY)])])), 'No announcementsNone from the classes shown in the last 3 weeks.');
 });
 

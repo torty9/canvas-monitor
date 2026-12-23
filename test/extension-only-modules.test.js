@@ -15,7 +15,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 
 // In the order a page would list them: a file comes after the ones it uses.
 const MOVED = ['lib/hash.js', 'lib/grades.js', 'lib/zip.js', 'lib/unzip.js', 'lib/pptx-text.js', 'lib/docx-text.js', 'lib/assignment-prompt.js',
-  'lib/syllabus-text.js', 'lib/material-rules.js', 'lib/connections.js', 'lib/chat-context.js', 'lib/summaries.js', 'lib/usage.js'];
+  'lib/syllabus-text.js', 'lib/material-rules.js', 'lib/connections.js', 'lib/chat-context.js', 'lib/summaries.js'];
 
 // What a page of the extension has, and none of what only Node has: no require, module, Buffer or process.
 function page() {
@@ -44,11 +44,10 @@ test('every module loads in a page as a plain script, next to the others', () =>
   assert.deepEqual(added('lib/docx-text.js'), ['docxText', 'wordXmlToText']);
   assert.deepEqual(added('lib/assignment-prompt.js'), ['buildAssignmentPrompt', 'validatePacket']);
   assert.deepEqual(added('lib/syllabus-text.js'), ['syllabusEvents', 'syllabusHighlights', 'syllabusJoined', 'syllabusLogged', 'syllabusSummary', 'syllabusWanted', 'tidyText']);
-  assert.deepEqual(added('lib/material-rules.js'), ['MATERIAL_MAX_BYTES', 'MATERIAL_READABLE', 'materialNeed', 'materialOutline', 'materialSkipReason', 'materialSummary']);
+  assert.deepEqual(added('lib/material-rules.js'), ['MATERIAL_MAX_BYTES', 'MATERIAL_READABLE', 'fileKind', 'materialNeed', 'materialOutline', 'materialSkipReason', 'materialSummary']);
   assert.deepEqual(added('lib/connections.js'), ['allAnnouncements', 'connect', 'courseSources', 'datesIn', 'matchPassage', 'passagesOf', 'profileOf', 'schemeAliases', 'sourceLabel', 'tells', 'termOf', 'withFoundDate']);
   assert.deepEqual(added('lib/chat-context.js'), ['buildContext']);
-  assert.deepEqual(added('lib/summaries.js'), ['SUMMARY_SYSTEM_PROMPT', 'Summaries', 'readSummaryJson']);
-  assert.deepEqual(added('lib/usage.js'), ['Usage']);
+  assert.deepEqual(added('lib/summaries.js'), ['SUMMARY_SYSTEM_PROMPT', 'Summaries']);
 
   for (const file of MOVED) {
     // The one place a file may reach for another is the line that works in Node and in a page alike.
@@ -193,7 +192,7 @@ test('the assignment package takes an attachment as bytes or as base64, and need
   const input = (resource) => plain({
     item: { id: 2, courseId: 1, name: 'Fill the worksheet', url: 'https://canvas.example.edu/courses/1/assignments/2', points: 100 },
     course: { code: 'TEST 101', name: 'Test course' },
-    packet: { collectedAt: new Date().toISOString(), assignment: { id: 2, name: 'Fill the worksheet', description: 'Use the template.', rubric: [] }, pages: [], warnings: [],
+    packet: { collectedAt: '2026-12-01T10:00:00.000Z', assignment: { id: 2, name: 'Fill the worksheet', description: 'Use the template.', rubric: [] }, pages: [], warnings: [],
       resources: [{ name: 'template.docx', url: 'https://canvas.example.edu/files/3', status: 'included', path: 'attachments/01-template.docx', size: 6, ...resource }] },
     syllabus: 'Late work loses 10% per day.',
   });
@@ -315,13 +314,4 @@ test('the chat export and the syllabus highlights are built the same in a page',
   assert.deepEqual([gone, materialNeed(rec), rec.announcedDone], [['8'], ['9'], false]);
   assert.deepEqual([materialSummary(rec).read, materialSummary(rec).pending, materialSummary(null)], [1, 1, null]);
   assert.equal(materialSkipReason({ name: 'big.pdf', size: 26 * 1024 * 1024 }), 'Larger than 25 MB.');
-});
-
-test('the usage log keeps as many runs as it is told to', () => {
-  const { Usage } = require('../extension-only/lib/usage');
-  let saved = null;
-  const usage = new Usage({ file: 'usage', load: () => null, save: (file, value) => { saved = value; }, keep: 3 });
-  for (let n = 1; n <= 5; n++) usage.record('chat', { model: 'claude-sonnet', input: n, output: 1, cost: 0.01, ms: 1000 });
-  assert.deepEqual(saved.map((run) => run.input), [3, 4, 5]);
-  assert.equal(usage.report().all.runs, 3);
 });

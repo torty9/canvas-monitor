@@ -205,7 +205,7 @@ test('Settings, AI, at the start: one sentence, the choice, and one button; the 
   page.chrome.answer = () => statusOf();
   page.run('ai-page.js');
   await page.settle();
-  assert.deepEqual(page.sent, [{ type: 'ai-status' }]);
+  assert.deepEqual(page.sent, [{ type: 'ai-status', opened: true }]);
   const app = page.$('ai-app');
   assert.equal(app.kids[0].textContent, 'AI is off until you turn it on. It summarizes, calculates grades, and answers your questions on your own Claude or ChatGPT account, and Anthropic or OpenAI get what it works with, your grades included. Summaries and answers may contain mistakes.');
   // The full explanation, kept whole, closed until asked for.
@@ -240,7 +240,7 @@ test('Settings, AI, at the start: one sentence, the choice, and one button; the 
   page.$('pick-claude').fire('keydown', { key: 'ArrowLeft' });
   assert.equal(page.doc.activeElement.id, 'pick-chatgpt');
   assert.equal(page.$('pick-chatgpt').fire('keydown', { key: 'a' }).prevented, false);
-  assert.deepEqual(page.sent, [{ type: 'ai-status' }], 'moving between them asks for nothing');
+  assert.deepEqual(page.sent, [{ type: 'ai-status', opened: true }], 'moving between them asks for nothing');
   page.chrome.answer = () => statusOf({ provider: 'chatgpt' });
   page.$('pick-chatgpt').click();
   await page.settle();
@@ -324,6 +324,7 @@ test('Settings, AI: "Set up Claude" says where the setup stands, and never that 
   assert.deepEqual([page.$('more-can').open, page.textOf('more-can-title')], [false, 'What it can and can’t do']);
   assert.doesNotMatch(card().textContent, /AI is (on|off)|Not connected|isn’t connected/i);
   assert.doesNotMatch(page.$('ai-app').textContent, /haiku|sonnet|API key/i);
+  await page.pass(100); // the status line says it
   assert.equal(page.clock.timers.size, 0, 'nothing left to wait for');
 
   // One trial run while AI is on, and the switch. With AI off the trial run is dimmed: nothing is asked of Claude then.
@@ -442,7 +443,7 @@ test('Settings, Your data: what is kept with its size, the export, and an erase 
   assert.equal(page.$('erase').disabled, true);
   // The parts above show it too: no Canvas link, and AI asked about again.
   assert.equal(page.textOf('canvas-host'), 'Not connected');
-  assert.deepEqual(page.sent.at(-1), { type: 'ai-status' });
+  assert.deepEqual(page.sent.at(-1), { type: 'ai-status', opened: true });
 });
 
 // ----- the syllabus page -----
@@ -594,8 +595,8 @@ test('Settings, AI: a failed answer keeps the chosen ChatGPT card and says why o
   // What is handed over names the class pages and files, for either choice.
   const sent = page.$('more-sent').textContent;
   assert.match(sent, /When AI is on, Easel sends what it asks about straight to OpenAI, under your own ChatGPT account, and to no one else:/);
-  for (const said of ['For a summary: an announcement, or an assignment’s instructions and rubric, the pages they link to, and what the class says about the assignment elsewhere',
-    'For a calculated grade: the syllabus, and the names, point values, and categories of your graded work, but not your scores',
+  for (const said of ['For a summary: an announcement with its class and date, or an assignment’s instructions and rubric, its class, dates, and points, the pages it links to, and what the class says about it elsewhere',
+    'For a calculated grade: the class’s name, its syllabus, and the names, point values, categories, weights, and drop rules in its gradebook, but not your scores',
     'For a question: the question, the conversation so far, an overview of every class with your grade and what’s due, and whatever else the AI reads from your class data to answer it, such as your scores, announcements, syllabi, and the text of your class pages and files']) assert.ok(sent.includes(said), said);
   assert.match(read('pages/ai-page.js'), /Easel hands what it asks about to Claude Code, which sends it to Anthropic under your own Claude account, as it does with anything you ask it:/);
   assert.match(read('pages/ai-page.js'), /whatever else Claude Code reads from its copy of your class data to answer it/);
@@ -664,7 +665,7 @@ test('Settings, Your data: erase goes through the background script, and says wh
   assert.equal(first.textOf('note'), 'Everything is erased. Easel starts from its first page again. Signed out of ChatGPT here. Easel couldn’t tell ChatGPT just now. To be sure, remove Easel in your ChatGPT settings. The copy of your class data kept for Claude Code is still in the .easel folder in your home folder, because Easel couldn’t reach its helper. Delete that folder to remove it.');
   assert.deepEqual([...first.window.localStorage.held.keys()], ['other.key'], 'the page removes its own cm.* keys');
   assert.ok(first.windowEvents.includes('easel-erased'));
-  assert.equal(first.doc.activeElement.id, 'export', 'the keyboard stays in the section');
+  assert.equal(first.doc.activeElement.id, 'state', 'the keyboard stays in the section');
 
   // Why the helper's copy is still there is said as what it was: it would not delete it, it is too old to, or it was not reached.
   const COPY = 'The copy of your class data kept for Claude Code is still in the .easel folder in your home folder, ';

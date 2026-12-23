@@ -47,10 +47,11 @@ function syllabusHighlights(text, max = 16) {
 // ----- the syllabus log: what both stores do with a record, wherever they keep it -----
 //
 // A record: { courseId, code, name, checkedAt, readAt, firstReadAt, hash, chars, bodyText,
-//             pages: [{ title, text }], files: [{ id, name, size, updatedAt, text, error }] }
+//             pages: [{ slug, title, text }], files: [{ id, name, size, updatedAt, text, error }],
+//             misses, partial, canvas }   the last three, and more on a file: see save() in syllabus-store.js
 
 const SYLLABUS_DAY = 24 * 3600 * 1000;
-const SYLLABUS_RETRY = 10 * 60 * 1000; // how soon a failed download is tried again
+const SYLLABUS_RETRY = 10 * 60 * 1000; // how soon a look that fell short, or a failed download, is tried again
 const SYLLABUS_RETRIES = 5; // and how often, before it waits for the daily check
 
 // Everything readable in a record as one text. Its hash is what names the syllabus's content.
@@ -67,8 +68,8 @@ function syllabusLogged(course, at, text) {
   return `${course.code} — ${course.name}\nSyllabus as logged ${at}\n\n${text || '(Canvas has no syllabus text for this class.)'}\n`;
 }
 
-// Which classes should be read now: never read, not re-checked for a day, or with a file
-// that would not download a while ago.
+// Which classes should be read now: never read, not re-checked for a day, or with a part that
+// did not answer or a file that would not download a while ago.
 // records: Map(courseId -> record). `have` names the files already dealt with, by the version
 // held, so an unchanged file is not downloaded again: those whose text is on file, and those
 // a reader has already tried in vain (`read`).
@@ -76,8 +77,9 @@ function syllabusWanted(records, courseIds, limit = 4, now = Date.now()) {
   const out = [];
   for (const courseId of courseIds) {
     const rec = records.get(courseId);
-    // A file that would not download is not left for a day: the next few looks at Canvas try it again.
-    const soon = rec && (rec.files || []).some((f) => f.tries > 0 && f.tries <= SYLLABUS_RETRIES);
+    // What failed is not left for a day: the next few looks at Canvas try it again.
+    const failing = (n) => n > 0 && n <= SYLLABUS_RETRIES;
+    const soon = rec && (failing(rec.misses) || (rec.files || []).some((f) => failing(f.tries)));
     if (rec && now - Date.parse(rec.checkedAt) < (soon ? SYLLABUS_RETRY : SYLLABUS_DAY)) continue;
     const have = {};
     for (const f of (rec && rec.files) || []) if ((f.text != null || f.read) && f.updatedAt) have[f.id] = f.updatedAt;
@@ -105,17 +107,21 @@ function syllabusSummary(rec) {
   };
 }
 
-// What goes into the dashboard's log after a syllabus was saved. outcome: 'new', 'changed' or
-// 'same'. info: syllabusSummary() of the saved record. Returns [{ type, courseId, message }], oldest first.
+// What goes into the dashboard's log after a syllabus was saved. outcome: 'new', 'changed', 'more' or
+// 'same' (see save() in syllabus-store.js). info: syllabusSummary() of the saved record. Returns [{ type, courseId, message }], oldest first.
 function syllabusEvents(course, outcome, info) {
   const events = [];
+  if (outcome === 'same') return events;
   const say = (type, message) => events.push({ type, courseId: course.id, message });
   const s = info.sources;
   const from = s.length < 3 ? s.join(' and ') : `${s.slice(0, -1).join(', ')}, and ${s[s.length - 1]}`;
-  if (outcome === 'new' && !info.sources.length) say('syllabus-read', `Looked for a syllabus for ${course.code}: Canvas has none posted.`);
+  // With a file that could not be read, "none posted" would be wrong: what follows says why.
+  if (outcome === 'new' && !info.sources.length && info.problems.length) { /* said below */ }
+  else if (outcome === 'new' && !info.sources.length) say('syllabus-read', `Looked for a syllabus for ${course.code}: Canvas has none posted.`);
   else if (outcome === 'new') say('syllabus-read', `Read the syllabus for ${course.code} from ${from}.`);
   else if (outcome === 'changed') say('syllabus-changed', from ? `The syllabus for ${course.code} changed in Canvas. Saved the new version, from ${from}.` : `The syllabus for ${course.code} changed in Canvas. It’s now empty.`);
-  for (const problem of outcome === 'same' ? [] : info.problems) say('syllabus-problem', `${course.code}: couldn’t read “${problem}”`);
+  else if (outcome === 'more') say('syllabus-read', `Read more of the syllabus for ${course.code}. It now comes from ${from}.`);
+  for (const problem of outcome === 'more' ? [] : info.problems) say('syllabus-problem', `${course.code}: couldn’t read “${problem}”`);
   return events;
 }
 

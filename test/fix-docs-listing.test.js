@@ -63,7 +63,6 @@ test('the notes describe the extension that is here, not the removed server', ()
   const inner = read('extension-only', 'README.md').replace(/\s+/g, ' ');
   assert.doesNotMatch(inner, /Its tab is titled "Easel \(extension-only\)"/);
   assert.doesNotMatch(inner, /`summaries\.js` and `chat-context\.js` exist in both places/);
-  assert.match(read('docs', 'extension-only-plan.md').split('\n').slice(0, 20).join('\n'), /commands that exist today/);
 });
 
 test('the GitHub check runs what exists, on two Node lines and two time zones', (t) => {
@@ -77,6 +76,8 @@ test('the GitHub check runs what exists, on two Node lines and two time zones', 
   // The commands it names are in this repository, with that argument.
   assert.match(read('store', 'package.js'), /process\.argv\.includes\('--check'\)/);
   assert.match(read('scripts', 'vendor-pdfjs.js'), /process\.argv\.includes\('--check'\)/);
-  const uses = [...flow.matchAll(/uses: (\S+)/g)].map((m) => m[1]);
-  assert.deepEqual(uses.sort(), ['actions/checkout@v4', 'actions/setup-node@v4']);
+  // The actions by name only: a newer version of one is a needed edit, not a broken promise.
+  const uses = [...flow.matchAll(/uses: (\S+?)@v\d+\b/g)].map((m) => m[1]);
+  assert.equal(uses.length, (flow.match(/uses:/g) || []).length, 'every action is pinned to a major version');
+  assert.deepEqual(uses.sort(), ['actions/checkout', 'actions/setup-node']);
 });

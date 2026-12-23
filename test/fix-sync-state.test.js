@@ -3,8 +3,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { EaselState } = require('../extension-only/lib/state');
-const { EaselApi, looksLikeCanvas } = require('../extension-only/lib/api');
-const { memoryStorage } = require('../extension-only/lib/storage');
+const { EaselApi } = require('../extension-only/lib/api');
+const { looksLikeCanvas } = require('../extension-only/lib/canvas-reach');
+const { memoryStorage } = require('./support/memory');
 
 const A = 'https://school-a.instructure.com';
 const B = 'https://school-b.instructure.com';

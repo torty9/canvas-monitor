@@ -10,6 +10,8 @@
 // A record's hash is the SHA-1 of its content (hash.js).
 (function (root) {
 const { tidyText, syllabusJoined, syllabusLogged, syllabusWanted, syllabusSummary, syllabusEvents } = typeof module !== 'undefined' ? require('./syllabus-text') : root;
+const { isCanvasId, recordsOf } = typeof module !== 'undefined' ? require('./raw') : root;
+const { decodeEntities } = typeof module !== 'undefined' ? require('./canvas') : root;
 const { fileText } = typeof module !== 'undefined' ? require('./file-text') : root;
 
 const KEY = /^syllabus\.(\d+)$/;
@@ -20,6 +22,25 @@ async function sha256Hex(text) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+// Two readings of the same page: the same one, with or without the name Canvas gives it in its address.
+const samePage = (a, b) => (a.slug && b.slug ? a.slug === b.slug : a.title === b.title);
+const sameFile = (a, b) => a.id === b.id;
+// What was held, each part as it was read just now where it was, then what is new.
+function withHeld(held, now, same) {
+  const left = [...now];
+  const out = held.map((old) => {
+    const n = left.findIndex((part) => same(old, part));
+    return n < 0 ? old : left.splice(n, 1)[0];
+  });
+  return [...out, ...left];
+}
+// A record of a class where nothing was found and no look has reached everything yet: it is only there for when
+// to look again. Nobody is told that this class has no syllabus.
+const onlyMissed = (rec) => Boolean(rec.partial) && !rec.chars && !rec.files.length;
+// A syllabus as it reads. Character codes a text kept by an older Easel still has in it ("&ndash;")
+// are no difference.
+const reading = (parts) => decodeEntities(syllabusJoined(parts));
+
 class SyllabusLog {
   // area: where the records are kept (the cache of storage.js: a syllabus can be read from
   // Canvas again). options: { now() -> ms, read(name, bytes) -> { text, error } }, for tests.
@@ -28,6 +49,7 @@ class SyllabusLog {
     this.clock = options.now || (() => Date.now());
     this.read = options.read || fileText;
     this.records = new Map();
+    this.given = []; // records that did not name their Canvas yet
   }
 
   // Everything logged so far. To be called once before the rest, and again to see what another writer saved.
@@ -38,10 +60,28 @@ class SyllabusLog {
     for (const key of await this.area.keys()) {
       if (!KEY.test(key)) continue;
       const rec = await this.area.get(key);
-      if (rec && Number.isFinite(rec.courseId)) records.set(rec.courseId, rec);
+      if (rec && isCanvasId(rec.courseId)) records.set(rec.courseId, rec);
     }
     this.records = records;
+    this.given = [];
     return this;
+  }
+
+  // From here on only the syllabi of this Canvas (see recordsOf in raw.js).
+  of(canvas) {
+    this.canvas = canvas;
+    this.given.push(...recordsOf(canvas, this.records));
+    return this;
+  }
+
+  // Records kept before they named their Canvas are written once more, with it. For the background script.
+  async keepGiven() {
+    for (const { courseId } of this.given.splice(0)) await this.area.set(`syllabus.${courseId}`, { ...await this.area.get(`syllabus.${courseId}`), canvas: this.canvas });
+  }
+
+  // The student clicked Refresh: a class Canvas gave no answer about is due now, not in ten minutes or tomorrow.
+  again() {
+    for (const [id, rec] of this.records) if (rec.misses) this.records.set(id, { ...rec, checkedAt: new Date(0).toISOString() });
   }
 
   // Which classes should be read now: never read, or not re-checked for a day.
@@ -50,10 +90,12 @@ class SyllabusLog {
   }
 
   // body: what collectSyllabus() returned, with each downloaded file as `bytes`.
-  // Returns 'new', 'changed' or 'same'.
+  // Returns 'new', 'changed', 'same' (also when there is nothing to say yet), or 'more': nothing changed in
+  // Canvas, but something is here now that could not be read before.
   async save(course, body) {
-    const prev = this.records.get(course.id);
-    const files = [];
+    const kept = this.records.get(course.id);
+    const prev = this.held(course.id);
+    let files = [];
     for (const f of (Array.isArray(body.files) ? body.files : []).slice(0, 5)) {
       // Kept by its Canvas id only: nothing in a file's name decides anything here.
       const id = String(f.id).replace(/\D/g, '').slice(0, 20);
@@ -75,59 +117,91 @@ class SyllabusLog {
         // A download that failed is counted, and tried again soon the first few times (see syllabusWanted).
         const before = prev && prev.files.find((x) => x.id === id);
         if (f.retry) entry.tries = ((before && before.tries) || 0) + 1;
+        // Not there yet when a look had reached everything: the teacher has added it since (see `late` below).
+        if (before ? before.added : prev && !prev.partial) entry.added = true;
       }
       files.push(entry);
     }
 
-    const pages = (Array.isArray(body.pages) ? body.pages : []).slice(0, 3).map((p) => ({
+    let pages = (Array.isArray(body.pages) ? body.pages : []).slice(0, 3).map((p) => ({
+      slug: p.slug ? String(p.slug).slice(0, 200) : null,
       title: String(p.title || 'Syllabus').slice(0, 200),
       text: tidyText(p.text),
     }));
-    const bodyText = tidyText(body.bodyText);
+    // The class itself did not answer: its syllabus page is as it was.
+    const bodyText = body.unread && body.bodyText == null && prev ? prev.bodyText : tidyText(body.bodyText);
+    // Part of the class did not answer: what is held and did not come this time may still be there.
+    // It stays until a look that reaches everything.
+    if (body.unread && prev) {
+      pages = withHeld(prev.pages, pages, samePage);
+      files = withHeld(prev.files, files, sameFile);
+    }
     const text = syllabusJoined({ bodyText, pages, files });
     const hash = await sha256Hex(text);
     const now = new Date(this.clock()).toISOString();
 
-    const outcome = !prev ? 'new' : prev.hash !== hash ? 'changed' : 'same';
+    // Looks in a row that fell short, and whether none has reached everything yet.
+    const misses = body.unread ? ((kept && kept.misses) || 0) + 1 : 0;
+    const partial = Boolean(body.unread && (!prev || prev.partial));
+    let outcome = onlyMissed({ partial, chars: text.length, files }) ? 'same' : 'new';
+    if (prev) {
+      // What only a request that failed had kept from Easel is no change in Canvas: a file that would not
+      // download, unless it is one the teacher added, and all that was not there yet while no look had
+      // reached everything.
+      const late = (part, before) => (before ? before.text == null && !before.read && !before.added : Boolean(prev.partial));
+      const known = { bodyText, pages: pages.filter((p) => !late(p, prev.pages.find((x) => samePage(x, p)))), files: files.filter((f) => !late(f, prev.files.find((x) => sameFile(x, f)))) };
+      const before = reading(prev);
+      outcome = reading({ bodyText, pages, files }) === before ? 'same' : reading(known) !== before ? 'changed' : prev.chars ? 'more' : 'new';
+    }
     const rec = {
       courseId: course.id,
       code: course.code,
       name: course.name,
       checkedAt: now,
-      readAt: outcome === 'same' ? prev.readAt : now, // when the content last changed
+      readAt: outcome === 'same' && prev ? prev.readAt : now, // when the content last changed
       firstReadAt: prev ? prev.firstReadAt : now,
       hash,
       chars: text.length,
       bodyText,
       pages,
       files,
+      misses,
+      partial,
+      ...(this.canvas ? { canvas: this.canvas } : {}),
     };
     this.records.set(course.id, rec);
     await this.area.set(`syllabus.${course.id}`, rec);
     return outcome;
   }
 
+  // The record of a class of which something is known, or null.
+  held(courseId) {
+    const rec = this.records.get(courseId);
+    return rec && !onlyMissed(rec) ? rec : null;
+  }
+
   // What the dashboard needs; the full text stays in the record.
   summary(courseId) {
-    return syllabusSummary(this.records.get(courseId));
+    return syllabusSummary(this.held(courseId));
   }
 
   // The syllabus as a page of plain text, or null. The same for as long as its content is.
   text(courseId) {
-    const rec = this.records.get(courseId);
+    const rec = this.held(courseId);
     return rec ? syllabusLogged(rec, rec.readAt, syllabusJoined(rec)) : null;
   }
 
   // The same syllabus in parts, for the page that shows it (pages/syllabus.html): which class,
-  // when the text was saved, and the text without the heading text() puts above it. Or null.
+  // when the text was saved, the text without the heading text() puts above it, and the files
+  // that could not be read, each with the reason. Or null.
   saved(courseId) {
-    const rec = this.records.get(courseId);
-    return rec ? { code: rec.code, name: rec.name, savedAt: rec.readAt, body: syllabusJoined(rec) } : null;
+    const rec = this.held(courseId);
+    return rec ? { code: rec.code, name: rec.name, savedAt: rec.readAt, body: syllabusJoined(rec), problems: rec.files.filter((f) => f.error).map((f) => ({ file: f.name, why: f.error })) } : null;
   }
 
   // What names this syllabus's content, for the grading scheme read from it (see grades.js).
   version(courseId) {
-    const rec = this.records.get(courseId);
+    const rec = this.held(courseId);
     return rec ? rec.hash : null;
   }
 }
@@ -142,11 +216,12 @@ class SyllabusLog {
 async function readSyllabi(canvas, courses, log, deps) {
   const events = [];
   const over = deps.over || (() => false);
+  await log.of(canvas).keepGiven();
   for (const want of log.wanted(courses.map((c) => c.id))) {
     if (over()) break;
     const course = courses.find((c) => c.id === want.courseId);
-    // A class Canvas would not open is tried again on the next sync.
-    const collected = await deps.collect(canvas, want, { bytes: true }).catch(() => null);
+    // A class whose reading broke off is tried again on the next sync.
+    const collected = await deps.collect(canvas, want).catch(() => null);
     if (over()) break;
     if (!course || !collected) continue;
     const outcome = await log.save(course, collected);

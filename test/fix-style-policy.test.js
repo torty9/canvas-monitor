@@ -23,7 +23,8 @@ test('the pages\' policy allows styles from the extension\'s own files only', ()
 });
 
 test('no page has a <style> block or a style attribute, and every stylesheet it links ships with it', () => {
-  const shipped = new Set(store.files().map(([name]) => name));
+  // What ships is what git knows: in a copy without a repository that one line of the check is left out.
+  const shipped = store.inRepository() ? new Set(store.files().map(([name]) => name)) : null;
   for (const page of pagesOf('.html')) {
     const html = read(page);
     assert.doesNotMatch(html, /<style[\s>]/i, page);
@@ -32,7 +33,7 @@ test('no page has a <style> block or a style attribute, and every stylesheet it 
       assert.ok(!/^[a-z]+:|^\/\//i.test(m[1]), `${page} links ${m[1]}`);
       const file = path.posix.join('pages', m[1]);
       assert.ok(fs.existsSync(path.join(EXT, file)), `${page} links ${m[1]}, which is not in the folder`);
-      assert.ok(shipped.has(file), `${page} links ${m[1]}, which is not in the store package`);
+      assert.ok(!shipped || shipped.has(file), `${page} links ${m[1]}, which is not in the store package`);
     }
   }
 });
@@ -59,33 +60,21 @@ test('no page script sets a style attribute, or adds a <style> element', () => {
     assert.doesNotMatch(source, /\.style\s*=(?!=)|innerHTML|outerHTML|insertAdjacentHTML|document\.write/, file);
     assert.doesNotMatch(source, /adoptedStyleSheets|insertRule/, file);
   }
-  // Each page's own element maker hands a "style" to the element's style object, never to setAttribute.
-  for (const file of ['pages/dashboard.js', 'pages/ai-page.js', 'pages/settings-page.js', 'pages/data-page.js', 'pages/syllabus-page.js']) {
-    const source = read(file);
-    const start = source.indexOf('function h(tag, attrs');
-    assert.ok(start >= 0, file);
-    const body = source.slice(start, source.indexOf('return el;', start));
-    const routed = body.indexOf("if (k === 'style') el.style.cssText = v;");
-    assert.ok(routed > 0, `${file}: style goes to cssText`);
-    assert.ok(routed < body.lastIndexOf('el.setAttribute(k'), `${file}: before anything is set as an attribute`);
-  }
+  // The pages' one element maker (pages/ui.js) hands a "style" to the element's style object, never to setAttribute.
+  for (const file of ['dashboard.js', 'assignment-panel.js', 'ai-page.js', 'settings-page.js', 'data-page.js', 'syllabus-page.js']) assert.doesNotMatch(read(`pages/${file}`), /function h\(|createElement\(/, `${file} has none of its own`);
+  const source = read('pages/ui.js');
+  const body = source.slice(source.indexOf('function h(tag, attrs'), source.indexOf('return el;'));
+  const routed = body.indexOf("if (k === 'style') el.style.cssText = v;");
+  assert.ok(routed > 0, 'style goes to cssText');
+  assert.ok(routed < body.lastIndexOf('el.setAttribute(k'), 'before anything is set as an attribute');
 });
 
-test('the element makers really do keep a style off the attributes', () => {
-  // Run each page's h() on a stand-in element that records how it was given its style.
-  for (const file of ['pages/dashboard.js', 'pages/ai-page.js', 'pages/settings-page.js', 'pages/data-page.js', 'pages/syllabus-page.js']) {
-    const source = read(file);
-    const start = source.indexOf('function h(tag, attrs');
-    let depth = 0, end = source.indexOf('{', start);
-    for (let i = end; i < source.length; i++) {
-      if (source[i] === '{') depth += 1;
-      else if (source[i] === '}' && (depth -= 1) === 0) { end = i + 1; break; }
-    }
-    const attrs = new Map();
-    const el = { style: { cssText: '' }, setAttribute: (k, v) => attrs.set(k, v), addEventListener() {}, append() {}, set className(v) { attrs.set('class', v); } };
-    const h = new Function('document', 'data', `${source.slice(start, end)}; return h;`)({ createElement: () => el, createTextNode: (t) => t }, null);
-    h('span', { class: 'cdot', style: '--c:#0a72e8;display:inline-block' });
-    assert.equal(attrs.has('style'), false, file);
-    assert.equal(el.style.cssText, '--c:#0a72e8;display:inline-block', file);
-  }
+test('the element maker really does keep a style off the attributes', () => {
+  // Run on a stand-in element that records how it was given its style.
+  const attrs = new Map();
+  const el = { style: { cssText: '' }, setAttribute: (k, v) => attrs.set(k, v), addEventListener() {}, append() {}, set className(v) { attrs.set('class', v); } };
+  const h = new Function('document', `${read('pages/ui.js')}; return h;`)({ createElement: () => el, createTextNode: (t) => t });
+  h('span', { class: 'cdot', style: '--c:#0a72e8;display:inline-block' });
+  assert.equal(attrs.has('style'), false);
+  assert.equal(el.style.cssText, '--c:#0a72e8;display:inline-block');
 });

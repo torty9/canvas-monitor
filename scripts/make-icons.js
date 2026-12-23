@@ -1,10 +1,10 @@
-// Draws the Easel mark and writes it as icons/easel.svg plus the PNG sizes Chrome
-// asks for, into the extension. No dependencies: the shapes are a rounded square
-// and four round-capped lines, rasterised here and packed with Node's own zlib.
-// easel.svg in the repository is the file of the final logo package (2 December 2026);
-// the PNGs are this script's, the same logo without the package's margin. Run
-// `npm run icons` after changing the geometry below. `node scripts/make-icons.js <folder>`
-// writes somewhere else.
+// Draws the Easel mark in the PNG sizes Chrome asks for and writes them into the
+// extension. No dependencies: the shapes are a rounded square and four round-capped
+// lines, rasterised here and packed with Node's own zlib.
+// icons/easel.svg is the file of the final logo package (2 December 2026) and is not
+// written here; the PNGs are the same logo without the package's margin. When the logo
+// changes, replace that file, bring the geometry below in line with it, and run
+// `npm run icons`. `node scripts/make-icons.js <folder>` writes somewhere else.
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
@@ -20,8 +20,7 @@ const PALE = [0x8e, 0x8e, 0x93];
 const WHITE = [0xff, 0xff, 0xff];
 const RADIUS = 14;
 // The PNG icons are the tile edge to edge: Chrome draws them small (16 pixels in the toolbar),
-// and the logo package's 1/16 margin made the icon look shrunk there. Only the SVG artboard
-// keeps that margin.
+// and the logo package's 1/16 margin made the icon look shrunk there.
 const MARGIN = 0;
 const BACK_LEG = { from: [32, 37], to: [32, 51], width: 5, color: PALE };
 const FRONT = [
@@ -32,23 +31,6 @@ const FRONT = [
 
 // The final logo is the same drawing at every size: no bolder version for the toolbar.
 const STROKES = [BACK_LEG, ...FRONT];
-
-function svg() {
-  const hex = (c) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
-  const line = (s) =>
-    `  <path d="M${s.from.join(' ')} L${s.to.join(' ')}" stroke="${hex(s.color)}" stroke-width="${s.width}" stroke-linecap="round" fill="none"/>`;
-  // A 1024 artboard: the 64-unit drawing at 14x, inside the 64-pixel margin.
-  return [
-    '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">',
-    '  <title>Easel logo</title>',
-    '  <g transform="translate(64 64) scale(14)">',
-    `  <rect width="64" height="64" rx="${RADIUS}" fill="${hex(TILE)}"/>`,
-    ...STROKES.map(line),
-    '  </g>',
-    '</svg>',
-    '',
-  ].join('\n');
-}
 
 function insideTile(x, y) {
   const dx = Math.max(RADIUS - x, x - (64 - RADIUS), 0);
@@ -130,10 +112,9 @@ if (require.main === module) {
   const sizes = [16, 32, 128];
   for (const out of OUTS) {
     fs.mkdirSync(out, { recursive: true });
-    fs.writeFileSync(path.join(out, 'easel.svg'), svg());
     for (const size of sizes) fs.writeFileSync(path.join(out, `icon-${size}.png`), png(size, raster(size)));
-    console.log(`Wrote easel.svg and ${sizes.map((s) => `icon-${s}.png`).join(', ')} to ${out}`);
+    console.log(`Wrote ${sizes.map((s) => `icon-${s}.png`).join(', ')} to ${out}`);
   }
 }
 
-module.exports = { svg, raster, png };
+module.exports = { raster, png };

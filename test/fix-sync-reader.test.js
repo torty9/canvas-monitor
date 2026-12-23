@@ -8,7 +8,7 @@ const { BASE, fakeCanvas, course } = require('./support/fake-canvas');
 const { collectSnapshot } = require('../extension-only/lib/canvas');
 const { acceptSnapshot } = require('../extension-only/lib/raw');
 const { EaselState } = require('../extension-only/lib/state');
-const { memoryStorage } = require('../extension-only/lib/storage');
+const { memoryStorage } = require('./support/memory');
 
 const CLASSES = /^\/api\/v1\/courses\?/;
 const PARTS = /^\/api\/v1\/courses\/\d+\/(assignment_groups|assignments)\?/;
@@ -52,14 +52,14 @@ test('reader: a 401 is "signed out" only on the class list or when Canvas says s
   assert.equal(err, undefined);
   assert.deepEqual([r.snapshot.map((x) => x.c.id), r.failed, r.failedClasses], [[1], [2], [{ id: 2, code: 'HIS 102', name: 'HIS 102 name' }]]);
   assert.deepEqual(r.warnings, ['HIS 102: Canvas answered 401 for /api/v1/courses/2/assignment_groups']);
-  // Not allowed to read one batch of announcements: those classes keep what they had (see raw.js).
+  // Not allowed to read the announcements of the only class in its batch: it has none to show, and that is no failure.
   ({ r, err } = await read([
     [CLASSES, () => ({ body: [course(1, 'BIO 101')] })],
     [PARTS, () => ({ body: [] })],
     [/announcements/, () => unauthorized],
     [NEWS, () => ({ body: [] })],
   ]));
-  assert.deepEqual([r.failedAnnouncements, r.failedEvents], [[1], []]);
+  assert.deepEqual([r.failedAnnouncements, r.failedEvents, r.warnings], [[], [], []]);
   // The class list itself, or Canvas saying "unauthenticated" anywhere: signed out.
   ({ err } = await read([[CLASSES, () => unauthorized]]));
   assert.deepEqual([err.code, err.message], ['signed_out', 'Chrome is signed out of Canvas.']);

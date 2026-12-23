@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { memoryStorage } = require('../../extension-only/lib/storage');
+const { memoryStorage } = require('./memory');
 const { EaselState } = require('../../extension-only/lib/state');
 const { canvasFromInput } = require('../../extension-only/lib/raw');
 const yourData = require('../../extension-only/lib/your-data');
@@ -17,7 +17,12 @@ const read = (file) => fs.readFileSync(path.join(EXT, file), 'utf8');
 // ----- a page to run the scripts in: elements, text, events, focus; no layout -----
 
 function fakePage({ hash = '', userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/153', platform = 'MacIntel' } = {}) {
-  const doc = { activeElement: null };
+  const docHeard = {};
+  // hidden: this tab is behind another one; focused: the window is the one being typed in.
+  const doc = { activeElement: null, title: '', hidden: false, focused: true, hasFocus: () => doc.focused,
+    addEventListener: (type, fn) => (docHeard[type] ||= []).push(fn), fire: (type) => { for (const fn of docHeard[type] || []) fn({ type }); },
+    // Only the one question the pages ask: is a dialog open.
+    querySelector: (what) => { assert.equal(what, 'dialog[open]'); return doc.body.all().find((n) => n.tagName === 'DIALOG' && n.open) || null; } };
   class Node {
     constructor(tag, text) {
       Object.assign(this, { nodeType: tag ? 1 : 3, tagName: tag ? tag.toUpperCase() : undefined, text, attrs: new Map(), kids: [], parent: null, listeners: {}, own: {} });
@@ -71,6 +76,7 @@ function fakePage({ hash = '', userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS
         for (let n = this.parent; n; n = n.parent) if (n.tagName === 'FORM') return void n.fire('submit');
       }
     }
+    setSelectionRange(from, to) { this.selection = [from, to]; }
     focus() { if (!this.disabled && this.isConnected) doc.activeElement = this; }
     showModal() { this.open = true; }
     scrollIntoView() { doc.scrolledTo = this.id; }
@@ -138,6 +144,7 @@ function fakePage({ hash = '', userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS
 
   const sent = []; // every message a script sent to the background script
   const copied = [];
+  const changeHeard = [];
   const local = new Map(); // chrome.storage.local, for what the pages touch there directly
   const chrome = {
     answer: () => null, // the background script, as a test wants it to answer
@@ -148,15 +155,18 @@ function fakePage({ hash = '', userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS
     permissions: { asked: [], removed: [], allow: true, granted: new Set(), contains: async (what) => (what.origins || what.permissions).every((o) => chrome.permissions.granted.has(o)),
       request: async (what) => { const names = what.origins || what.permissions; chrome.permissions.asked.push(names); if (chrome.permissions.allow) for (const o of names) chrome.permissions.granted.add(o); return chrome.permissions.allow; },
       remove: async (what) => { const names = what.origins || what.permissions; chrome.permissions.removed.push(names); for (const o of names) chrome.permissions.granted.delete(o); return true; } },
-    storage: { local: { held: local, get: async (keys) => (keys == null ? Object.fromEntries(local) : {}), remove: async (keys) => { for (const k of [].concat(keys)) local.delete(k); } } },
+    // What another tab, or the background script, changed: chrome.changed({ 'easel.ai': … }).
+    changed: (changes, area = 'local') => { for (const fn of changeHeard) fn(changes, area); },
+    storage: { onChanged: { addListener: (fn) => changeHeard.push(fn) }, local: { held: local, get: async (keys) => (keys == null ? Object.fromEntries(local) : {}), remove: async (keys) => { for (const k of [].concat(keys)) local.delete(k); } } },
     tabs: { onUpdated: { addListener() {} }, onRemoved: { addListener() {} }, create: async () => ({ id: 1 }), remove: async () => {}, getCurrent: async () => null, update: async () => {} },
   };
   const storage = memoryStorage();
   const location = { hash, href: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/pages/settings.html' + hash };
   const context = vm.createContext({ document: doc, window, chrome, location, navigator: { userAgent, platform, clipboard: { writeText: async (text) => { copied.push(text); } } },
-    Event: class { constructor(type) { this.type = type; } }, Date: FakeDate, setTimeout, clearTimeout, getSelection: () => ({ selectAllChildren() {} }), confirm: () => context.confirmAnswer !== false,
+    Event: class { constructor(type) { this.type = type; } }, CustomEvent: class { constructor(type, { detail } = {}) { this.type = type; this.detail = detail; } }, Date: FakeDate, setTimeout, clearTimeout, getSelection: () => ({ selectAllChildren() {} }), confirm: () => context.confirmAnswer !== false,
     URL, Blob, TextEncoder, TextDecoder, console, easelStorage: () => storage, EaselState, canvasFromInput, looksLikeCanvas: async (address) => context.isCanvas(address), isCanvas: () => true, somethingAt: async (address) => context.isThere(address), isThere: () => true, ...yourData, ...helperSetup });
   const run = (file) => vm.runInContext(read(`pages/${file}`), context, { filename: file });
+  run('ui.js'); // as every page loads it, before its own scripts
   const $ = (id) => doc.getElementById(id);
   const textOf = (id) => ($(id) ? $(id).textContent.replace(/\s+/g, ' ').trim() : null);
   return { doc, window, windowEvents, chrome, sent, copied, storage, location, context, clock, pass, settle, run, $, textOf };

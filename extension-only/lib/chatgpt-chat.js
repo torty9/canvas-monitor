@@ -111,7 +111,7 @@ const fmtNow = new Intl.DateTimeFormat('en-US', {
 
 const TOOLS = [
   { type: 'function', name: 'read_file', strict: false,
-    description: 'Read one file of the export, for example "courses/bio-311c.md" or "syllabus/bio-311c.txt". A long file comes in parts: the answer says which line to continue from.',
+    description: 'Read one file of the export, for example "courses/BIO-101.md" or "syllabus/BIO-101.txt". A long file comes in parts: the answer says which line to continue from.',
     parameters: { type: 'object', additionalProperties: false, required: ['path'], properties: {
       path: { type: 'string', description: 'The file, as named in the overview, a class file, or list_files.' },
       start_line: { type: 'integer', description: 'The line to start at. Leave out to start at the top.' } } } },
@@ -119,11 +119,11 @@ const TOOLS = [
     description: 'Find the lines that contain a word or phrase, in every file or in one folder. Not case-sensitive. Use it when you do not know which file holds something.',
     parameters: { type: 'object', additionalProperties: false, required: ['query'], properties: {
       query: { type: 'string', description: 'The word or phrase to look for, for example "extra credit" or "midterm 2".' },
-      folder: { type: 'string', description: 'Only look under this folder or in this file, for example "syllabus" or "materials/bio-311c". Leave out to look everywhere.' } } } },
+      folder: { type: 'string', description: 'Only look under this folder or in this file, for example "syllabus" or "materials/BIO-101". Leave out to look everywhere.' } } } },
   { type: 'function', name: 'list_files', strict: false,
     description: 'List the files of the export, all of them or those under one folder.',
     parameters: { type: 'object', additionalProperties: false, properties: {
-      folder: { type: 'string', description: 'For example "instructions" or "materials/bio-311c". Leave out for everything.' } } } },
+      folder: { type: 'string', description: 'For example "instructions" or "materials/BIO-101". Leave out for everything.' } } } },
 ];
 
 // A file's lines as the tools hand them out. A line longer than a part is cut into parts of its
@@ -136,9 +136,14 @@ const linesOf = (text) => String(text).split('\n').flatMap((line) => {
 });
 
 const cleanPath = (value) => String(value == null ? '' : value).trim().replace(/^(\.\/|\/)+/, '').replace(/\/+$/, '');
+// Files and folders are found whichever way their names are capitalized: "bio-101" is "BIO-101".
 const under = (files, folder) => {
-  const at = cleanPath(folder);
-  return [...files.keys()].filter((name) => !at || name === at || name.startsWith(`${at}/`)).sort();
+  const at = cleanPath(folder).toLowerCase();
+  return [...files.keys()].filter((name) => !at || name.toLowerCase() === at || name.toLowerCase().startsWith(`${at}/`)).sort();
+};
+const fileAt = (files, value) => {
+  const path = cleanPath(value);
+  return files.has(path) ? path : [...files.keys()].find((name) => name.toLowerCase() === path.toLowerCase()) || path;
 };
 
 // What one tool call is answered with. `files` is the export: Map(path -> text). Nothing else is reachable.
@@ -150,9 +155,10 @@ function runTool(files, name, args) {
     return names.slice(0, 500).map((n) => `${n} (${linesOf(files.get(n)).length} lines)`).join('\n') + (names.length > 500 ? `\n… and ${names.length - 500} more. Name a folder to see fewer.` : '');
   }
   if (name === 'read_file') {
-    const path = cleanPath(input.path);
+    const path = fileAt(files, input.path);
     if (!files.has(path)) {
-      const near = [...files.keys()].filter((n) => n.split('/').pop() === path.split('/').pop()).slice(0, 5);
+      const last = (n) => n.split('/').pop().toLowerCase();
+      const near = [...files.keys()].filter((n) => last(n) === last(path)).slice(0, 5);
       return `There is no file "${path}".${near.length ? ` Did you mean: ${near.join(', ')}?` : ' Use list_files to see what there is.'}`;
     }
     const lines = linesOf(files.get(path));
@@ -226,7 +232,7 @@ async function chatgptChat({ client, files, overview, message, history, signal, 
   if (!question) return emit({ type: 'error', message: 'Type a question first.' });
   const stopped = () => Boolean(signal && signal.aborted);
   try {
-    const model = (await client.models()).chat.slug;
+    const model = (await client.models({ signal })).chat.slug;
     const earlier = (Array.isArray(history) ? history : []).slice(-16)
       .filter((m) => m && typeof m.text === 'string' && m.text.trim())
       .map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text.trim().slice(0, 3000) }));
@@ -255,7 +261,7 @@ async function chatgptChat({ client, files, overview, message, history, signal, 
             /* answered below as a call that could not be read */
           }
           // Anything said before a lookup is "let me check" filler; the page drops it and shows this instead.
-          emit({ type: 'tool', text: toolLabel(call.name, args) });
+          emit({ type: 'tool', text: toolLabel(call.name, args && args.path ? { ...args, path: fileAt(files, args.path) } : args) });
           input.push({ type: 'function_call_output', call_id: call.call_id, output: args ? runTool(files, call.name, args) : 'The arguments of that call could not be read. Send them as JSON.' });
         }
         if (round === MAX_ROUNDS - 2) input.push({ role: 'developer', content: 'You have looked up enough. Answer the student now with what you have found.' });

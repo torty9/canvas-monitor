@@ -155,6 +155,8 @@ function makeDom() {
     close() { if (!this.open) return; this.open = false; this.fire('close'); }
     get textContent() { return this.nodeType === 3 ? this._text : this.childNodes.map((k) => k.textContent).join(''); }
     set textContent(v) { if (this.nodeType === 3) this._text = String(v); else this.replaceChildren(...(v === '' ? [] : [String(v)])); }
+    // The ring is there when the keyboard is what is being used: doc.ring, as a test sets it.
+    matches(sel) { return sel === ':focus-visible' ? doc.activeElement === this && Boolean(doc.ring) : matches(this, sel); }
     closest(sel) { for (let n = this; n; n = n.parentNode) if (n.nodeType === 1 && matches(n, sel)) return n; return null; }
     all(found = []) { for (const kid of this.childNodes) { if (kid.nodeType === 1) { found.push(kid); kid.all(found); } } return found; }
     querySelectorAll(sel) { return this.all().filter((n) => matches(n, sel)); }
@@ -271,11 +273,15 @@ function dashboardPage({ now = Date.now(), hash = '', toured = true, narrow = fa
   const window = {
     addEventListener: (t, fn) => (winListeners[t] ||= []).push(fn),
     removeEventListener: (t, fn) => { winListeners[t] = (winListeners[t] || []).filter((x) => x !== fn); },
-    dispatchEvent() {}, matchMedia: () => media, scrollTo() {}, scrollY: 0, innerWidth: narrow ? 420 : 1200, innerHeight: 800, localStorage,
+    dispatchEvent() {}, matchMedia: () => media, scrollTo() {}, scrollBy: ({ top }) => page.scrolled.push(top), scrollY: 0, innerWidth: narrow ? 420 : 1200, innerHeight: 800, localStorage,
   };
+  // An element written out: its tags, attributes and text.
+  class Serializer {
+    serializeToString(n) { return n.nodeType === 3 ? n.textContent : `<${n.tagName}${[...n.attrs].map(([k, v]) => ` ${k}="${v}"`).join('')}${n.style.cssText ? ` style="${n.style.cssText}"` : ''}>${n.childNodes.map((k) => this.serializeToString(k)).join('')}</>`; }
+  }
   const storageListeners = [];
   const granted = new Set();
-  const page = { dom, doc, localStorage, sent: [], opened: [], ports: [], removed: [], asked: [], allow: true, worker: async () => null, storageListeners, winListeners, intervals: [] };
+  const page = { dom, doc, localStorage, sent: [], opened: [], scrolled: [], ports: [], removed: [], asked: [], allow: true, worker: async () => null, storageListeners, winListeners, intervals: [] };
   const chrome = {
     runtime: {
       id: 'x'.repeat(32),
@@ -313,7 +319,7 @@ function dashboardPage({ now = Date.now(), hash = '', toured = true, narrow = fa
     navigator: { clipboard: { writeText: async () => {} } }, requestAnimationFrame: (fn) => setTimer(fn, 0),
     setInterval: (fn, ms) => { page.intervals.push({ fn, ms }); return page.intervals.length; }, clearInterval() {},
     setTimeout: setTimer, clearTimeout: (id) => { timers.delete(id); },
-    getSelection: () => ({ selectAllChildren() {} }), Date: PageDate, Intl: intl, CustomEvent, Event,
+    getSelection: () => page.selection || { selectAllChildren() {} }, XMLSerializer: Serializer, Date: PageDate, Intl: intl, CustomEvent, Event,
     console: { ...console, error: log, warn: log },
     URL, URLSearchParams, TextEncoder, TextDecoder, Blob, Response, AbortController, AbortSignal, DecompressionStream, atob, btoa, crypto, structuredClone,
   });
@@ -323,6 +329,7 @@ function dashboardPage({ now = Date.now(), hash = '', toured = true, narrow = fa
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => path.join('pages', m[1]).replace(/\\/g, '/').replace('pages/../', ''));
   for (const file of scripts.slice(0, -3)) vm.runInContext(read(file), context, { filename: file });
   // Storage held in memory, made inside the page's scope so the libraries see their own kind of objects.
+  vm.runInContext(fs.readFileSync(path.join(__dirname, 'memory.js'), 'utf8'), context, { filename: 'memory.js' });
   vm.runInContext('globalThis.__mem = memoryStorage(); globalThis.easelStorage = () => globalThis.__mem;', context);
   page.run = (code) => vm.runInContext(code, context);
   Object.defineProperty(page, 'storage', { get: () => context.__mem, set: (kept) => { context.__mem = kept; } });

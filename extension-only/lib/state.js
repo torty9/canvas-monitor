@@ -2,7 +2,7 @@
 //
 //   kept   canvas     the school's Canvas address
 //          classes    every class ever seen, so a newly added one can be recognised
-//          activity   the log shown on the dashboard
+//          activity   the log shown on the dashboard, each line with the Canvas it is about
 //          custom     things the student added by hand, each with the Canvas it was added for
 //          overrides  assignments the student marked done by hand, by Canvas address
 //          status     how the last look at Canvas went (gone when the address changes)
@@ -15,7 +15,7 @@
 // Those changes take turns (oneAtATime), so two asked for at the same moment both land.
 (function (root) {
 const { buildItems } = typeof module !== 'undefined' ? require('./classify') : root;
-const { acceptSnapshot, canvasFromInput } = typeof module !== 'undefined' ? require('./raw') : root;
+const { acceptSnapshot, canvasFromInput, isCanvasId, canvasIdOf } = typeof module !== 'undefined' ? require('./raw') : root;
 
 const ACTIVITY_KEPT = 300;
 const NEW_FOR_MS = 21 * 24 * 3600 * 1000;
@@ -35,6 +35,8 @@ function oneAtATime(work) {
 // The marks of one Canvas, from what is kept under 'overrides': { marks: { address: { id: when } } }.
 const marksOf = (overrides, canvas) => ({ ...((overrides && overrides.marks && overrides.marks[canvas]) || {}) });
 
+const lately = (down) => (down && Object.keys(down).length ? { down } : {});
+
 // Which classes are new, back, or gone since the last look.
 //   classes: { id: { code, name, firstSeen, baseline, gone } }, or null on the very first run
 //   failed: the classes Canvas listed but would not open this time, as { id, code, name } or ids.
@@ -49,7 +51,7 @@ function trackClasses(classes, courses, now, failed = []) {
   const failing = new Set();
   for (const f of Array.isArray(failed) ? failed : []) {
     const id = f && typeof f === 'object' ? f.id : f;
-    if (!Number.isFinite(id)) continue;
+    if (!isCanvasId(id)) continue;
     failing.add(String(id));
     if (firstRun && f && typeof f === 'object' && !out[id]) {
       out[id] = { code: String(f.code || f.name || 'Class'), name: String(f.name || ''), firstSeen: now, baseline: true };
@@ -64,8 +66,12 @@ function trackClasses(classes, courses, now, failed = []) {
       changed = true;
     } else if (known.gone) {
       const { gone, ...back } = known;
-      out[c.id] = back;
+      out[c.id] = { ...back, code: c.code, name: c.name };
       events.push({ type: 'class-added', courseId: c.id, message: `${c.code} is back in your Canvas classes.` });
+      changed = true;
+    } else if (known.code !== c.code || known.name !== c.name) {
+      // Renamed in Canvas, as many are when a term begins: known by its new name, and no news.
+      out[c.id] = { ...known, code: c.code, name: c.name };
       changed = true;
     }
   }
@@ -73,20 +79,32 @@ function trackClasses(classes, courses, now, failed = []) {
   for (const [id, known] of Object.entries(out)) {
     if (!present.has(id) && !failing.has(id) && !known.gone) {
       out[id] = { ...known, gone: now };
-      events.push({ type: 'class-removed', courseId: Number(id), message: `${known.code} is no longer in your Canvas classes.` });
+      events.push({ type: 'class-removed', courseId: canvasIdOf(id), message: `${known.code} is no longer in your Canvas classes.` });
       changed = true;
     }
   }
   return { classes: out, changed, events };
 }
 
+// The items a teacher sent back to be done again since the snapshot of the last look.
+// Work that was handed in again and sent back again between two looks counts too: it was sent back both
+// times it was seen, and what tells is that it was handed in at another time.
+function sentBack(before, after, items) {
+  const known = new Map(); // id -> when the work that was sent back had been handed in, or null for work that was not
+  for (const { as } of Array.isArray(before) ? before : []) for (const a of as || []) if (a) known.set(a.id, a.submission && a.submission.redo_request ? a.submission.submitted_at || '' : null);
+  const handedIn = new Map(after.flatMap(({ as }) => as.map((a) => [a && a.id, (a && a.submission && a.submission.submitted_at) || ''])));
+  return items.filter((item) => item.redo && known.has(item.id) && known.get(item.id) !== handedIn.get(item.id));
+}
+
 // A thing the student adds by hand because Canvas does not list it. Throws what the form shows.
 function newCustomItem(body, { courses, canvas, now, id }) {
   const name = String((body && body.name) || '').trim().slice(0, 200);
-  const courseId = Number(body && body.courseId);
+  // The form hands the class's number over as a number, whatever it is in Canvas (see raw.js).
+  const chosen = body && body.courseId;
+  const { id: courseId } = courses.find((c) => c.id === chosen) || courses.find((c) => Number(c.id) === Number(chosen)) || {};
   const due = body && body.due ? new Date(body.due) : null;
   if (!name) throw new Error('Enter a name.');
-  if (!courses.some((c) => c.id === courseId)) throw new Error('Choose a class.');
+  if (courseId == null) throw new Error('Choose a class.');
   if (due && Number.isNaN(due.getTime())) throw new Error('That date doesn’t look right. Choose it again.');
   // A link is only ever to the school's Canvas.
   const url = typeof body.url === 'string' && body.url.startsWith(canvas + '/') ? body.url : `${canvas}/courses/${courseId}`;
@@ -145,18 +163,14 @@ function buildPayload(state, parts = {}) {
   const full = new Map(((raw && raw.announcements) || []).filter(Boolean).map((a) => [String(a.id), a]));
   return {
     baseUrl: state.canvas || '',
-    mode: 'standalone',
     needsSetup: !data,
     signedOut: Boolean(status.signedOut),
     fetchedAt: raw ? raw.fetchedAt : null,
     checkedAt: status.checkedAt || null,
-    pollMinutes: null, // Canvas is read when the dashboard is opened and on Refresh, not on a timer
     error: status.error || null,
     warnings: status.warnings || [],
-    extensionPath: null,
     chatReady: Boolean(parts.chatReady),
-    manualDone: Object.keys(manualDone).map((k) => (/^\d+$/.test(k) ? Number(k) : k)),
-    extensionOutdated: false,
+    manualDone: Object.keys(manualDone).map((k) => canvasIdOf(k) ?? k),
     courses: data
       ? data.courses.map((c) => {
           const known = (classes && classes[c.id]) || {};
@@ -204,12 +218,13 @@ class EaselState {
       this.kept.get('custom'), this.kept.get('overrides'), this.kept.get('status'),
     ]);
     this.canvas = canvasFromInput(canvas);
-    // Items and marks kept before they carried their Canvas belong to the one connected now.
-    let [items, marks] = [(custom && Array.isArray(custom.items) && custom.items) || [], overrides];
-    if (this.canvas && (items.some((c) => c && !c.canvas) || (marks && marks.done))) {
+    // Items, marks and lines of the log kept before they carried their Canvas belong to the one connected now.
+    let [items, marks, log] = [(custom && Array.isArray(custom.items) && custom.items) || [], overrides, Array.isArray(activity) ? activity : []];
+    if (this.canvas && (items.some((c) => c && !c.canvas) || (marks && marks.done) || log.some((a) => a && !a.canvas))) {
       await this.adopt(this.canvas);
-      [items, marks] = await Promise.all([this.kept.get('custom'), this.kept.get('overrides')]);
+      [items, marks, log] = await Promise.all([this.kept.get('custom'), this.kept.get('overrides'), this.kept.get('activity')]);
       items = (items && Array.isArray(items.items) && items.items) || [];
+      log = Array.isArray(log) ? log : [];
     }
     // What was read from another school's Canvas is not shown under this one.
     this.raw = raw && Array.isArray(raw.snapshot) && raw.canvas === this.canvas ? raw : null;
@@ -222,7 +237,7 @@ class EaselState {
       }
     }
     this.classes = classes || null;
-    this.activity = Array.isArray(activity) ? activity : [];
+    this.activity = log.filter((a) => a && a.canvas === this.canvas);
     this.custom = items.filter((c) => c && c.canvas === this.canvas);
     this.manualDone = marksOf(marks, this.canvas);
     this.status = { checkedAt: null, error: null, signedOut: false, warnings: [], ...(status || {}) };
@@ -235,6 +250,7 @@ class EaselState {
     if (!canvas) throw new Error('That doesn’t look like a Canvas link.');
     await oneAtATime(async () => {
       const before = canvasFromInput(await this.kept.get('canvas'));
+      if (before !== canvas) await this.leave(before);
       await this.kept.set('canvas', canvas);
       // How the last look went was about the other address.
       if (before !== canvas) await this.kept.remove('status');
@@ -242,23 +258,42 @@ class EaselState {
     return this.load();
   }
 
+  // Class and assignment numbers repeat from one school to the next. What is kept by such a number and does
+  // not say where it was read (as an older Easel kept it) was read from the Canvas that is about to be left.
+  // That is noted now, while it is known, so that it is never taken for the next school's.
+  async leave(canvas) {
+    if (!canvas) return;
+    try {
+      const schemes = Object.entries((await this.kept.get('grade-schemes')) || {});
+      if (schemes.some(([, s]) => s && !s.canvas)) await this.kept.set('grade-schemes', Object.fromEntries(schemes.map(([id, s]) => [id, s && !s.canvas ? { ...s, canvas } : s])));
+      for (const key of await this.cache.keys()) {
+        if (!/^(?:syllabus|materials|packet)\.\d/.test(key)) continue;
+        const kept = await this.cache.get(key);
+        if (kept && !kept.canvas) await this.cache.set(key, { ...kept, canvas });
+      }
+    } catch { /* a store that is full or out of order does not keep the student from changing the address */ }
+  }
+
   // Back to the first page, to type another address. What was read stays where it is, and is
   // shown again if the same address comes back. How the last look went is not kept.
   async forgetCanvas() {
     await oneAtATime(async () => {
+      await this.leave(canvasFromInput(await this.kept.get('canvas')));
       await this.kept.remove('canvas');
       await this.kept.remove('status');
     });
     return this.load();
   }
 
-  // Hand-added items and marks kept before they carried their Canvas: given the one connected now.
+  // Hand-added items, marks and lines of the log kept before they carried their Canvas: given the one connected now.
   async adopt(canvas) {
     await oneAtATime(async () => {
       const custom = await this.kept.get('custom');
       if (custom && Array.isArray(custom.items) && custom.items.some((c) => c && !c.canvas)) {
         await this.kept.set('custom', { ...custom, items: custom.items.map((c) => (c && !c.canvas ? { ...c, canvas } : c)) });
       }
+      const activity = await this.kept.get('activity');
+      if (Array.isArray(activity) && activity.some((a) => a && !a.canvas)) await this.kept.set('activity', activity.map((a) => (a && !a.canvas ? { ...a, canvas } : a)));
       const overrides = await this.kept.get('overrides');
       if (overrides && overrides.done) {
         const { done, ...rest } = overrides;
@@ -279,14 +314,18 @@ class EaselState {
     const list = [].concat(events).filter(Boolean);
     if (!list.length) return;
     const at = this.stamp();
+    // What happened did so at the Canvas this object was loaded for, whatever is connected by now.
+    const canvas = this.canvas || canvasFromInput(await this.kept.get('canvas'));
     const before = (await this.kept.get('activity')) || [];
-    // Newest first.
-    this.activity = [...list.map((e) => ({ at, type: e.type, courseId: e.courseId, message: e.message })).reverse(), ...before].slice(0, ACTIVITY_KEPT);
-    await this.kept.set('activity', this.activity);
+    // Newest first. The lines of another school are kept, and shown again if it comes back.
+    const all = [...list.map((e) => ({ at, type: e.type, courseId: e.courseId, message: e.message, canvas })).reverse(), ...before].slice(0, ACTIVITY_KEPT);
+    await this.kept.set('activity', all);
+    this.activity = all.filter((a) => a && (!a.canvas || a.canvas === canvas));
   }
 
-  // What collectSnapshot() read from Canvas a moment ago.
-  async accept(collected) {
+  // What collectSnapshot() read from Canvas a moment ago. `down`, here and in fail(): which
+  // addresses of Canvas answered with a server error lately, kept for the next look (see canvas.js).
+  async accept(collected, down) {
     const canvas = canvasFromInput(await this.kept.get('canvas'));
     if (!canvas) throw new Error('Easel doesn’t know which Canvas to read yet.');
     // Read from an address that is no longer the connected one: not kept under the new one.
@@ -303,31 +342,35 @@ class EaselState {
       const failed = [...(Array.isArray(collected.failedClasses) ? collected.failedClasses : []), ...(Array.isArray(collected.failed) ? collected.failed : [])];
       const tracked = trackClasses(sameSchool ? await this.kept.get('classes') : null, data.courses, now, failed);
       if (tracked.changed) await this.kept.set('classes', tracked.classes);
-      await this.logNow(tracked.events);
+      // Work the teacher sent back since the last look.
+      const back = previous && sameSchool ? sentBack(previous.snapshot, raw.snapshot, data.items) : [];
+      const codes = new Map(data.courses.map((c) => [c.id, c.code]));
+      await this.logNow([...tracked.events, ...back.map((item) => ({ type: 'sent-back', courseId: item.courseId, message: `“${item.name}” in ${codes.get(item.courseId)} was sent back to redo.` }))]);
 
-      // Once Canvas itself shows an item as done, the manual mark has served its purpose.
+      // Once Canvas itself shows an item as done, the manual mark has served its purpose. So has one
+      // from before the work was sent back; a mark made after that stays.
       const overrides = (await this.kept.get('overrides')) || {};
       const done = marksOf(overrides, canvas);
-      const settled = data.items.filter((item) => item.status !== 'todo' && done[item.id]);
+      const settled = data.items.filter((item) => (item.status !== 'todo' || back.includes(item)) && done[item.id]);
       if (settled.length) {
         for (const item of settled) delete done[item.id];
         await this.kept.set('overrides', { ...overrides, marks: { ...(overrides.marks || {}), [canvas]: done } });
       }
       // Written last: a page that watches this value (chrome.storage.onChanged) finds everything else in place.
-      await this.kept.set('status', { checkedAt: now, error: null, signedOut: false, warnings: raw.warnings });
+      await this.kept.set('status', { checkedAt: now, error: null, signedOut: false, warnings: raw.warnings, ...lately(down) });
     });
     return this.load();
   }
 
   // A look at Canvas that did not work. What was read last time stays; the dashboard says how old it is.
   // The warnings of an older sync go: next to this error they would read as news.
-  async fail(message, signedOut) {
+  async fail(message, signedOut, down) {
     await oneAtATime(async () => {
       const canvas = canvasFromInput(await this.kept.get('canvas'));
       if (!canvas) return; // nothing is connected now, so there is nothing to say it about
       // The look was at an address that has been changed since: what went wrong there is not this one's.
       const moved = Boolean(this.canvas) && this.canvas !== canvas;
-      await this.kept.set('status', { checkedAt: this.stamp(), error: String((moved ? LINK_CHANGED : message) || 'failed').slice(0, 300), signedOut: !moved && Boolean(signedOut), warnings: [] });
+      await this.kept.set('status', { checkedAt: this.stamp(), error: String((moved ? LINK_CHANGED : message) || 'failed').slice(0, 300), signedOut: !moved && Boolean(signedOut), warnings: [], ...(moved ? {} : lately(down)) });
     });
     return this.load();
   }
@@ -368,7 +411,7 @@ class EaselState {
   // Marks an assignment done by hand, for when Canvas has it wrong, or takes the mark away.
   async mark(id, done) {
     await this.load();
-    const known = typeof id === 'string' ? this.custom.some((c) => c.id === id) : Boolean(this.data) && this.data.items.some((i) => i.id === id);
+    const known = typeof id === 'string' && !isCanvasId(id) ? this.custom.some((c) => c.id === id) : Boolean(this.data) && this.data.items.some((i) => i.id === id);
     if (!known) throw new Error('Unknown assignment.');
     const canvas = this.canvas;
     await oneAtATime(async () => {

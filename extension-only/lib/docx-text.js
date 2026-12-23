@@ -3,7 +3,7 @@
 //
 // A .docx is a ZIP archive whose body is word/document.xml, with its footnotes and endnotes
 // beside it. unzip.js next to this file opens it; no DOM is needed, so this also runs in the
-// extension's background script. See docs/extension-only-plan.md.
+// extension's background script.
 
 (function (root) {
 const { unzip, unzipEntry } = typeof module !== 'undefined' ? require('./unzip') : root;
@@ -26,6 +26,7 @@ const decodeXml = (text) => text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all, 
 // between its cells, so "Exam 1" and its date stay together. Deleted text and field codes
 // (the hidden half of a link or page number) are left out, and so are the second copy Word
 // keeps of every text box (mc:Fallback) and the old place of text moved with changes tracked.
+// A hyphen Word may not break a line at is an element of its own, and is written as a hyphen.
 // A text box's own text goes on lines of its own.
 // The text is gathered in parts and joined once: no pattern reaches past the next "<", so the
 // time grows with the size of the file and no faster.
@@ -42,7 +43,7 @@ function wordXmlToText(xml) {
     if (last.length === 1) parts.pop();
     else parts[parts.length - 1] = last.slice(0, -1);
   };
-  const re = /<w:t(?:\s[^<>]*)?>([^<]*)<\/w:t>|<w:(tab|br|cr)\b[^<>]*\/>|<\/w:(p|tc|tr)>|<(\/?)(mc:Fallback|w:moveFrom|w:txbxContent)\b([^<>]*)>/g;
+  const re = /<w:t(?:\s[^<>]*)?>([^<]*)<\/w:t>|<w:(tab|br|cr|noBreakHyphen)\b[^<>]*\/>|<\/w:(p|tc|tr)>|<(\/?)(mc:Fallback|w:moveFrom|w:txbxContent)\b([^<>]*)>/g;
   let m;
   while ((m = re.exec(xml)) && size < TEXT_MAX) {
     // A text box is lines of its own, not part of the sentence it sits in.
@@ -57,7 +58,7 @@ function wordXmlToText(xml) {
     }
     if (hidden) continue;
     if (m[1] != null) add(decodeXml(m[1]));
-    else if (m[2]) add(m[2] === 'tab' ? '\t' : '\n');
+    else if (m[2]) add(m[2] === 'tab' ? '\t' : m[2] === 'noBreakHyphen' ? '-' : '\n');
     else if (m[3] === 'p') add('\n');
     else if (m[3] === 'tc') { drop('\n'); add('\t'); }
     else { drop('\t'); add('\n'); }
