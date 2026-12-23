@@ -23,7 +23,7 @@ test('in a copy without git, the packaging tests are skipped with a reason, and 
   delete env.NODE_TEST_CONTEXT; // or the inner run reports to this one instead of printing
   const out = execFileSync(process.execPath, ['--test', '--test-reporter=tap', 'test/extension-only-store.test.js', 'test/fix-style-policy.test.js'], { cwd: copy, env, encoding: 'utf8' });
   assert.match(out, /^# fail 0$/m);
-  assert.match(out, /^# skipped 2$/m);
+  assert.match(out, /^# skipped 3$/m);
   assert.match(out, /# SKIP .*needs a git clone/);
   assert.throws(() => execFileSync(process.execPath, ['store/package.js', '--check'], { cwd: copy, encoding: 'utf8', stdio: 'pipe' }),
     (e) => /needs a git clone/.test(e.stderr) && !/\n\s+at /.test(e.stderr));
@@ -63,5 +63,5 @@ test('the upload guide says what is in the store, and keeps the dated record in 
   assert.match(guide, /`1\.1\.1` never went live/);
   assert.match(guide, /\[`HISTORY\.md`\]\(HISTORY\.md\)/);
   assert.doesNotMatch(guide, /an assignment's summary/);
-  assert.match(read('store', 'HISTORY.md'), /`1\.2\.0` has not been uploaded/);
+  assert.match(read('store', 'HISTORY.md'), /`1\.2\.0` has not been live/);
 });

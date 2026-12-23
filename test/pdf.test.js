@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const vendor = require('../scripts/vendor-pdfjs');
 
 // A small PDF written by hand: each page is a list of lines, set in Helvetica.
@@ -47,7 +48,28 @@ test('the pdf.js files in the repo are exactly the ones Mozilla published', () =
   assert.deepEqual(vendor.check(), []);
   assert.match(vendor.recorded.version, /^\d+\.\d+\.\d+$/);
   // Only what reading text needs is checked in: two script files and the license.
-  assert.deepEqual(fs.readdirSync(path.join(__dirname, '..', 'extension-only', 'vendor', 'pdfjs')).sort(), ['LICENSE', 'README.md', 'pdf.min.mjs', 'pdf.worker.min.mjs', 'version.json']);
+  assert.deepEqual(fs.readdirSync(path.join(__dirname, '..', 'extension-only', 'vendor', 'pdfjs')).sort(), ['LICENSE', 'README.md', 'pdf.mjs', 'pdf.worker.mjs', 'version.json']);
+});
+
+test('PDF: read as well where Chrome is too old for what pdf.js uses (lib/pdf-needs.mjs)', () => {
+  const bytes = makePdf([['Exam 1: September 18, 2:00 pm'], ['Late work loses 10% per day.']]);
+  // In a process of its own, with everything taken away that Chrome 120 does not have.
+  const script = `
+    for (const [owner, names] of [
+      [Promise, ['try']], [URL, ['parse']], [Math, ['sumPrecise']],
+      [Map.prototype, ['getOrInsert', 'getOrInsertComputed']], [WeakMap.prototype, ['getOrInsert', 'getOrInsertComputed']],
+      [Uint8Array, ['fromBase64', 'fromHex']], [Uint8Array.prototype, ['toHex', 'toBase64', 'setFromHex', 'setFromBase64']],
+      [Set.prototype, ['union', 'intersection', 'difference', 'symmetricDifference', 'isSubsetOf', 'isSupersetOf', 'isDisjointFrom']],
+      [Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]())), ['map', 'filter', 'take', 'drop', 'flatMap', 'reduce', 'toArray', 'forEach', 'some', 'every', 'find', 'join']],
+      [globalThis, ['Iterator', 'Float16Array']],
+    ]) for (const name of names) delete owner[name];
+    console.log = console.warn = () => {};
+    const { pdfText } = await import(${JSON.stringify(require('node:url').pathToFileURL(path.join(__dirname, '..', 'extension-only', 'lib', 'pdf-text.mjs')).href)});
+    const out = await pdfText(new Uint8Array(Buffer.from('${Buffer.from(bytes).toString('base64')}', 'base64')));
+    process.stdout.write(JSON.stringify(out));
+    process.exit(0);`;
+  assert.deepEqual(JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' })),
+    { text: 'Exam 1: September 18, 2:00 pm\n\nLate work loses 10% per day.', pages: 2 });
 });
 
 test('PDF: every line of every page, in order', async () => {

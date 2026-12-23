@@ -3,8 +3,9 @@
 //
 // An ES module, because pdf.js is one. It runs in an extension page, in the extension's
 // background script once that is a module, and in Node for the tests.
-import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
-import * as pdfWorker from '../vendor/pdfjs/pdf.worker.min.mjs';
+import './pdf-needs.mjs'; // first: pdf.js uses what it adds while it loads
+import * as pdfjs from '../vendor/pdfjs/pdf.mjs';
+import * as pdfWorker from '../vendor/pdfjs/pdf.worker.mjs';
 
 // pdf.js normally starts a worker from a file it loads at run time. A background script
 // may do neither, so it is handed its worker code here and runs it in place.

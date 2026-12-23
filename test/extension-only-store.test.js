@@ -30,7 +30,7 @@ test('the package: fit to upload, complete, and nothing in it that should not sh
   assert.ok(made.bytes < 5 * 1024 * 1024, `${made.bytes} bytes`);
   const listed = execFileSync('/usr/bin/unzip', ['-Z1', made.zipFile]).toString().trim().split('\n').sort();
   assert.equal(listed.length, made.count);
-  for (const name of ['manifest.json', 'background.js', 'worker.js', 'pages/dashboard.html', 'pages/settings.html', 'pages/privacy.html', 'pages/syllabus.html', 'pages/data.html', 'pages/ai.html', 'pages/moved.js', 'pages/todo.css', 'lib/api.js', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/LICENSE', 'icons/icon-128.png']) {
+  for (const name of ['manifest.json', 'background.js', 'worker.js', 'pages/dashboard.html', 'pages/settings.html', 'pages/privacy.html', 'pages/syllabus.html', 'pages/data.html', 'pages/ai.html', 'pages/moved.js', 'pages/todo.css', 'lib/api.js', 'lib/pdf-needs.mjs', 'vendor/pdfjs/pdf.mjs', 'vendor/pdfjs/LICENSE', 'icons/icon-128.png']) {
     assert.ok(listed.includes(name), name);
   }
   // Notes for people, the tests and the helper stay out.
@@ -46,7 +46,7 @@ test('the package: fit to upload, complete, and nothing in it that should not sh
   assert.deepEqual(same(uploaded), same(folder));
   assert.equal(folder.name, 'Easel (extension-only)', 'the folder itself keeps the name that tells it apart from the Easel in the store');
   // Every other file is the folder's, byte for byte.
-  for (const name of ['worker.js', 'lib/classify.js', 'vendor/pdfjs/pdf.worker.min.mjs', 'icons/icon-128.png']) {
+  for (const name of ['worker.js', 'lib/classify.js', 'vendor/pdfjs/pdf.worker.mjs', 'icons/icon-128.png']) {
     assert.ok(execFileSync('/usr/bin/unzip', ['-p', made.zipFile, name], { maxBuffer: 16 * 1024 * 1024 }).equals(fs.readFileSync(path.join(EXT, name))), name);
   }
   // Built twice, it is the same file: nothing of the day or the computer goes into it.
@@ -59,6 +59,18 @@ test('the package: fit to upload, complete, and nothing in it that should not sh
   assert.equal(wordsOf(published), wordsOf(fs.readFileSync(path.join(EXT, 'pages', 'privacy.html'), 'utf8')));
   assert.doesNotMatch(published, /<script|<link|<img|<header|src=|@import|url\(|href="(?!https:\/\/)/i, 'it stands alone, wherever it is published');
   assert.match(published, /<title>Easel: privacy policy<\/title>/);
+});
+
+test('the package: every script in it is one a person can read, and what the store rejected would be caught', NEEDS_GIT, () => {
+  const scripts = store.files().filter(([name]) => /\.m?js$/.test(name));
+  assert.ok(scripts.some(([name]) => name === 'vendor/pdfjs/pdf.worker.mjs'), 'the files of pdf.js are looked at as well');
+  assert.deepEqual(scripts.filter(([name, bytes]) => store.unreadable(name, bytes.toString('utf8'))).map(([name]) => name), []);
+  // The three signs, each by itself: the name, joined lines, and the lines the store quoted from pdf.js.
+  assert.match(store.unreadable('vendor/pdfjs/pdf.min.mjs', 'export {};\n'), /minified/);
+  assert.match(store.unreadable('vendor/pdfjs/pdf.mjs', 'var a=1;'.repeat(5000)), /lines joined/);
+  assert.match(store.unreadable('a.js', "var JS = 'java' + SCRIPT + ':';\n"), /from pieces/);
+  assert.match(store.unreadable('a.js', 'scriptTag = function(t) { return "<" + d + ">" + t + "</" + d + ">" };\n'), /from pieces/);
+  assert.equal(store.unreadable('a.js', "const page = '<p>' + text + '</p>';\n"), null);
 });
 
 test('the package, as a store user gets it: no page calls Easel by a developer\'s name for it', NEEDS_GIT, () => {

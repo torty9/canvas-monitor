@@ -4,7 +4,7 @@ The dated record that used to stand in `listing.md`. It is history: what to do i
 
 ## Versions
 
-`1.1.0` went live in the store about 2026-12-10. `1.1.1` was never live. `1.2.0` has not been uploaded
+`1.1.0` went live in the store about 2026-12-10. `1.1.1` was never live. `1.2.0` has not been live
 (as of 2026-12-23). The notes below were written at the time; where one reads as if a version had been
 in the store, the line above is what happened.
 
@@ -43,6 +43,15 @@ again with them on 2026-12-23, from `961014e`; a package of that number from bef
 to upload. Tried in Chrome for Testing 153 against a stand-in Canvas: the package as a new
 install, and the package of `1.1.0` updated to it, which kept the classes, marks, own items and
 grade readings. Not tried: a real Canvas.
+
+A package was rejected on 2026-12-23: "Code Readability Requirements", reference "Red Titanium",
+obfuscated code. The notice quotes `vendor/pdfjs/pdf.min.mjs` and `pdf.worker.min.mjs`, both of
+them Mozilla's own minified files, in the lines that stand in for an old Internet Explorer. It does
+not say which version was looked at. The packages from `1.0.1` on all had these files, and `1.1.0`
+stayed in the store with them. The store's rules allow minified code, but the readable files answer
+the notice for good, so there was no appeal. The seventh is `1.2.1`: `1.2.0` with Mozilla's readable
+standard build of the same pdf.js, and `lib/pdf-needs.mjs` for older Chromes. 393 PDFs gave the same
+text with both, letter for letter.
 
 ## Store pictures
 

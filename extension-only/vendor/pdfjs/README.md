@@ -4,13 +4,19 @@ Mozilla's PDF reader, used by `extension-only/lib/pdf-text.mjs` to pull the text
 syllabus PDF. It is the one piece of someone else's code in Easel, and it is here as files
 because the Chrome Web Store does not let an extension load code from the network.
 
-- `pdf.min.mjs` and `pdf.worker.min.mjs` are copied unchanged from the npm package
+- `pdf.mjs` and `pdf.worker.mjs` are copied unchanged from the npm package
   `pdfjs-dist`, at the version named in `version.json`. `LICENSE` is its license
   (Apache-2.0), which has to stay next to them.
-- They are the package's "legacy" build (`legacy/build/`). The standard build uses a
-  language feature that only Chrome 140 and later have and that Node does not have yet,
-  so it could not be tested here and would lock out older browsers. The legacy build is
-  the one Mozilla names for Node, and it runs the same in Chrome.
+- They are the readable files, not the minified ones (`.min.mjs`). On 2026-12-23 the
+  Chrome Web Store rejected a package with the minified ones as "obfuscated code", although its
+  rules allow minified code. Never put them back.
+- They are the package's standard build (`build/`), not its "legacy" build. The legacy
+  build brings stand-ins for browsers as old as Internet Explorer, and the lines the store
+  quoted were from those: they put the words "script" and "javascript:" together from
+  pieces. The standard build has none of that. The few newer functions it uses that Chrome
+  120 to 146 may lack are added, where they are missing, by `extension-only/lib/pdf-needs.mjs`.
+  When you move to another version, look at what the new one uses (`test/pdf.test.js` reads
+  PDFs with all of these functions taken away first).
 - Nothing else from the package is included. The parts left out (fonts, character maps,
   image decoders) are for drawing pages; Easel only reads text.
 - Nothing is installed and nothing is built. The files are imported as they are.

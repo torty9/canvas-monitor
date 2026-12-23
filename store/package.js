@@ -122,6 +122,17 @@ function storeManifest() {
   return { ...manifest, name: LISTING.name, description: LISTING.summary, action: { ...manifest.action, default_title: LISTING.toolbarTitle } };
 }
 
+// Why the store's reviewer could not read a script, or null. The store rejected a package on 2026-12-23 for
+// the minified files of pdf.js ("Red Titanium", obfuscated code), so nothing minified goes in: not by its
+// name, and not by its lines, which hold hundreds of characters each when a tool has joined them. Nor does a
+// script that puts the words "script" or "javascript:" together from pieces, which is what the store quoted.
+function unreadable(name, text) {
+  if (/\.min\.m?js$/.test(name)) return 'is a minified file';
+  if (text.length / text.split('\n').length > 200) return 'has its lines joined, as in a minified file';
+  if (/ActiveXObject|['"]java['"]\s*\+|['"]<['"]\s*\+/.test(text)) return 'puts "script" or "javascript:" together from pieces';
+  return null;
+}
+
 // What would get an upload rejected, or would ship something it should not. An empty list means fit to upload.
 function problems() {
   const out = [];
@@ -150,6 +161,11 @@ function problems() {
     if (!names.has(file)) out.push(`The manifest names ${file}, which is not in the folder.`);
   }
   if (!names.has('icons/icon-128.png')) out.push('The 128-pixel icon is missing.');
+  // The files of pdf.js as well: they are what the store looked at.
+  for (const [name, bytes] of all.filter(([file]) => /\.m?js$/.test(file))) {
+    const why = unreadable(name, bytes.toString('utf8'));
+    if (why) out.push(`${name} ${why}: the store takes only code a person can read.`);
+  }
   for (const [name, bytes] of all) {
     if (!/\.(m?js|json|html|css)$/.test(name) || name.startsWith('vendor/')) continue;
     const text = bytes.toString('utf8');
@@ -248,4 +264,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { inRepository, NEEDS_REPOSITORY, files, uncommitted, storeManifest, problems, build, zipOf, policyPage, shownOnPage, shownByScript, LISTING };
+module.exports = { inRepository, NEEDS_REPOSITORY, files, uncommitted, storeManifest, problems, build, zipOf, policyPage, shownOnPage, shownByScript, unreadable, LISTING };

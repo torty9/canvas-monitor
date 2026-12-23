@@ -40,7 +40,9 @@ assistant's included, read or click on Web Store pages. Everything below is read
 - **The version.** Each upload needs a higher number than the one before. The store shows
   `1.1.0`, live since about 2026-12-10. `1.1.1` never went live, so what it changed (the name,
   summary and description for the store's search, "Rate Easel", "Copy link") reaches students
-  with the next upload, which has not been made yet: `1.2.0`.
+  with the next upload. A package was rejected on 2026-12-23 for the minified files of pdf.js
+  (the store's notice does not say which version it looked at). The one to upload has the
+  readable files instead: `1.2.1`.
   Change it in `extension-only/manifest.json` and `package.json` before each new upload.
 - **Contact.** The privacy policy names the repository's issue page. The dashboard also
   requires a support email on your account, which is shown publicly on the listing. Use
@@ -124,7 +126,7 @@ Optional http://127.0.0.1/*: asked for with the OpenAI sites only. OpenAI's sign
 ```
 
 **Are you using remote code?** No. Every script is in the package, including pdf.js
-(Mozilla's published build, unmodified, under `vendor/pdfjs/` with its license).
+(Mozilla's published, readable build, unmodified, under `vendor/pdfjs/` with its license).
 
 **Data usage: what the extension collects**
 
@@ -160,13 +162,13 @@ Free. All regions, unless you want to limit it. Visibility as decided above.
 
 Instructure ended Canvas "Free for Teacher" in 2026, so the reviewer can no longer make a Canvas account of their own: give them a test student on a Canvas you control, with made-up classes, and fill in the three <> before pasting (keep it under 500).
 
-The box (Test instructions, "Additional instructions") takes 500 characters. Paste this (475):
+The box (Test instructions, "Additional instructions") takes 500 characters. Paste this (455):
 
-> Easel needs a Canvas login. Test student, made-up classes: <Canvas link>, user <name>, password <password>. Open Easel from the toolbar and paste that link; if Chrome asks about that site, choose Allow. On its first page Easel checks up to three open instructure.com tabs for Canvas. It only sends GET requests, to Canvas and *.inscloudgate.net (files). AI is optional and off: ChatGPT uses OpenAI's sign-in; Claude uses a helper the user installs (optional nativeMessaging).
+> Easel needs a Canvas login. Test student, made-up classes: <Canvas link>, user <name>, password <password>. Open Easel and paste that link; choose Allow if Chrome asks. Its first page checks up to three open instructure.com tabs for Canvas. It only sends GET requests, to Canvas and *.inscloudgate.net (files). AI is optional and off (ChatGPT sign-in, or nativeMessaging to a Claude helper). No code is minified: vendor/pdfjs is Mozilla's readable pdf.js.
 
-With no such Canvas to give, say so instead (488 characters). A reviewer may then ask for a login:
+With no such Canvas to give, say so instead (497 characters). A reviewer may then ask for a login:
 
-> Easel needs a Canvas login, and Canvas no longer gives free accounts, so I can't include one. Without it, the first page asks for a Canvas link and reads no class data; the screenshots show the rest with made-up classes. On that page Easel checks up to three open instructure.com tabs for Canvas. It only sends GET requests, to Canvas and *.inscloudgate.net (files). AI is optional and off: ChatGPT uses OpenAI's sign-in; Claude uses a helper the user installs (optional nativeMessaging).
+> No code is minified: vendor/pdfjs is Mozilla's own readable build of pdf.js. Easel needs a Canvas login, and Canvas no longer gives free accounts, so I can't include one. Without it, the first page asks for a Canvas link and reads no class data; the screenshots show the rest. That page checks up to three open instructure.com tabs for Canvas. Easel only sends GET requests, to Canvas and *.inscloudgate.net (files). AI is optional and off (ChatGPT sign-in, or nativeMessaging to a Claude helper).
 
 The longer version below explains the same in full, for a reviewer who asks.
 
@@ -183,6 +185,14 @@ The longer version below explains the same in full, for a reviewer who asks.
 > (the reason for the nativeMessaging permission, which is optional: Chrome asks for it
 > when the user presses "Set up Claude", or "Allow" if Chrome has to ask again; never at
 > install).
+
+## When the store rejects a package
+
+The notice names a violation (its "reference ID" is a colour and a metal) and quotes what it
+found. What happened so far is in [`HISTORY.md`](HISTORY.md). Then: put it right, give it a
+higher version, build it with `node store/package.js`, and upload that one. The script knows
+the reasons met so far and refuses a package that has them: since 2026-12-23, any script a
+person cannot read.
 
 ## After approval
 
@@ -209,7 +219,7 @@ change.
 
 The copy published now is the one from the package for `1.2.0` (dated December 21, 2026),
 published on 2026-12-23, before the upload: the store's reviewer reads the address in the
-listing. Until `1.2.0` is approved, the page inside the store's `1.1.0` is the older text.
+listing. `1.2.1` has the same policy. Until it is approved, the page inside the store's `1.1.0` is the older text.
 
 ## When the helper changes
 
